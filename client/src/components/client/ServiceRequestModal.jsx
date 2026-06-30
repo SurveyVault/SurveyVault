@@ -222,9 +222,9 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         const mandal = addr.suburb || addr.city_district || addr.town || '';
         const village = addr.village || addr.city || addr.town || '';
 
-        if (district) setLoc('district', district);
-        if (mandal) setLoc('mandal', mandal);
-        if (village) setLoc('village', village);
+        if (district) { setLoc('district', district); setLoc('land_district', district); }
+        if (mandal) { setLoc('mandal', mandal); setLoc('land_mandal', mandal); }
+        if (village) { setLoc('village', village); setLoc('land_village', village); }
         setError('');
       } catch (err) {
         setError('Failed to fetch address from GPS.');
@@ -233,7 +233,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
       }
     }, () => {
       setLoading(false);
-      setError('Please allow location access to use this feature.');
+      setError('Please allow location access in your app settings to use this feature.');
     });
   };
 
@@ -244,6 +244,13 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
 
   const handlePayment = async () => {
     if (currentStep !== totalSteps) return;
+
+    // Validate phone number
+    const clientPhone = (app['phone'] || user?.phone || '').replace(/\D/g, '');
+    if (!/^[6-9]\d{9}$/.test(clientPhone)) {
+      return setError('Please provide a valid 10-digit mobile number in the Applicant Details step.');
+    }
+
     setLoading(true);
     setError('');
 
@@ -259,7 +266,6 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
 
     // Use dynamic name/phone if available, else user default
     const clientName = app['name'] || user?.name || 'Client';
-    const clientPhone = app['phone'] || user?.phone || '0000000000';
 
     const saveRequestAndFiles = async (paymentDetails) => {
       try {
@@ -712,9 +718,9 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         const d = addr.state_district || addr.county || '';
         const m = addr.suburb || addr.city_district || addr.town || '';
         const v = addr.village || addr.city || addr.town || '';
-        if (d) setLoc('district', d);
-        if (m) setLoc('mandal', m);
-        if (v) setLoc('village', v);
+        if (d) { setLoc('district', d); setLoc('land_district', d); }
+        if (m) { setLoc('mandal', m); setLoc('land_mandal', m); }
+        if (v) { setLoc('village', v); setLoc('land_village', v); }
         setShowMap(false);
       }} />}
     </div>

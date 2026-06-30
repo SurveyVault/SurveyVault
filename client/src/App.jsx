@@ -43,12 +43,22 @@ function App() {
       console.error("Redirect Error:", err);
     });
 
-    // 3. Handle App Lock on Resume
+    // 3. Handle App Lock on Resume with Grace Period
+    let backgroundTime = 0;
+    const LOCK_THRESHOLD_MS = 30000; // 30 seconds grace period
+
     const handleAppStateChange = async ({ isActive }) => {
-      if (isActive) {
+      if (!isActive) {
+        backgroundTime = Date.now();
+      } else {
         // App returned to foreground
         const svUser = localStorage.getItem('sv_user');
-        if (svUser) setIsLocked(true);
+        if (svUser) {
+          if (backgroundTime === 0 || (Date.now() - backgroundTime > LOCK_THRESHOLD_MS)) {
+            setIsLocked(true);
+          }
+        }
+        backgroundTime = 0;
       }
     };
 

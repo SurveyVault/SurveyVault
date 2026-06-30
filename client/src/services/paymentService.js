@@ -1,5 +1,6 @@
 import { functions } from './firebase';
 import { httpsCallable } from 'firebase/functions';
+import { App } from '@capacitor/app';
 
 // Utility to load Cashfree script dynamically
 export const loadCashfreeScript = () => {
@@ -26,17 +27,77 @@ const getCashfreeInstance = async () => {
   });
 };
 
+// Helper to manually close Cashfree modal if it hangs after returning to app
+const cleanupCashfreeModal = () => {
+  try {
+    document.querySelectorAll('iframe').forEach(iframe => {
+      if (iframe.src && iframe.src.includes('cashfree.com')) {
+        let el = iframe;
+        while(el.parentElement && el.parentElement !== document.body) {
+           el = el.parentElement;
+        }
+        if (el !== document.body) el.remove();
+        else iframe.remove();
+      }
+    });
+    document.querySelectorAll('[id^="cf-checkout"], [id^="cashfree-"]').forEach(el => el.remove());
+  } catch(e) {}
+};
+
+// Background listener to verify payment when app resumes (for UPI intents)
+const setupPaymentMonitor = async (verifyPayload, onSuccessCallback, verifyFunctionName = 'verifyPayment') => {
+  let isComplete = false;
+  let appListener = null;
+
+  const checkPayment = async (attempts = 0) => {
+    if (isComplete) return;
+    try {
+      const verifyFunc = httpsCallable(functions, verifyFunctionName);
+      const result = await verifyFunc(verifyPayload);
+      
+      if (result.data && result.data.success) {
+        isComplete = true;
+        if (appListener) appListener.remove();
+        cleanupCashfreeModal();
+        onSuccessCallback(result.data);
+      }
+    } catch (err) {
+      if (attempts < 3) {
+        // Retry a few times in case Cashfree backend takes a moment to update
+        setTimeout(() => checkPayment(attempts + 1), 2000);
+      }
+    }
+  };
+
+  try {
+    appListener = await App.addListener('appStateChange', async ({ isActive }) => {
+      if (isActive && !isComplete) {
+        checkPayment(0);
+      }
+    });
+  } catch(e) {
+    // App plugin might not be available on pure web
+  }
+
+  return {
+    markComplete: () => {
+      isComplete = true;
+      if (appListener) appListener.remove();
+    },
+    isComplete: () => isComplete
+  };
+};
+
 export const initializePayment = async (invoice, user, onSuccess, onError) => {
+  let monitor = null;
   try {
     const cashfree = await getCashfreeInstance();
 
-    // 1. Determine amount to pay
     const isAdvance = invoice.invoice_type === 'advance' || invoice.payment_stage === 'token';
     const amountToPay = (isAdvance && (invoice.advance_paid || 0) === 0)
       ? (invoice.token_amount || invoice.balance_due || 0)
       : (invoice.balance_due || 0);
 
-    // 2. Call Cloud Function to create an order
     const createOrder = httpsCallable(functions, 'createOrder');
     const { data: orderData } = await createOrder({
       amount: amountToPay,
@@ -45,20 +106,28 @@ export const initializePayment = async (invoice, user, onSuccess, onError) => {
       phone: user.phone || '9999999999'
     });
 
-    // 3. Open Cashfree Checkout Modal
     const checkoutOptions = {
       paymentSessionId: orderData.payment_session_id,
-      redirectTarget: "_self"
+      redirectTarget: "_modal"
     };
+
+    monitor = await setupPaymentMonitor({
+      order_id: orderData.order_id,
+      invoice_id: invoice.id || invoice.invoice_id,
+      client_id: user.uid,
+      amount_paid: amountToPay
+    }, () => {
+      if (onSuccess) onSuccess();
+    });
 
     cashfree.checkout(checkoutOptions).then(async (result) => {
       if (result.error) {
-        console.log("Cashfree payment error or closed:", result.error);
+        monitor.markComplete();
         if (onError) onError(result.error.message || 'Payment closed or failed.');
         return;
       }
-      if (result.paymentDetails) {
-        // 4. Verify Payment via Cloud Function
+      if (result.paymentDetails && !monitor.isComplete()) {
+        monitor.markComplete();
         const verifyPayment = httpsCallable(functions, 'verifyPayment');
         await verifyPayment({
           order_id: orderData.order_id,
@@ -66,19 +135,19 @@ export const initializePayment = async (invoice, user, onSuccess, onError) => {
           client_id: user.uid,
           amount_paid: amountToPay
         });
-        
+        cleanupCashfreeModal();
         if (onSuccess) onSuccess();
       }
     });
 
   } catch (error) {
-    console.error("Payment Initialization Error:", error);
+    if (monitor) monitor.markComplete();
     if (onError) onError(error.message || "Failed to initialize payment. Please try again.");
-    else alert(error.message || "Failed to initialize payment. Please try again.");
   }
 };
 
 export const initializeTokenPayment = async (amount, user, onSuccess, onError) => {
+  let monitor = null;
   try {
     const cashfree = await getCashfreeInstance();
 
@@ -92,37 +161,52 @@ export const initializeTokenPayment = async (amount, user, onSuccess, onError) =
 
     const checkoutOptions = {
       paymentSessionId: orderData.payment_session_id,
-      redirectTarget: "_self"
+      redirectTarget: "_modal"
     };
+
+    monitor = await setupPaymentMonitor({
+      order_id: orderData.order_id,
+      client_id: user.uid,
+      is_token: true
+    }, (resultData) => {
+      onSuccess({
+        paymentId: resultData.payment_id || "payment_verified",
+        orderId: orderData.order_id,
+        signature: "cashfree_verified"
+      });
+    });
 
     cashfree.checkout(checkoutOptions).then(async (result) => {
       if (result.error) {
+        monitor.markComplete();
         if (onError) onError(result.error.message || 'Payment closed or failed.');
         return;
       }
-      if (result.paymentDetails) {
+      if (result.paymentDetails && !monitor.isComplete()) {
+        monitor.markComplete();
         const verifyPayment = httpsCallable(functions, 'verifyPayment');
         await verifyPayment({
           order_id: orderData.order_id,
           client_id: user.uid,
           is_token: true
         });
-        
+        cleanupCashfreeModal();
         onSuccess({
-          paymentId: result.paymentDetails.paymentMessage, // using message as a placeholder
+          paymentId: result.paymentDetails.paymentMessage, 
           orderId: orderData.order_id,
-          signature: "cashfree_verified" // no signature needed for Cashfree backend verification
+          signature: "cashfree_verified" 
         });
       }
     });
 
   } catch (error) {
-    console.error("Token Payment Error:", error);
+    if (monitor) monitor.markComplete();
     if (onError) onError(error.message || "Failed to initialize payment. Please try again.");
   }
 };
 
 export const initializeVaultPayment = async (amount, user, onSuccess, onError) => {
+  let monitor = null;
   try {
     const cashfree = await getCashfreeInstance();
 
@@ -136,27 +220,36 @@ export const initializeVaultPayment = async (amount, user, onSuccess, onError) =
 
     const checkoutOptions = {
       paymentSessionId: orderData.payment_session_id,
-      redirectTarget: "_self"
+      redirectTarget: "_modal"
     };
+
+    monitor = await setupPaymentMonitor({
+      order_id: orderData.order_id,
+      amount_paid: amount
+    }, () => {
+      if (onSuccess) onSuccess();
+    }, 'verifyVaultPayment');
 
     cashfree.checkout(checkoutOptions).then(async (result) => {
       if (result.error) {
+        monitor.markComplete();
         if (onError) onError(result.error.message || 'Payment closed or failed.');
         return;
       }
-      if (result.paymentDetails) {
+      if (result.paymentDetails && !monitor.isComplete()) {
+        monitor.markComplete();
         const verifyVaultPayment = httpsCallable(functions, 'verifyVaultPayment');
         await verifyVaultPayment({
           order_id: orderData.order_id,
           amount_paid: amount
         });
-        
+        cleanupCashfreeModal();
         if (onSuccess) onSuccess();
       }
     });
 
   } catch (error) {
-    console.error("Vault Payment Error:", error);
+    if (monitor) monitor.markComplete();
     if (onError) onError(error.message || "Failed to initialize vault payment. Please try again.");
   }
 };
