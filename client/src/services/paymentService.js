@@ -118,7 +118,7 @@ export const initializeTokenPayment = async (amount, user, onSuccess, onError) =
 
   } catch (error) {
     console.error("Token Payment Error:", error);
-    if (onError) onError("Failed to initialize payment. Please try again.");
+    if (onError) onError(error.message || "Failed to initialize payment. Please try again.");
   }
 };
 
@@ -157,7 +157,7 @@ export const initializeVaultPayment = async (amount, user, onSuccess, onError) =
 
   } catch (error) {
     console.error("Vault Payment Error:", error);
-    if (onError) onError("Failed to initialize vault payment. Please try again.");
+    if (onError) onError(error.message || "Failed to initialize vault payment. Please try again.");
   }
 };
 
