@@ -1,0 +1,40 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // ── Client project files ──────────────────────────────────────────────────
+    // Any authenticated user can write to their own clients/{uid}/ folder.
+    // Reads are open to any authenticated user (admin reads client docs).
+    match /clients/{clientId}/{allPaths=**} {
+      allow write: if isAuthenticated() && request.auth.uid == clientId;
+      allow read:  if isAuthenticated();
+    }
+
+    // ── User Profiles ─────────────────────────────────────────────────────────
+    match /profiles/{userId}/{allPaths=**} {
+      allow read:  if isAuthenticated();
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // ── Service Requests ──────────────────────────────────────────────────────
+    match /service_requests/{userId}/{allPaths=**} {
+      allow read, write: if isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // ── Offer banners ─────────────────────────────────────────────────────────
+    match /offers/{fileName} {
+      allow read:  if isAuthenticated();
+      allow write: if isAuthenticated();
+    }
+
+    // ── Public assets (if any) ────────────────────────────────────────────────
+    match /public/{allPaths=**} {
+      allow read:  if true;
+      allow write: if isAuthenticated();
+    }
+  }
+}

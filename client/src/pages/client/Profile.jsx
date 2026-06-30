@@ -1,0 +1,551 @@
+import { useState, useEffect, useRef } from 'react';
+import { useOutletContext, useNavigate } from 'react-router-dom';
+import { updateUserProfile } from '../../services/userService';
+import { getStatusConfig, formatDate } from '../../utils/helpers';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { doc, updateDoc } from 'firebase/firestore';
+import { storage, db } from '../../services/firebase';
+import ClientDataTabs from '../../components/shared/ClientDataTabs';
+import { updatePIN, updatePinHashInFirestore, linkGoogleAccount } from '../../services/authService';
+import BiometricService from '../../services/BiometricService';
+import { Fingerprint, X } from 'lucide-react';
+
+const FIELDS = [
+  { key: 'name', label: 'Full Name', labelTe: 'పూర్తి పేరు', type: 'text', required: true },
+  { key: 'name_telugu', label: 'Name (Telugu)', labelTe: 'పేరు (తెలుగులో)', type: 'text', required: false },
+  { key: 'phone', label: 'Phone Number', labelTe: 'ఫోన్ నంబర్', type: 'tel', required: true, readonly: true },
+];
+
+// ── PIN Change Modal ───────────────────────────────────────────────────────
+const PKEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
+
+function PINKeypad({ onKey, disabled }) {
+  return (
+    <div className="grid grid-cols-3 gap-2.5">
+      {PKEYS.map((key, i) => {
+        if (key === '') return <div key={i} />;
+        const isDel = key === '⌫';
+        return (
+          <button key={i} type="button" onClick={() => onKey(key)} disabled={disabled}
+            className={`py-3 rounded-xl text-lg font-bold font-sora transition-all active:scale-95 disabled:opacity-40 ${isDel ? 'bg-muted text-muted-foreground hover:bg-muted/80' : 'bg-background border border-border text-foreground hover:bg-primary/5 hover:border-primary/50'
+              }`}>
+            {key}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function PINDots({ value }) {
+  return (
+    <div className="flex items-center justify-center gap-4 my-3">
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div key={i} className={`w-3.5 h-3.5 rounded-full border-2 transition-all duration-200 ${i < value.length ? 'bg-primary border-primary scale-110' : 'bg-transparent border-border'
+          }`} />
+      ))}
+    </div>
+  );
+}
+
+function ChangePINModal({ user, onClose }) {
+  const [step, setStep] = useState('old'); // 'old' | 'new' | 'confirm'
+  const [oldPin, setOldPin] = useState('');
+  const [newPin, setNewPin] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState(false);
+
+  const currentVal = step === 'old' ? oldPin : step === 'new' ? newPin : confirm;
+
+  const handleKey = (key) => {
+    setError('');
+    const setter = step === 'old' ? setOldPin : step === 'new' ? setNewPin : setConfirm;
+    const val = currentVal;
+    if (key === '⌫') {
+      setter(v => v.slice(0, -1));
+    } else if (val.length < 4) {
+      const next = val + key;
+      setter(next);
+      if (next.length === 4) {
+        setTimeout(() => advance(next), 150);
+      }
+    }
+  };
+
+  const advance = async (val) => {
+    if (step === 'old') {
+      setStep('new');
+    } else if (step === 'new') {
+      setStep('confirm');
+    } else {
+      // Confirm — execute update
+      if (val !== newPin) {
+        setError('PINs do not match. Please try again.');
+        setNewPin(''); setConfirm(''); setStep('new');
+        return;
+      }
+      setLoading(true);
+      try {
+        const newHash = await updatePIN(user.phone, oldPin, newPin);
+        await updatePinHashInFirestore(user.uid, newHash);
+        setDone(true);
+        setTimeout(onClose, 1500);
+      } catch (err) {
+        setError(err.message || 'Failed to update PIN.');
+        setOldPin(''); setNewPin(''); setConfirm(''); setStep('old');
+      } finally {
+        setLoading(false);
+      }
+    }
+  };
+
+  const labels = {
+    old: { title: 'Current PIN', sub: 'Enter your current 4-digit PIN' },
+    new: { title: 'New PIN', sub: 'Choose a new 4-digit PIN' },
+    confirm: { title: 'Confirm PIN', sub: 'Re-enter your new PIN to confirm' },
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center p-4">
+      <div className="bg-surface rounded-3xl p-6 w-full max-w-xs shadow-2xl border border-border">
+        {done ? (
+          <div className="flex flex-col items-center py-6 gap-3">
+            <div className="w-14 h-14 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
+              <svg className="w-7 h-7 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+              </svg>
+            </div>
+            <div className="text-center">
+              <p className="font-bold text-foreground font-sora">PIN Updated!</p>
+              <p className="text-muted-foreground text-sm mt-1">Use your new PIN next time you log in.</p>
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="flex items-center justify-between mb-5">
+              <div>
+                <h3 className="font-bold text-foreground font-sora">{labels[step].title}</h3>
+                <p className="text-muted-foreground text-xs mt-0.5">{labels[step].sub}</p>
+              </div>
+              <button onClick={onClose} className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground hover:bg-muted/80 hover:text-foreground transition-colors">
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+              </button>
+            </div>
+
+            <PINDots value={currentVal} />
+
+            {error && (
+              <div className="text-destructive text-xs text-center mb-3 bg-destructive/10 border border-destructive/20 rounded-lg p-2 font-medium">{error}</div>
+            )}
+
+            {loading ? (
+              <div className="flex justify-center py-6">
+                <div className="w-7 h-7 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
+              </div>
+            ) : (
+              <PINKeypad onKey={handleKey} disabled={loading} />
+            )}
+
+            {step !== 'old' && !loading && (
+              <button type="button"
+                onClick={() => { setStep(step === 'confirm' ? 'new' : 'old'); setNewPin(''); setConfirm(''); setError(''); }}
+                className="w-full text-center text-muted-foreground hover:text-foreground text-xs mt-3 transition-colors font-medium">
+                ← Go back
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function Profile() {
+  const { user } = useOutletContext();
+  const navigate = useNavigate();
+  const [form, setForm] = useState({});
+  const [loading, setSaving] = useState(false);
+  const [toast, setToast] = useState(null); // { type: 'success'|'error', msg: string }
+  const [showPINModal, setShowPINModal] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState(null);
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [showBioSetup, setShowBioSetup] = useState(false);
+  const [setupPin, setSetupPin] = useState('');
+  const [setupError, setSetupError] = useState('');
+  const fileInputRef = useRef(null);
+
+  const showToast = (type, msg) => {
+    setToast({ type, msg });
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  useEffect(() => {
+    if (!user) return;
+    setForm({
+      name: user.name || '',
+      name_telugu: user.name_telugu || '',
+      phone: user.phone || '',
+    });
+    setImagePreview(user.photo_url || null);
+    if (!user.profile_completed) setEditing(true);
+
+    // Check biometric availability and status
+    const checkBiometric = async () => {
+      const available = await BiometricService.isAvailable();
+      setBiometricAvailable(available);
+      if (available) {
+        const enabled = await BiometricService.isEnabled();
+        setBiometricEnabled(enabled);
+      }
+    };
+    checkBiometric();
+  }, [user]);
+
+  const handleBiometricToggle = async () => {
+    if (biometricEnabled) {
+      if (!window.confirm('Disable biometric login?')) return;
+      const success = await BiometricService.deleteCredentials();
+      if (success) {
+        setBiometricEnabled(false);
+        showToast('success', 'Biometric login disabled.');
+      }
+    } else {
+      setShowBioSetup(true);
+    }
+  };
+
+  const handleFinishBioSetup = async () => {
+    if (setupPin.length !== 4) return setSetupError('Enter 4-digit PIN');
+    setSaving(true);
+    try {
+      const success = await BiometricService.saveCredentials(user.phone, setupPin);
+      if (success) {
+        setBiometricEnabled(true);
+        setShowBioSetup(false);
+        setSetupPin('');
+        showToast('success', 'Biometric login enabled!');
+      } else {
+        setSetupError('Biometric verification failed.');
+      }
+    } catch (err) {
+      setSetupError('Setup failed. Try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleImageChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setImageFile(file);
+      setImagePreview(URL.createObjectURL(file));
+    }
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (!form.name?.trim()) return showToast('error', 'Full name is required.');
+    setSaving(true);
+    try {
+      let photo_url = user.photo_url || null;
+      if (imageFile) {
+        const fileRef = ref(storage, `profiles/${user.uid}/${Date.now()}_${imageFile.name}`);
+        await uploadBytes(fileRef, imageFile);
+        photo_url = await getDownloadURL(fileRef);
+      }
+
+      // Only include defined, non-empty fields
+      const updatePayload = { name: form.name.trim() };
+      if (form.name_telugu?.trim()) updatePayload.name_telugu = form.name_telugu.trim();
+      if (photo_url) updatePayload.photo_url = photo_url;
+
+      await updateUserProfile(user.uid, updatePayload);
+      showToast('success', 'Profile saved successfully!');
+      setEditing(false);
+    } catch (err) {
+      console.error('[Profile] Save error:', err);
+      showToast('error', err.message?.includes('permission') ? 'Permission denied. Please log in again.' : 'Failed to save profile. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!user) return <div className="p-8 animate-pulse"><div className="h-8 w-48 bg-slate-100 rounded mb-4" /></div>;
+
+  const statusCfg = getStatusConfig(user.status || 'new');
+  const personalFields = FIELDS.filter((f) => !f.group);
+
+  const handleUpdateTabs = async (data) => {
+    try {
+      // Sanitize before writing
+      const sanitized = Object.fromEntries(
+        Object.entries(data).filter(([, v]) => v !== undefined && v !== null)
+      );
+      await updateDoc(doc(db, 'users', user.uid), sanitized);
+      showToast('success', 'Details saved successfully!');
+    } catch (error) {
+      console.error('[Profile] Tab save error:', error);
+      showToast('error', 'Failed to save details. Please try again.');
+    }
+  };
+
+  const handleLinkGoogle = async () => {
+    setLinkingGoogle(true);
+    try {
+      const res = await linkGoogleAccount();
+      showToast('success', `Linked successfully with ${res.email}!`);
+      // Update local user state if needed, though react-router's context might catch the auth state change
+    } catch (err) {
+      showToast('error', err.message);
+    } finally {
+      setLinkingGoogle(false);
+    }
+  };
+
+  return (
+    <div className="px-4 lg:px-8 py-6 max-w-3xl mx-auto pb-20">
+      {/* Toast notification */}
+      {toast && (
+        <div className={`fixed top-4 right-4 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border text-sm font-semibold transition-all duration-300 ${toast.type === 'success'
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            : 'bg-red-50 border-red-200 text-red-800'
+          }`}>
+          {toast.type === 'success'
+            ? <svg className="w-4 h-4 text-emerald-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
+            : <svg className="w-4 h-4 text-red-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" /></svg>
+          }
+          {toast.msg}
+        </div>
+      )}
+
+      <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-muted-foreground hover:text-foreground text-sm mb-6 transition-colors">
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+        Back
+      </button>
+      {/* Header */}
+      <div className="flex items-center justify-between mb-8">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground mb-1 font-sora">Profile</h1>
+          <p className="text-muted-foreground text-sm">ప్రొఫైల్ · Your account details</p>
+        </div>
+        {!editing && (
+          <button onClick={() => setEditing(true)}
+            className="flex items-center gap-2 px-4 py-2 bg-surface border border-border text-foreground rounded-xl text-sm font-medium hover:bg-muted/50 transition-all">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+            Edit
+          </button>
+        )}
+      </div>
+
+      {/* Status Card */}
+      <div className={`flex items-center gap-4 p-4 mb-6 rounded-2xl border ${statusCfg.bg} ${statusCfg.border}`}>
+        <div className={`w-10 h-10 rounded-xl ${statusCfg.bg} border ${statusCfg.border} flex items-center justify-center`}>
+          <span className={`w-3 h-3 rounded-full ${statusCfg.dot} animate-pulse`} />
+        </div>
+        <div>
+          <p className={`font-semibold text-sm ${statusCfg.color}`}>{statusCfg.label} · {statusCfg.labelTe}</p>
+          <p className="text-muted-foreground text-xs">Account status</p>
+        </div>
+        {user.profile_completed ? (
+          <div className="ml-auto flex items-center gap-1.5 text-emerald-600 text-xs font-medium">
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
+            Profile complete
+          </div>
+        ) : (
+          <div className="ml-auto text-amber-600 text-xs font-medium">⚠ Incomplete</div>
+        )}
+      </div>
+
+      {!user.profile_completed && !editing && (
+        <div className="mb-6 p-4 bg-amber-500/10 border border-amber-500/20 rounded-2xl">
+          <p className="text-amber-600 text-sm font-bold mb-1">Profile incomplete</p>
+          <p className="text-muted-foreground text-xs font-medium">Please fill in your details to complete your profile.</p>
+        </div>
+      )}
+
+      <div className="space-y-6">
+        <form onSubmit={handleSave} className="space-y-6">
+          {/* Profile Avatar */}
+          <div className="flex flex-col items-center justify-center bg-surface border border-border rounded-2xl p-5 shadow-subtle">
+            <div className="relative mb-3">
+              <div className="w-20 h-20 rounded-full bg-muted border-4 border-surface shadow-sm overflow-hidden flex items-center justify-center text-3xl">
+                {imagePreview ? (
+                  <img src={imagePreview} alt="Profile" className="w-full h-full object-cover" />
+                ) : (
+                  <span className="text-muted-foreground">👤</span>
+                )}
+              </div>
+              {editing && (
+                <button type="button" onClick={() => fileInputRef.current?.click()}
+                  className="absolute bottom-0 right-0 w-7 h-7 bg-primary text-primary-foreground rounded-full flex items-center justify-center shadow-md hover:bg-primary/90 transition-colors border-2 border-surface">
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                </button>
+              )}
+              <input type="file" accept="image/*" ref={fileInputRef} onChange={handleImageChange} className="hidden" />
+            </div>
+            <p className="text-foreground font-bold text-sm">{user.name || 'Your Name'}</p>
+            <p className="text-muted-foreground text-xs">+91 {user.phone}</p>
+          </div>
+
+          {/* Personal Info */}
+          <div className="bg-surface border border-border rounded-2xl p-5 shadow-subtle">
+            <h3 className="text-foreground font-bold text-sm mb-4 flex items-center gap-2">
+              <span className="w-6 h-6 bg-primary/10 border border-primary/20 rounded-lg flex items-center justify-center text-xs">👤</span>
+              Personal Details / వ్యక్తిగత వివరాలు
+            </h3>
+            <div className="space-y-4">
+              {personalFields.map(({ key, label, labelTe, type, required, readonly }) => (
+                <div key={key}>
+                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">
+                    {label} <span className="text-slate-300 font-medium">/ {labelTe}</span>
+                    {required && <span className="text-destructive ml-1">*</span>}
+                  </label>
+                  <input
+                    type={type}
+                    value={form[key] || ''}
+                    onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                    disabled={!editing || readonly}
+                    className={`w-full border rounded-xl px-4 py-2.5 text-sm font-medium transition-all focus:outline-none ${!editing || readonly
+                        ? 'bg-muted border-border text-muted-foreground cursor-not-allowed'
+                        : 'bg-background border-border text-foreground focus:ring-2 focus:ring-primary/20 focus:border-primary'
+                      }`}
+                  />
+                </div>
+              ))}
+              {/* Biometric Toggle */}
+              {biometricAvailable && (
+                <div className="pt-4 border-t border-border flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-bold text-foreground flex items-center gap-2">
+                      <Fingerprint className="w-4 h-4 text-primary" />
+                      Biometric Login
+                    </p>
+                    <p className="text-[10px] font-medium text-muted-foreground mt-0.5 uppercase tracking-wider">
+                      Fingerprint / Face ID
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleBiometricToggle}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${biometricEnabled ? 'bg-primary' : 'bg-muted'}`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${biometricEnabled ? 'translate-x-6' : 'translate-x-1'}`}
+                    />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </form>
+
+        {/* Account Info (read-only) */}
+        <div className="bg-muted/30 border border-border rounded-2xl p-5">
+          <h3 className="text-foreground font-bold text-sm mb-4">Account Info</h3>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Member Since</p>
+              <p className="text-foreground font-semibold text-sm">{formatDate(user.created_at)}</p>
+            </div>
+            <div>
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Role</p>
+              <p className="text-foreground font-semibold text-sm capitalize">{user.role}</p>
+            </div>
+            <div className="col-span-2 pt-4 border-t border-border mt-2 flex items-center justify-between">
+              <div>
+                <p className="text-sm font-bold text-foreground">Google Account</p>
+                <p className="text-xs font-medium text-muted-foreground mt-0.5 truncate max-w-[150px]">
+                  {user.email || 'Not linked'}
+                </p>
+              </div>
+              {!user.email && (
+                <button
+                  type="button"
+                  onClick={handleLinkGoogle}
+                  disabled={linkingGoogle}
+                  className="px-4 py-2 bg-surface hover:bg-muted border border-border text-foreground rounded-xl text-xs font-bold flex items-center gap-2 transition-colors shadow-sm disabled:opacity-50"
+                >
+                  {linkingGoogle ? '...' : (
+                    <>
+                      <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="G" className="w-4 h-4" />
+                      Link
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+
+
+        {editing && (
+          <div className="flex gap-3">
+            <button type="button" onClick={() => setEditing(false)}
+              className="flex-1 py-3.5 bg-surface border border-border text-foreground rounded-xl text-sm font-bold hover:bg-muted transition-all">
+              Cancel
+            </button>
+            <button type="button" disabled={loading} onClick={handleSave}
+              className="flex-1 py-3.5 bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-xl text-sm disabled:opacity-50 flex items-center justify-center gap-2 transition-all shadow-subtle">
+              {loading ? <><svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>Saving...</> : 'Save Profile ✓'}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* PIN Change Modal */}
+      {showPINModal && (
+        <ChangePINModal user={user} onClose={() => setShowPINModal(false)} />
+      )}
+
+      {/* Biometric Setup Modal */}
+      {showBioSetup && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden animate-slide-up">
+            <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+              <h3 className="font-bold text-slate-900">Setup Biometrics</h3>
+              <button onClick={() => setShowBioSetup(false)} className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-200 transition-colors">
+                <X size={20} />
+              </button>
+            </div>
+            <div className="p-8 space-y-6">
+              <div className="w-16 h-16 bg-amber-50 rounded-full flex items-center justify-center mx-auto border border-amber-100">
+                <Fingerprint size={32} className="text-amber-500" />
+              </div>
+              <div className="text-center">
+                <p className="text-slate-600 text-sm font-medium">Verify your 4-digit PIN to enable biometric login.</p>
+              </div>
+
+              <div className="space-y-4">
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={setupPin}
+                  onChange={e => { setSetupError(''); setSetupPin(e.target.value.replace(/\D/g, '')); }}
+                  placeholder="Enter 4-digit PIN"
+                  className="w-full py-4 text-center text-2xl font-bold tracking-[1rem] bg-slate-50 border border-slate-200 rounded-2xl focus:bg-white focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none transition-all"
+                />
+                {setupError && <p className="text-red-500 text-xs text-center font-bold">{setupError}</p>}
+
+                <button
+                  onClick={handleFinishBioSetup}
+                  disabled={loading || setupPin.length !== 4}
+                  className="w-full py-4 bg-primary text-white font-bold rounded-2xl shadow-lg shadow-primary/20 hover:bg-primary/90 transition-all disabled:opacity-50"
+                >
+                  {loading ? 'Verifying...' : 'Enable Fingerprint'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,326 @@
+import React, { useState, useEffect } from 'react';
+import { doc, getDoc, setDoc, collection, getDocs, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { db } from '../../services/firebase';
+import { Plus, Edit2, Trash2, Save, X, Settings as SettingsIcon, ArrowLeft } from 'lucide-react';
+import Button from '../../components/common/Button';
+import { useNavigate } from 'react-router-dom';
+import { AnimatePresence } from 'framer-motion';
+
+export default function AdminFormSettings() {
+  const [activeTab, setActiveTab] = useState('global'); // global, fields, documents, statuses
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const navigate = useNavigate();
+
+  // Data States
+  const [globalConfig, setGlobalConfig] = useState({
+    token_amount: 500,
+    applicant_fields: [],
+    land_fields: []
+  });
+  
+  const [documentRules, setDocumentRules] = useState([]);
+  const [requestStatuses, setRequestStatuses] = useState([]);
+  const [services, setServices] = useState([]);
+
+  // Editing States
+  const [editField, setEditField] = useState(null);
+  const [editStatus, setEditStatus] = useState(null);
+  const [editDocRule, setEditDocRule] = useState(null);
+
+  const [paymentConfig, setPaymentConfig] = useState({
+    use_global_token_amount: true,
+    global_token_amount: 500
+  });
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const formDoc = await getDoc(doc(db, 'settings', 'service_request_form'));
+      if (formDoc.exists()) setGlobalConfig(formDoc.data());
+
+      const paymentDoc = await getDoc(doc(db, 'settings', 'payment'));
+      if (paymentDoc.exists()) setPaymentConfig(paymentDoc.data());
+
+      const statusDoc = await getDoc(doc(db, 'settings', 'request_statuses'));
+      if (statusDoc.exists()) setRequestStatuses(statusDoc.data().statuses || []);
+
+      const svcSnap = await getDocs(collection(db, 'services'));
+      setServices(svcSnap.docs.map(d => ({ id: d.id, ...d.data() })));
+
+      const rulesSnap = await getDocs(collection(db, 'service_document_rules'));
+      setDocumentRules(rulesSnap.docs.map(d => ({ id: d.id, ...d.data() })));
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const saveAll = async () => {
+    setSaving(true);
+    try {
+      await setDoc(doc(db, 'settings', 'service_request_form'), globalConfig);
+      await setDoc(doc(db, 'settings', 'payment'), paymentConfig);
+      alert('Global configuration saved.');
+    } catch (err) {
+      alert('Failed to save.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const FieldRow = ({ f, idx, section }) => (
+    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-center justify-between group">
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-bold text-slate-900 flex items-center gap-2">
+          {f.label}
+          {f.required && <span className="text-[10px] text-red-500 font-bold bg-red-50 px-1.5 rounded border border-red-100">REQ</span>}
+          {!f.enabled && <span className="text-[10px] text-slate-400 font-bold bg-white px-1.5 rounded border border-slate-100">DISABLED</span>}
+        </p>
+        <p className="text-[10px] font-mono text-slate-400 mt-1 uppercase">ID: {f.id} | TYPE: {f.type}</p>
+      </div>
+      <div className="flex items-center gap-2">
+        <button onClick={() => setEditField({ section, section_label: section === 'applicant_fields' ? 'Applicant' : 'Land', isNew: false, data: f })} className="p-2 text-slate-400 hover:text-amber-600 bg-white rounded-lg border border-slate-100 shadow-sm transition-all"><Edit2 size={16} /></button>
+        <button onClick={() => {
+           const newArr = globalConfig[section].filter(x => x.id !== f.id);
+           setGlobalConfig({...globalConfig, [section]: newArr});
+        }} className="p-2 text-slate-400 hover:text-red-600 bg-white rounded-lg border border-slate-100 shadow-sm transition-all"><Trash2 size={16} /></button>
+      </div>
+    </div>
+  );
+
+  if (loading) return <div className="p-20 text-center font-bold text-slate-400">Loading Configuration...</div>;
+
+  return (
+    <div className="p-4 lg:p-8 max-w-5xl mx-auto space-y-6 pb-24">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <button onClick={() => navigate(-1)} className="p-2 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all"><ArrowLeft size={20}/></button>
+          <div>
+            <h1 className="text-2xl font-black text-slate-900 tracking-tight">Form <span className="text-amber-500">Settings</span></h1>
+            <p className="text-slate-500 text-xs font-bold uppercase tracking-widest mt-0.5">Dynamic Form Architecture</p>
+          </div>
+        </div>
+        <Button onClick={saveAll} loading={saving} className="bg-slate-900 text-white font-bold h-11 px-6 rounded-2xl shadow-lg shadow-slate-900/10">
+          <Save size={18} className="mr-2" /> Save Changes
+        </Button>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex gap-1.5 p-1.5 bg-slate-100 rounded-2xl w-fit overflow-x-auto no-scrollbar max-w-full">
+        {['global', 'fields', 'documents', 'statuses'].map(t => (
+          <button key={t} onClick={() => setActiveTab(t)} className={`px-5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${activeTab === t ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>{t}</button>
+        ))}
+      </div>
+
+      <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-subtle min-h-[400px]">
+        {activeTab === 'global' && (
+          <div className="space-y-8 animate-fade-in">
+             <div className="space-y-4">
+                <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest">Global Deposit Amount</label>
+                <div className="flex items-center bg-slate-50 border border-slate-200 rounded-2xl p-5 gap-5 focus-within:bg-white focus-within:border-amber-400 transition-all max-w-md">
+                  <span className="text-2xl font-bold text-slate-400">₹</span>
+                  <input type="number" value={paymentConfig.global_token_amount} onChange={e => setPaymentConfig({...paymentConfig, global_token_amount: Number(e.target.value)})} className="bg-transparent text-2xl font-black text-slate-900 outline-none w-full" />
+                </div>
+                <label className="flex items-center gap-3 cursor-pointer select-none mt-4">
+                  <input type="checkbox" checked={paymentConfig.use_global_token_amount} onChange={e => setPaymentConfig({...paymentConfig, use_global_token_amount: e.target.checked})} className="w-5 h-5 rounded text-amber-500" />
+                  <span className="text-sm font-bold text-slate-700 uppercase">Override Service-Specific Rates</span>
+                </label>
+             </div>
+          </div>
+        )}
+
+        {activeTab === 'fields' && (
+          <div className="space-y-10 animate-fade-in">
+            {/* Applicant Section */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                <h2 className="font-black text-slate-900 uppercase tracking-wider text-sm">Applicant Details</h2>
+                <button onClick={() => setEditField({ section: 'applicant_fields', section_label: 'Applicant', isNew: true, data: { label: '', id: '', type: 'text', required: true, enabled: true, order: globalConfig.applicant_fields.length + 1 } })} className="text-[10px] font-black bg-blue-600 text-white px-3 py-1.5 rounded-lg uppercase tracking-widest">+ Add Field</button>
+              </div>
+              <div className="space-y-2">
+                {globalConfig.applicant_fields.map((f, i) => <FieldRow key={i} f={f} idx={i} section="applicant_fields" />)}
+              </div>
+            </div>
+
+            {/* Land Section */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                <h2 className="font-black text-slate-900 uppercase tracking-wider text-sm">Land Details</h2>
+                <button onClick={() => setEditField({ section: 'land_fields', section_label: 'Land', isNew: true, data: { label: '', id: '', type: 'text', required: true, enabled: true, order: globalConfig.land_fields.length + 1 } })} className="text-[10px] font-black bg-blue-600 text-white px-3 py-1.5 rounded-lg uppercase tracking-widest">+ Add Field</button>
+              </div>
+              <div className="space-y-2">
+                {globalConfig.land_fields.map((f, i) => <FieldRow key={i} f={f} idx={i} section="land_fields" />)}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'documents' && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-fade-in">
+            {services.map(svc => {
+              const rule = documentRules.find(r => r.id === svc.id) || { rules: [] };
+              return (
+                <div key={svc.id} className="p-5 border border-slate-200 rounded-2xl bg-slate-50/50 flex flex-col justify-between">
+                  <div className="mb-4">
+                    <h3 className="font-bold text-slate-900">{svc.label}</h3>
+                    <div className="flex flex-wrap gap-1.5 mt-3">
+                      {rule.rules.length > 0 ? rule.rules.map((r, i) => (
+                        <span key={i} className={`text-[9px] font-bold px-2 py-1 rounded border uppercase ${r.required ? 'bg-amber-50 text-amber-600 border-amber-200' : 'bg-white text-slate-400'}`}>{r.label}</span>
+                      )) : <span className="text-[10px] text-slate-400 italic">No custom rules.</span>}
+                    </div>
+                  </div>
+                  <button onClick={() => setEditDocRule({ id: svc.id, serviceName: svc.label, rules: rule.rules || [] })} className="w-full py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors uppercase tracking-widest">Modify Rules</button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {activeTab === 'statuses' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 animate-fade-in">
+             {requestStatuses.map((s, i) => (
+               <div key={i} className="p-4 border border-slate-200 rounded-2xl bg-white shadow-sm flex items-center justify-between group">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl flex items-center justify-center font-bold" style={{ backgroundColor: `${s.color}20`, color: s.color }}>{s.label[0]}</div>
+                    <div>
+                      <p className="text-sm font-bold" style={{ color: s.color }}>{s.label}</p>
+                      <p className="text-[10px] font-mono text-slate-400 uppercase">ORDER: {s.order}</p>
+                    </div>
+                  </div>
+                  <div className="flex gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <button onClick={() => setEditStatus({ ...s, isNew: false })} className="p-2 text-slate-400 hover:text-amber-600"><Edit2 size={16}/></button>
+                  </div>
+               </div>
+             ))}
+             <button onClick={() => setEditStatus({ id: '', label: '', color: '#3b82f6', order: requestStatuses.length + 1, isNew: true })} className="p-6 border-2 border-dashed border-slate-200 rounded-2xl flex flex-col items-center justify-center text-slate-400 hover:border-amber-400 hover:text-amber-500 transition-all uppercase font-black text-xs tracking-widest gap-2">
+                <Plus size={24} /> New Status
+             </button>
+          </div>
+        )}
+      </div>
+
+      {/* MODALS - Fixed Centering */}
+      <AnimatePresence>
+        {editField && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md my-auto relative overflow-hidden animate-slide-up">
+               <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                  <h3 className="font-bold text-slate-800 uppercase tracking-wider text-sm">{editField.isNew ? 'New' : 'Edit'} {editField.section_label} Field</h3>
+                  <button onClick={() => setEditField(null)} className="text-slate-400"><X size={20}/></button>
+               </div>
+               <form onSubmit={handleFieldSave} className="p-6 space-y-5">
+                  <div className="space-y-4">
+                    <div>
+                      <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Label</label>
+                      <input required value={editField.data.label} onChange={e => setEditField({...editField, data: {...editField.data, label: e.target.value}})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none" />
+                    </div>
+                    {editField.isNew && (
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Unique ID (Lowercase)</label>
+                        <input required value={editField.data.id} onChange={e => setEditField({...editField, data: {...editField.data, id: e.target.value.toLowerCase().replace(/\s/g, '_')}})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none font-mono text-xs" />
+                      </div>
+                    )}
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Type</label>
+                        <select value={editField.data.type} onChange={e => setEditField({...editField, data: {...editField.data, type: e.target.value}})} className="w-full p-3 border border-slate-200 rounded-xl bg-white outline-none">
+                          <option value="text">Text</option>
+                          <option value="tel">Phone</option>
+                          <option value="date">Date</option>
+                          <option value="textarea">Long Text</option>
+                          <option value="select">Dropdown</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Sort Order</label>
+                        <input type="number" value={editField.data.order} onChange={e => setEditField({...editField, data: {...editField.data, order: Number(e.target.value)}})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 outline-none" />
+                      </div>
+                    </div>
+                    <div className="flex gap-6 pt-2">
+                       <label className="flex items-center gap-3 font-bold text-xs text-slate-700 cursor-pointer">
+                         <input type="checkbox" checked={editField.data.required} onChange={e => setEditField({...editField, data: {...editField.data, required: e.target.checked}})} className="w-5 h-5 rounded text-amber-500" /> Mandatory
+                       </label>
+                       <label className="flex items-center gap-3 font-bold text-xs text-slate-700 cursor-pointer">
+                         <input type="checkbox" checked={editField.data.enabled} onChange={e => setEditField({...editField, data: {...editField.data, enabled: e.target.checked}})} className="w-5 h-5 rounded text-amber-500" /> Enabled
+                       </label>
+                    </div>
+                  </div>
+                  <Button type="submit" className="w-full bg-slate-900 text-white font-black py-4 rounded-2xl shadow-lg shadow-slate-900/10 uppercase tracking-widest">Apply Configuration</Button>
+               </form>
+            </div>
+          </div>
+        )}
+
+        {editStatus && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm my-auto relative overflow-hidden animate-slide-up">
+                <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                  <h3 className="font-bold text-slate-800 uppercase tracking-wider text-sm">{editStatus.isNew ? 'New' : 'Edit'} Status</h3>
+                  <button onClick={() => setEditStatus(null)} className="text-slate-400"><X size={20}/></button>
+                </div>
+                <form onSubmit={handleStatusSave} className="p-6 space-y-5">
+                   <div>
+                      <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Status Label</label>
+                      <input required value={editStatus.label} onChange={e => setEditStatus({...editStatus, label: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none" />
+                   </div>
+                   <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Color Hex</label>
+                        <input type="color" value={editStatus.color} onChange={e => setEditStatus({...editStatus, color: e.target.value})} className="w-full h-12 bg-white border border-slate-200 rounded-xl p-1 cursor-pointer" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Sort Order</label>
+                        <input type="number" value={editStatus.order} onChange={e => setEditStatus({...editStatus, order: Number(e.target.value)})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 outline-none" />
+                      </div>
+                   </div>
+                   <Button type="submit" className="w-full bg-slate-900 text-white font-black py-4 rounded-2xl shadow-lg shadow-slate-900/10 uppercase tracking-widest">Update Status</Button>
+                </form>
+            </div>
+          </div>
+        )}
+
+        {editDocRule && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+            <div className="bg-white rounded-3xl shadow-2xl w-full max-w-xl my-auto relative overflow-hidden animate-slide-up">
+              <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                <h3 className="font-bold text-slate-800 uppercase tracking-wider text-sm truncate pr-4">Documents: {editDocRule.serviceName}</h3>
+                <button onClick={() => setEditDocRule(null)} className="text-slate-400 shrink-0"><X size={20}/></button>
+              </div>
+              <form onSubmit={handleDocRuleSave} className="p-6 space-y-6">
+                <div className="space-y-3 max-h-[40vh] overflow-y-auto pr-2 no-scrollbar">
+                  {editDocRule.rules.map((r, i) => (
+                    <div key={i} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl relative flex flex-col gap-3">
+                       <button type="button" onClick={() => setEditDocRule({...editDocRule, rules: editDocRule.rules.filter((_, idx)=>idx!==i)})} className="absolute top-2 right-2 text-slate-300 hover:text-red-500"><X size={14}/></button>
+                       <input value={r.label} onChange={e => {
+                         const copy = [...editDocRule.rules]; copy[i].label = e.target.value; setEditDocRule({...editDocRule, rules: copy});
+                       }} placeholder="e.g. Aadhar Card" className="w-full p-2.5 text-xs font-bold border border-slate-200 rounded-xl outline-none" />
+                       <div className="flex items-center justify-between">
+                         <input value={r.accepts} onChange={e => {
+                           const copy = [...editDocRule.rules]; copy[i].accepts = e.target.value; setEditDocRule({...editDocRule, rules: copy});
+                         }} placeholder="image/*, .pdf" className="flex-1 p-2 text-[10px] font-mono border border-slate-200 rounded-lg outline-none mr-3" />
+                         <label className="flex items-center gap-2 text-[10px] font-black uppercase text-slate-500 whitespace-nowrap">
+                           <input type="checkbox" checked={r.required} onChange={e => {
+                              const copy = [...editDocRule.rules]; copy[i].required = e.target.checked; setEditDocRule({...editDocRule, rules: copy});
+                           }} className="w-4 h-4 rounded text-amber-500" /> Mandatory
+                         </label>
+                       </div>
+                    </div>
+                  ))}
+                  <button type="button" onClick={() => setEditDocRule({...editDocRule, rules: [...editDocRule.rules, { label: '', id: `rule_${Date.now()}`, required: true, accepts: '*' }]})} className="w-full py-4 border-2 border-dashed border-slate-200 rounded-2xl text-[10px] font-black text-slate-400 hover:border-amber-400 hover:text-amber-600 transition-all uppercase tracking-widest">+ New Requirement</button>
+                </div>
+                <Button type="submit" className="w-full bg-slate-900 text-white font-black py-4 rounded-2xl shadow-lg shadow-slate-900/10 uppercase tracking-widest">Apply Doc Rules</Button>
+              </form>
+            </div>
+          </div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

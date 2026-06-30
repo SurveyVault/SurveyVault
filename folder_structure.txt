@@ -1,0 +1,378 @@
+surveyvault/
+├── .firebaserc
+├── .gitignore
+├── README.md
+├── client
+│   ├── .env
+│   ├── .env.local
+│   ├── .firebaserc
+│   ├── .gitignore
+│   ├── .vercel
+│   │   ├── README.txt
+│   │   └── project.json
+│   ├── android
+│   │   ├── .gitignore
+│   │   ├── .gradle
+│   │   │   ├── 8.14.3
+│   │   │   │   ├── checksums
+│   │   │   │   │   ├── checksums.lock
+│   │   │   │   │   ├── md5-checksums.bin
+│   │   │   │   │   └── sha1-checksums.bin
+│   │   │   │   ├── executionHistory
+│   │   │   │   │   ├── executionHistory.bin
+│   │   │   │   │   └── executionHistory.lock
+│   │   │   │   ├── expanded
+│   │   │   │   ├── fileChanges
+│   │   │   │   │   └── last-build.bin
+│   │   │   │   ├── fileHashes
+│   │   │   │   │   ├── fileHashes.bin
+│   │   │   │   │   ├── fileHashes.lock
+│   │   │   │   │   └── resourceHashesCache.bin
+│   │   │   │   ├── gc.properties
+│   │   │   │   └── vcsMetadata
+│   │   │   ├── buildOutputCleanup
+│   │   │   │   ├── buildOutputCleanup.lock
+│   │   │   │   ├── cache.properties
+│   │   │   │   └── outputFiles.bin
+│   │   │   ├── config.properties
+│   │   │   ├── file-system.probe
+│   │   │   ├── nb-cache
+│   │   │   │   ├── android-1312941827
+│   │   │   │   │   └── project-info.ser
+│   │   │   │   ├── app-51027650
+│   │   │   │   │   └── project-info.ser
+│   │   │   │   ├── capacitor-cordova-android-plugins-1429488825
+│   │   │   │   │   └── project-info.ser
+│   │   │   │   ├── subprojects.ser
+│   │   │   │   └── trust
+│   │   │   │       └── CFB5D32153198B5C84DEAC4725D34EE689DFAA077695278962E539C72957D83A
+│   │   │   └── vcs-1
+│   │   │       └── gc.properties
+│   │   ├── app
+│   │   │   ├── .gitignore
+│   │   │   ├── build.gradle
+│   │   │   ├── capacitor.build.gradle
+│   │   │   ├── proguard-rules.pro
+│   │   │   └── src
+│   │   │       ├── androidTest
+│   │   │       │   └── java
+│   │   │       │       └── com
+│   │   │       │           └── getcapacitor
+│   │   │       │               └── myapp
+│   │   │       │                   └── ExampleInstrumentedTest.java
+│   │   │       ├── main
+│   │   │       │   ├── AndroidManifest.xml
+│   │   │       │   ├── assets
+│   │   │       │   │   ├── capacitor.config.json
+│   │   │       │   │   ├── capacitor.plugins.json
+│   │   │       │   │   └── public
+│   │   │       │   │       ├── assets
+│   │   │       │   │       │   ├── AdminServices-346c7443.js
+│   │   │       │   │       │   ├── Button-782476d3.js
+│   │   │       │   │       │   ├── Calculator-6e9cab92.js
+│   │   │       │   │       │   ├── ClientDataTabs-e8f316e8.js
+│   │   │       │   │       │   ├── ClientProfile-55aaacc6.js
+│   │   │       │   │       │   ├── ClientVault-d5f01707.js
+│   │   │       │   │       │   ├── ClientVersions-eb3b5755.js
+│   │   │       │   │       │   ├── ClientsList-1d1c1a49.js
+│   │   │       │   │       │   ├── Dashboard-17896ede.js
+│   │   │       │   │       │   ├── Dashboard-1f84c8ee.js
+│   │   │       │   │       │   ├── Dashboard-4e3872a2.js
+│   │   │       │   │       │   ├── DocumentManager-e25552d7.js
+│   │   │       │   │       │   ├── Files-ac938264.js
+│   │   │       │   │       │   ├── Invoice-14dd0d14.js
+│   │   │       │   │       │   ├── InvoicePrint-4024df5c.js
+│   │   │       │   │       │   ├── Offers-fadca358.js
+│   │   │       │   │       │   ├── Payments-f1472cfd.js
+│   │   │       │   │       │   ├── Profile-5478a156.js
+│   │   │       │   │       │   ├── Requests-1272c0e1.js
+│   │   │       │   │       │   ├── ServiceDetails-2887f831.js
+│   │   │       │   │       │   ├── ServiceRequestModal-9c01f3c6.js
+│   │   │       │   │       │   ├── ServiceRequests-ff5a74b9.js
+│   │   │       │   │       │   ├── Services-13232edf.js
+│   │   │       │   │       │   ├── SubAdminLayout-9cbbf243.js
+│   │   │       │   │       │   ├── SubAdminsList-d4a18423.js
+│   │   │       │   │       │   ├── chevron-right-90ce7389.js
+│   │   │       │   │       │   ├── index-61a174df.js
+│   │   │       │   │       │   ├── index-a361f7b5.css
+│   │   │       │   │       │   ├── index.esm-64d8a11f.js
+│   │   │       │   │       │   ├── invoiceService-6de584eb.js
+│   │   │       │   │       │   ├── paymentService-3e2680ea.js
+│   │   │       │   │       │   ├── requestService-6b6fa74c.js
+│   │   │       │   │       │   ├── trash-2-52d364ef.js
+│   │   │       │   │       │   ├── users-7ea3fbb2.js
+│   │   │       │   │       │   ├── vaultService-8348cf15.js
+│   │   │       │   │       │   └── x-b4313c41.js
+│   │   │       │   │       ├── cordova.js
+│   │   │       │   │       ├── cordova_plugins.js
+│   │   │       │   │       ├── icons
+│   │   │       │   │       ├── images
+│   │   │       │   │       │   ├── bg.png
+│   │   │       │   │       │   ├── login_natural_bg.png
+│   │   │       │   │       │   └── services
+│   │   │       │   │       ├── index.html
+│   │   │       │   │       └── manifest.json
+│   │   │       │   ├── java
+│   │   │       │   │   └── com
+│   │   │       │   │       └── surveyvault
+│   │   │       │   │           └── app
+│   │   │       │   │               └── MainActivity.java
+│   │   │       │   └── res
+│   │   │       │       ├── drawable
+│   │   │       │       │   ├── ic_launcher_background.xml
+│   │   │       │       │   └── splash.png
+│   │   │       │       ├── drawable-land-hdpi
+│   │   │       │       │   └── splash.png
+│   │   │       │       ├── drawable-land-mdpi
+│   │   │       │       │   └── splash.png
+│   │   │       │       ├── drawable-land-xhdpi
+│   │   │       │       │   └── splash.png
+│   │   │       │       ├── drawable-land-xxhdpi
+│   │   │       │       │   └── splash.png
+│   │   │       │       ├── drawable-land-xxxhdpi
+│   │   │       │       │   └── splash.png
+│   │   │       │       ├── drawable-port-hdpi
+│   │   │       │       │   └── splash.png
+│   │   │       │       ├── drawable-port-mdpi
+│   │   │       │       │   └── splash.png
+│   │   │       │       ├── drawable-port-xhdpi
+│   │   │       │       │   └── splash.png
+│   │   │       │       ├── drawable-port-xxhdpi
+│   │   │       │       │   └── splash.png
+│   │   │       │       ├── drawable-port-xxxhdpi
+│   │   │       │       │   └── splash.png
+│   │   │       │       ├── drawable-v24
+│   │   │       │       │   └── ic_launcher_foreground.xml
+│   │   │       │       ├── layout
+│   │   │       │       │   └── activity_main.xml
+│   │   │       │       ├── mipmap-anydpi-v26
+│   │   │       │       │   ├── ic_launcher.xml
+│   │   │       │       │   └── ic_launcher_round.xml
+│   │   │       │       ├── mipmap-hdpi
+│   │   │       │       │   ├── ic_launcher.png
+│   │   │       │       │   ├── ic_launcher_foreground.png
+│   │   │       │       │   └── ic_launcher_round.png
+│   │   │       │       ├── mipmap-mdpi
+│   │   │       │       │   ├── ic_launcher.png
+│   │   │       │       │   ├── ic_launcher_foreground.png
+│   │   │       │       │   └── ic_launcher_round.png
+│   │   │       │       ├── mipmap-xhdpi
+│   │   │       │       │   ├── ic_launcher.png
+│   │   │       │       │   ├── ic_launcher_foreground.png
+│   │   │       │       │   └── ic_launcher_round.png
+│   │   │       │       ├── mipmap-xxhdpi
+│   │   │       │       │   ├── ic_launcher.png
+│   │   │       │       │   ├── ic_launcher_foreground.png
+│   │   │       │       │   └── ic_launcher_round.png
+│   │   │       │       ├── mipmap-xxxhdpi
+│   │   │       │       │   ├── ic_launcher.png
+│   │   │       │       │   ├── ic_launcher_foreground.png
+│   │   │       │       │   └── ic_launcher_round.png
+│   │   │       │       ├── values
+│   │   │       │       │   ├── ic_launcher_background.xml
+│   │   │       │       │   ├── strings.xml
+│   │   │       │       │   └── styles.xml
+│   │   │       │       └── xml
+│   │   │       │           ├── config.xml
+│   │   │       │           └── file_paths.xml
+│   │   │       └── test
+│   │   │           └── java
+│   │   │               └── com
+│   │   │                   └── getcapacitor
+│   │   │                       └── myapp
+│   │   │                           └── ExampleUnitTest.java
+│   │   ├── build.gradle
+│   │   ├── capacitor-cordova-android-plugins
+│   │   │   ├── build.gradle
+│   │   │   ├── cordova.variables.gradle
+│   │   │   └── src
+│   │   │       └── main
+│   │   │           ├── AndroidManifest.xml
+│   │   │           ├── java
+│   │   │           │   └── .gitkeep
+│   │   │           └── res
+│   │   │               └── .gitkeep
+│   │   ├── capacitor.settings.gradle
+│   │   ├── gradle
+│   │   │   └── wrapper
+│   │   │       ├── gradle-wrapper.jar
+│   │   │       └── gradle-wrapper.properties
+│   │   ├── gradle.properties
+│   │   ├── gradlew
+│   │   ├── gradlew.bat
+│   │   ├── local.properties
+│   │   ├── settings.gradle
+│   │   └── variables.gradle
+│   ├── capacitor.config.ts
+│   ├── check_admins.js
+│   ├── firebase.json
+│   ├── index.html
+│   ├── package-lock.json
+│   ├── package.json
+│   ├── postcss.config.js
+│   ├── public
+│   │   ├── icons
+│   │   ├── images
+│   │   │   ├── bg.png
+│   │   │   ├── login_natural_bg.png
+│   │   │   └── services
+│   │   └── manifest.json
+│   ├── src
+│   │   ├── App.jsx
+│   │   ├── assets
+│   │   │   ├── banners
+│   │   │   ├── icons
+│   │   │   └── services
+│   │   ├── components
+│   │   │   ├── admin
+│   │   │   │   ├── ClientCard.jsx
+│   │   │   │   ├── InvoiceGenerator.jsx
+│   │   │   │   ├── ServiceRequestCard.jsx
+│   │   │   │   ├── StatusToggle.jsx
+│   │   │   │   └── UploadFiles.jsx
+│   │   │   ├── client
+│   │   │   │   ├── FileCard.jsx
+│   │   │   │   ├── InvoiceCard.jsx
+│   │   │   │   ├── OfferSlider.jsx
+│   │   │   │   ├── ProfileForm.jsx
+│   │   │   │   ├── ServiceCard.jsx
+│   │   │   │   └── ServiceRequestModal.jsx
+│   │   │   ├── common
+│   │   │   │   ├── AdminProfileModal.jsx
+│   │   │   │   ├── Badge.jsx
+│   │   │   │   ├── Button.jsx
+│   │   │   │   ├── Input.jsx
+│   │   │   │   ├── Loader.jsx
+│   │   │   │   └── Modal.jsx
+│   │   │   ├── layout
+│   │   │   │   ├── AdminLayout.jsx
+│   │   │   │   ├── ClientLayout.jsx
+│   │   │   │   ├── Navbar.jsx
+│   │   │   │   ├── ProtectedRoute.jsx
+│   │   │   │   ├── Sidebar.jsx
+│   │   │   │   ├── SubAdminLayout.jsx
+│   │   │   │   └── UpdateBanner.jsx
+│   │   │   └── shared
+│   │   │       ├── ClientDataTabs.jsx
+│   │   │       ├── DocumentManager.jsx
+│   │   │       ├── SkeletonLoader.jsx
+│   │   │       └── UnifiedDocumentHistory.jsx
+│   │   ├── contexts
+│   │   │   └── SidebarContext.jsx
+│   │   ├── hooks
+│   │   │   ├── useAuth.jsx
+│   │   │   ├── useFiles.js
+│   │   │   ├── useInvoices.js
+│   │   │   ├── useRequests.js
+│   │   │   └── useUser.js
+│   │   ├── index.css
+│   │   ├── main.jsx
+│   │   ├── pages
+│   │   │   ├── admin
+│   │   │   │   ├── AdminGovtLinks.jsx
+│   │   │   │   ├── AdminServices.jsx
+│   │   │   │   ├── ClientProfile.jsx
+│   │   │   │   ├── Clients.jsx
+│   │   │   │   ├── ClientsList.jsx
+│   │   │   │   ├── Dashboard.jsx
+│   │   │   │   ├── Offers.jsx
+│   │   │   │   ├── Payments.jsx
+│   │   │   │   ├── ServiceRequests.jsx
+│   │   │   │   └── SubAdminsList.jsx
+│   │   │   ├── auth
+│   │   │   │   ├── ForgotPassword.jsx
+│   │   │   │   ├── Login.jsx
+│   │   │   │   ├── OTPVerify.jsx
+│   │   │   │   └── Signup.jsx
+│   │   │   ├── client
+│   │   │   │   ├── ClientGovtLinks.jsx
+│   │   │   │   ├── ClientVault.jsx
+│   │   │   │   ├── ClientVersions.jsx
+│   │   │   │   ├── Dashboard.jsx
+│   │   │   │   ├── Files.jsx
+│   │   │   │   ├── Invoice.jsx
+│   │   │   │   ├── InvoicePrint.jsx
+│   │   │   │   ├── Profile.jsx
+│   │   │   │   ├── Requests.jsx
+│   │   │   │   ├── ServiceDetails.jsx
+│   │   │   │   └── Services.jsx
+│   │   │   ├── common
+│   │   │   │   └── Calculator.jsx
+│   │   │   ├── public
+│   │   │   │   ├── Landing.jsx
+│   │   │   │   └── PayInvoice.jsx
+│   │   │   └── subadmin
+│   │   │       └── Dashboard.jsx
+│   │   ├── routes
+│   │   │   └── AppRoutes.jsx
+│   │   ├── services
+│   │   │   ├── aiService.js
+│   │   │   ├── auth
+│   │   │   │   ├── authConfig.js
+│   │   │   │   ├── googleAuth.js
+│   │   │   │   ├── otpService.js
+│   │   │   │   ├── pinAuth.js
+│   │   │   │   ├── recaptchaService.js
+│   │   │   │   └── sessionService.js
+│   │   │   ├── authService.js
+│   │   │   ├── cleanupService.js
+│   │   │   ├── downloadService.js
+│   │   │   ├── fileService.js
+│   │   │   ├── firebase.js
+│   │   │   ├── invoiceService.js
+│   │   │   ├── notificationService.js
+│   │   │   ├── offerService.js
+│   │   │   ├── paymentService.js
+│   │   │   ├── requestService.js
+│   │   │   ├── updateService.js
+│   │   │   ├── userService.js
+│   │   │   └── vaultService.js
+│   │   └── utils
+│   │       ├── constants.js
+│   │       ├── helpers.js
+│   │       └── language.js
+│   ├── tailwind.config.js
+│   ├── vercel.json
+│   └── vite.config.js
+├── cors.json
+├── count_structure.py
+├── extract.py
+├── firebase.json
+├── firestore.indexes.json
+├── firestore.rules
+├── folder_structure.txt
+├── migrateAuthUsers.js
+├── package-lock.json
+├── package.json
+├── plain.txt
+├── server
+│   ├── functions
+│   │   ├── .env
+│   │   ├── auth
+│   │   │   └── createUser.js
+│   │   ├── cleanup
+│   │   │   └── deleteBlockedUsers.js
+│   │   ├── index.js
+│   │   ├── package-lock.json
+│   │   ├── package.json
+│   │   ├── payments
+│   │   │   ├── createOrder.js
+│   │   │   ├── updateStatus.js
+│   │   │   ├── verifyPayment.js
+│   │   │   └── verifyVaultPayment.js
+│   │   ├── requests
+│   │   │   └── onCreateRequest.js
+│   │   ├── utils
+│   │   │   └── helpers.js
+│   │   └── whatsapp
+│   │       ├── reminders.js
+│   │       ├── sendWhatsAppMessage.js
+│   │       └── webhook.js
+│   ├── package-lock.json
+│   └── package.json
+├── services_data.json
+├── storage.rules
+├── structure.py
+├── surveyvault
+│   └── surveyvault
+└── vault-f3d47-firebase-adminsdk-fbsvc-36b56fe578.json

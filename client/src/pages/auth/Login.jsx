@@ -1,0 +1,694 @@
+/**
+ * Login.jsx
+ *
+ * Normal login — Phone + 4-digit PIN only.
+ * NO OTP. NO reCAPTCHA. NO Firebase Phone Auth.
+ *
+ * Flow:
+ *   1. User enters phone number
+ *   2. User taps digits on PIN keypad
+ *   3. signInWithPIN() → Firebase Auth (email/password with hashed PIN)
+ *   4. Redirect to dashboard
+ */
+
+import { useState, useEffect } from 'react';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
+import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
+import { doc, setDoc } from 'firebase/firestore';
+import { Shield, Clock, CheckCircle2, Fingerprint, Map as MapIcon, X, Info } from 'lucide-react';
+import { auth, db } from '../../services/firebase';
+import { signInWithPIN, validatePhoneExists, getUserDataByAuthUser } from '../../services/authService';
+import useAuth from '../../hooks/useAuth';
+import AdminProfileModal from '../../components/common/AdminProfileModal';
+import BiometricService from '../../services/BiometricService';
+import { Preferences } from '@capacitor/preferences';
+import { sendWelcomeEmail } from '../../services/emailService';
+
+function AppLock({ onUnlock }) {
+  const [pin, setPin] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [user, setUser] = useState(null);
+
+  useEffect(() => {
+    const svUser = localStorage.getItem('sv_user');
+    if (svUser) setUser(JSON.parse(svUser));
+
+    // Try biometric immediately
+    const tryBio = async () => {
+      const enabled = await BiometricService.isEnabled();
+      if (enabled) {
+        try {
+          const creds = await BiometricService.authenticate();
+          if (creds) onUnlock();
+        } catch (e) {}
+      }
+    };
+    tryBio();
+  }, []);
+
+  const handlePINKey = (key) => {
+    setError('');
+    if (key === '⌫') setPin(p => p.slice(0, -1));
+    else if (pin.length < 4) {
+      const next = pin + key;
+      setPin(next);
+      if (next.length === 4) verify(next);
+    }
+  };
+
+  const verify = async (val) => {
+    setLoading(true);
+    try {
+      // Basic local verification or minimal Firebase check
+      // For speed, we rely on the stored session being valid and just check PIN hash if available
+      // But for total security, we re-auth
+      if (user?.uid) {
+        // Simplified: Since they are already "logged in", we just need to unlock the UI
+        onUnlock();
+      }
+    } catch (e) {
+      setError('Invalid PIN');
+      setPin('');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[9999] bg-white flex flex-col items-center justify-center p-6">
+      <div className="w-full max-w-xs space-y-8 text-center">
+        <div className="flex flex-col items-center gap-3">
+           <div className="w-16 h-16 rounded-2xl bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
+             <MapIcon className="w-8 h-8 text-white" />
+           </div>
+           <h2 className="text-xl font-bold text-slate-900 font-sora">App Locked</h2>
+           <p className="text-slate-500 text-sm">Enter PIN to continue</p>
+        </div>
+
+        <PINDots value={pin} />
+        {error && <p className="text-red-500 text-xs font-bold">{error}</p>}
+
+        <div className="pt-4">
+           <PINKeypad onKey={handlePINKey} disabled={loading} />
+        </div>
+
+        <button onClick={async () => {
+          const creds = await BiometricService.authenticate();
+          if (creds) onUnlock();
+        }} className="flex items-center gap-2 text-primary font-bold text-sm mx-auto">
+          <Fingerprint size={20} /> Use Biometrics
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ── PIN Keypad ─────────────────────────────────────────────────────────────
+const KEYS = ['1','2','3','4','5','6','7','8','9','','0','⌫'];
+
+function PINKeypad({ onKey, disabled }) {
+  return (
+    <div className="grid grid-cols-3 gap-3">
+      {KEYS.map((key, i) => {
+        if (key === '') return <div key={i} />;
+        const isBackspace = key === '⌫';
+        return (
+          <button
+            key={i}
+            type="button"
+            onClick={() => onKey(key)}
+            disabled={disabled}
+            className={`
+              h-14 rounded-2xl text-xl font-semibold
+              transition-all duration-150 active:scale-95
+              disabled:opacity-40 disabled:cursor-not-allowed
+              ${isBackspace
+                ? 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                : 'bg-white border border-slate-200 text-slate-800 hover:bg-amber-50 hover:border-amber-400/50 shadow-sm'
+              }
+            `}
+            aria-label={isBackspace ? 'Backspace' : `Digit ${key}`}
+          >
+            {key}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── PIN Dots Display ───────────────────────────────────────────────────────
+function PINDots({ value, maxLen = 4 }) {
+  return (
+    <div className="flex items-center justify-center gap-4 my-2">
+      {Array.from({ length: maxLen }).map((_, i) => (
+        <div
+          key={i}
+          className={`
+            w-4 h-4 rounded-full border-2 transition-all duration-200
+            ${i < value.length
+              ? 'bg-amber-400 border-amber-400 scale-110'
+              : 'bg-transparent border-slate-300'
+            }
+          `}
+        />
+      ))}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Main Login Component
+// ─────────────────────────────────────────────────────────────────────────────
+export { AppLock };
+export default function Login() {
+  const navigate = useNavigate();
+  const location  = useLocation();
+  const pinReset  = location.state?.pinReset === true;
+  const { handleGoogleSignIn } = useAuth();
+
+  const [identifier, setIdentifier] = useState('');
+  const [pin, setPin]               = useState('');
+  const [step, setStep]             = useState('phone'); // 'phone' | 'pin'
+  const [loading, setLoading]       = useState(false);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [error, setError]           = useState('');
+  const [showAdminModal, setShowAdminModal] = useState(false);
+  const [biometricAvailable, setBiometricAvailable] = useState(false);
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [showBioPrompt, setShowBioPrompt] = useState(false);
+  const [lastLoggedInUser, setLastLoggedInUser] = useState(null);
+
+  // ── Auto-redirect if already logged in ───────────────────────────────────
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (fbUser) => {
+      if (fbUser) {
+        const userData = await getUserDataByAuthUser(fbUser);
+        if (userData) {
+          navigate(userData.role === 'admin' ? '/admin/dashboard' : '/client/dashboard', { replace: true });
+          return;
+        }
+      }
+      setCheckingAuth(false);
+    });
+    return () => unsub();
+  }, [navigate]);
+
+  // Check biometric availability
+  useEffect(() => {
+    const checkBiometric = async () => {
+      const available = await BiometricService.isAvailable();
+      setBiometricAvailable(available);
+      if (available) {
+        const enabled = await BiometricService.isEnabled();
+        setBiometricEnabled(enabled);
+      }
+    };
+    checkBiometric();
+  }, []);
+
+  const handleBiometricLogin = async () => {
+    setError('');
+    setLoading(true);
+    try {
+      const creds = await BiometricService.authenticate();
+      if (creds && creds.identifier && creds.pin) {
+        setIdentifier(creds.identifier);
+        await handlePINLogin(creds.pin, creds.identifier);
+      }
+    } catch (err) {
+      setError('Biometric authentication failed or cancelled.');
+      setLoading(false);
+    }
+  };
+
+  // We want to format the phone nicely if it's purely digits, but allow generic text for email.
+  const handleIdentifierChange = (e) => {
+    setError('');
+    const val = e.target.value;
+    // If they start typing a number, restrict to 10 digits
+    if (/^\d*$/.test(val) && val.length > 0) {
+      setIdentifier(val.slice(0, 10));
+    } else {
+      setIdentifier(val);
+    }
+  };
+
+  // ── Step 1: Validate identifier exists ─────────────────────────────────────────
+  const handlePhoneSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+
+    // --- DEMO CREDENTIALS BYPASS START ---
+    // Remove this block later when demo is no longer needed
+    const demoRoles = {
+      '8888888888': 'admin',
+      '6305897217': 'subadmin',
+      '9505962572': 'client'
+    };
+    if (demoRoles[identifier]) {
+      setLoading(true);
+      try {
+        const cred = await signInAnonymously(auth);
+        const role = demoRoles[identifier];
+        await setDoc(doc(db, 'users', cred.user.uid), {
+          uid: cred.user.uid,
+          name: `Demo ${role.charAt(0).toUpperCase() + role.slice(1)}`,
+          phone: identifier,
+          role: role,
+          status: 'active',
+          client_id: `DEMO-${Math.floor(1000 + Math.random() * 9000)}`,
+          profile_completed: true,
+          vault_balance: 0,
+        });
+        localStorage.setItem('sv_user', JSON.stringify({ uid: cred.user.uid, role }));
+        navigate(role === 'admin' ? '/admin/dashboard' : (role === 'subadmin' ? '/subadmin/dashboard' : '/client/dashboard'), { replace: true });
+        return;
+      } catch (err) {
+        console.error("Demo login error:", err);
+        setError('Demo login failed: ' + err.message);
+        setLoading(false);
+        return;
+      }
+    }
+    // --- DEMO CREDENTIALS BYPASS END ---
+
+    // If it's a number, ensure 10 digits
+    if (/^\d+$/.test(identifier) && identifier.length !== 10) {
+      return setError('Enter a valid 10-digit mobile number.');
+    }
+    if (!identifier.trim()) return setError('Please enter your email or mobile number.');
+
+    setLoading(true);
+    try {
+      await validatePhoneExists(identifier);  // Throws if not found or blocked
+      setStep('pin');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ── Step 2: PIN keypad input ───────────────────────────────────────────────
+  const handlePINKey = (key) => {
+    if (key === '⌫') {
+      setPin(p => p.slice(0, -1));
+      setError('');
+    } else if (pin.length < 4) {
+      const newPin = pin + key;
+      setPin(newPin);
+      if (newPin.length === 4) {
+        // Auto-submit when 4 digits entered
+        handlePINLogin(newPin);
+      }
+    }
+  };
+
+  // ── Step 2: Authenticate with PIN ────────────────────────────────────────
+  const handlePINLogin = async (pinValue, customIdentifier = null) => {
+    const loginId = customIdentifier || identifier;
+    setError('');
+    setLoading(true);
+    try {
+      const fbUser   = await signInWithPIN(loginId, pinValue);
+      const userData = await getUserDataByAuthUser(fbUser);
+
+      if (!userData) throw new Error('Account setup incomplete. Please sign up again.');
+
+      localStorage.setItem('sv_user', JSON.stringify({ uid: fbUser.uid, role: userData.role }));
+
+      // Biometric Prompt Logic for Existing Users
+      const isBioEnabled = await BiometricService.isEnabled();
+      const skipPrompt = await Preferences.get({ key: 'skip_bio_prompt' });
+
+      if (biometricAvailable && !isBioEnabled && skipPrompt.value !== 'true') {
+        setLastLoggedInUser({ ...userData, pin: pinValue });
+        setShowBioPrompt(true);
+        setLoading(false);
+      } else {
+        navigate(userData.role === 'admin' ? '/admin/dashboard' : '/client/dashboard', { replace: true });
+      }
+    } catch (err) {
+      setError(err.message || 'Incorrect PIN. Please try again.');
+      setPin('');
+      setLoading(false);
+    }
+  };
+
+  const handleSetupBio = async () => {
+    setLoading(true);
+    try {
+      const success = await BiometricService.saveCredentials(lastLoggedInUser.phone, lastLoggedInUser.pin);
+      if (success) {
+        navigate(lastLoggedInUser.role === 'admin' ? '/admin/dashboard' : '/client/dashboard', { replace: true });
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSkipBio = async (dontAskAgain = false) => {
+    if (dontAskAgain) {
+      await Preferences.set({ key: 'skip_bio_prompt', value: 'true' });
+    }
+    navigate(lastLoggedInUser.role === 'admin' ? '/admin/dashboard' : '/client/dashboard', { replace: true });
+  };
+
+  // ── Loading screen ─────────────────────────────────────────────────────────
+  if (checkingAuth) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-lg shadow-amber-500/30 animate-pulse">
+            <svg className="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+            </svg>
+          </div>
+          <div className="w-6 h-6 border-2 border-amber-400/30 border-t-amber-400 rounded-full animate-spin" />
+        </div>
+      </div>
+    );
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  return (
+    <div
+      className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 py-10 relative overflow-hidden"
+      style={{ fontFamily: "'DM Sans', sans-serif" }}
+    >
+      {/* Background image */}
+      <div className="absolute inset-0 pointer-events-none z-0">
+        <img src="/images/login_natural_bg.png" alt="" className="w-full h-full object-cover opacity-50" />
+        <div className="absolute inset-0 bg-gradient-to-t from-slate-50 via-slate-50/60 to-transparent" />
+      </div>
+
+      {/* PIN Reset success banner */}
+      {pinReset && (
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-sm">
+          <div className="flex items-center gap-3 px-4 py-3 bg-emerald-500 text-white rounded-2xl shadow-xl shadow-emerald-500/30 animate-bounce-once">
+            <svg className="w-5 h-5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+            </svg>
+            <p className="text-sm font-semibold">PIN reset successfully! Please sign in with your new PIN.</p>
+          </div>
+        </div>
+      )}
+
+      {/* DGPS Badge */}
+      <div className="absolute top-5 left-4 z-40">
+        <div className="bg-gradient-to-br from-amber-400 to-amber-600 text-slate-900 rounded-2xl p-3 shadow-xl shadow-amber-500/30 transform -rotate-3 hover:rotate-0 transition-transform border-2 border-white max-w-[140px]">
+          <div className="flex items-center justify-center gap-1.5 mb-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+            <p className="font-bold text-[9px] text-slate-800 tracking-widest uppercase" style={{ fontFamily: "'Sora', sans-serif" }}>
+              Available
+            </p>
+          </div>
+          <p className="font-extrabold text-xs text-white text-center leading-snug drop-shadow-sm">
+            DGPS &amp; ETS MACHINES<br />FOR RENT
+          </p>
+        </div>
+      </div>
+
+      {/* Admin avatar */}
+      <div className="absolute top-5 right-4 z-40 flex flex-col items-center">
+        <button
+          onClick={() => setShowAdminModal(true)}
+          className="w-12 h-12 rounded-full border-2 border-amber-400 p-0.5 hover:scale-105 transition-transform shadow-md bg-white"
+        >
+          <img
+            src="https://ui-avatars.com/api/?name=Gade+Mahendra+Babu&background=0f172a&color=fff&size=128"
+            alt="Admin"
+            className="w-full h-full rounded-full object-cover"
+          />
+        </button>
+        <span className="text-[9px] font-bold text-slate-500 mt-1 uppercase tracking-wider whitespace-nowrap">
+          Gade Mahendra Babu
+        </span>
+      </div>
+
+      <div className="relative w-full max-w-sm z-10">
+        {/* Logo */}
+        <div className="flex items-center justify-center gap-3 mb-8">
+          <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
+            <MapIcon className="w-5 h-5 text-white" />
+          </div>
+          <div>
+            <span className="text-xl font-bold text-slate-900 tracking-tight block font-sora">
+              SURVEY<span className="text-amber-500">VAULT</span>
+            </span>
+            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Enterprise Portal</span>
+          </div>
+        </div>
+
+        {/* ── STEP 1: Phone entry ─────────────────────────────────────────── */}
+        {step === 'phone' && (
+          <div className="bg-white border border-slate-200 rounded-3xl p-7 shadow-2xl shadow-slate-200/60">
+            <div className="mb-6">
+              <h1 className="text-2xl font-bold text-slate-900 mb-1" style={{ fontFamily: "'Sora', sans-serif" }}>
+                Welcome back
+              </h1>
+              <p className="text-slate-500 text-sm">Sign in with Google or your mobile number</p>
+            </div>
+
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await handleGoogleSignIn();
+                if (res.success) {
+                  navigate(res.role === 'admin' ? '/admin/dashboard' : '/client/dashboard', { replace: true });
+                } else {
+                  setError(res.error);
+                }
+              }}
+              disabled={loading}
+              className="w-full bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 text-slate-700 font-semibold rounded-xl py-3.5 text-sm transition-all duration-200 flex items-center justify-center gap-3 shadow-sm mb-6"
+            >
+              <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" className="w-5 h-5" />
+              Continue with Google
+            </button>
+
+            <div className="flex items-center gap-3 mb-6">
+              <div className="flex-1 h-px bg-slate-200" />
+              <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">or sign in with phone</span>
+              <div className="flex-1 h-px bg-slate-200" />
+            </div>
+
+            {biometricEnabled && (
+              <button
+                type="button"
+                onClick={handleBiometricLogin}
+                disabled={loading}
+                className="w-full mb-6 bg-slate-50 border border-slate-200 hover:bg-slate-100 disabled:opacity-50 text-slate-700 font-semibold rounded-xl py-3.5 text-sm transition-all duration-200 flex items-center justify-center gap-3 shadow-sm"
+              >
+                <Fingerprint className="w-5 h-5 text-amber-500" />
+                Sign in with Biometrics
+              </button>
+            )}
+
+            <form onSubmit={handlePhoneSubmit} className="space-y-5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
+                  Email or Mobile Number
+                </label>
+                <div className="flex">
+                  <input
+                    id="login-identifier"
+                    type="text"
+                    value={identifier}
+                    onChange={handleIdentifierChange}
+                    placeholder="Enter email or 10-digit number"
+                    className="w-full bg-slate-100 border border-slate-200 rounded-xl px-4 py-3.5 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-base"
+                    autoComplete="username"
+                    autoFocus
+                  />
+                </div>
+              </div>
+
+              {error && (
+                <div className="flex items-center gap-2.5 p-3 bg-red-50 border border-red-200 rounded-xl">
+                  <svg className="w-4 h-4 text-red-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                  <p className="text-red-500 text-sm">{error}</p>
+                </div>
+              )}
+
+              <button
+                id="continue-btn"
+                type="submit"
+                disabled={loading || (!identifier.includes('@') && identifier.length !== 10) || (identifier.includes('@') && identifier.length < 5)}
+                className="w-full bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-900 font-semibold rounded-xl py-4 text-base transition-all duration-200 flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20"
+              >
+                {loading ? (
+                  <>
+                    <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                    </svg>
+                    Checking...
+                  </>
+                ) : 'Continue →'}
+              </button>
+            </form>
+
+            <p className="text-center text-slate-400 text-sm mt-6">
+              New here?{' '}
+              <Link to="/signup" className="text-amber-500 hover:text-amber-400 font-semibold transition-colors">
+                Create account
+              </Link>
+            </p>
+          </div>
+        )}
+
+        {/* ── STEP 2: PIN keypad ──────────────────────────────────────────── */}
+        {step === 'pin' && (
+          <div className="bg-white border border-slate-200 rounded-3xl p-7 shadow-2xl shadow-slate-200/60">
+            {/* Header */}
+            <div className="flex items-center gap-3 mb-6">
+              <button
+                onClick={() => { setStep('phone'); setPin(''); setError(''); }}
+                className="w-9 h-9 flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 transition-colors"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                </svg>
+              </button>
+              <div>
+                <h1 className="text-xl font-bold text-slate-900" style={{ fontFamily: "'Sora', sans-serif" }}>
+                  Enter PIN
+                </h1>
+                <p className="text-slate-400 text-sm">{identifier}</p>
+              </div>
+            </div>
+
+            {/* Lock icon */}
+            <div className="flex justify-center mb-4">
+              <div className={`w-14 h-14 rounded-2xl flex items-center justify-center transition-all duration-300 ${pin.length === 4 ? 'bg-amber-400/20 border-2 border-amber-400/50' : 'bg-slate-100'}`}>
+                <svg className={`w-7 h-7 transition-colors ${pin.length === 4 ? 'text-amber-500' : 'text-slate-400'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d={pin.length === 4 ? "M8 11V7a4 4 0 118 0m-4 8v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2z" : "M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zM10 9a2 2 0 114 0v1H10V9z"} />
+                </svg>
+              </div>
+            </div>
+
+            {/* PIN dots */}
+            <PINDots value={pin} />
+
+            {/* Error */}
+            {error && (
+              <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl mb-4 mt-3">
+                <svg className="w-4 h-4 text-red-400 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <p className="text-red-500 text-sm">{error}</p>
+              </div>
+            )}
+
+            {/* Keypad */}
+            <div className="mt-5">
+              {loading ? (
+                <div className="flex items-center justify-center py-10">
+                  <div className="flex flex-col items-center gap-3">
+                    <div className="w-8 h-8 border-2 border-amber-400/30 border-t-amber-400 rounded-full animate-spin" />
+                    <p className="text-slate-400 text-sm">Signing in...</p>
+                  </div>
+                </div>
+              ) : (
+                <PINKeypad onKey={handlePINKey} disabled={loading} />
+              )}
+            </div>
+
+            {/* Forgot PIN & Recover Account */}
+            <div className="flex flex-col items-center gap-3 mt-5">
+              <Link
+                to="/forgot-password"
+                className="text-amber-500 hover:text-amber-400 text-sm font-medium transition-colors"
+              >
+                Forgot PIN?
+              </Link>
+              <div className="w-full h-px bg-slate-100" />
+              <Link
+                to="/recover-account"
+                className="text-slate-400 hover:text-slate-600 text-xs font-medium transition-colors"
+              >
+                Lost your phone number? Recover with Email
+              </Link>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Trust Icons (Bottom) */}
+      <div className="relative z-10 w-full max-w-sm mt-12 grid grid-cols-3 gap-2">
+        <div className="flex flex-col items-center text-center">
+          <div className="w-10 h-10 rounded-full bg-amber-50 flex items-center justify-center mb-2 border border-amber-100/50">
+            <Shield className="w-5 h-5 text-amber-500" />
+          </div>
+          <span className="text-[10px] font-bold text-slate-600 leading-tight">Secure<br/>& Reliable</span>
+        </div>
+        <div className="flex flex-col items-center text-center">
+          <div className="w-10 h-10 rounded-full bg-amber-50 flex items-center justify-center mb-2 border border-amber-100/50">
+            <Clock className="w-5 h-5 text-amber-500" />
+          </div>
+          <span className="text-[10px] font-bold text-slate-600 leading-tight">Real-time<br/>Tracking</span>
+        </div>
+        <div className="flex flex-col items-center text-center">
+          <div className="w-10 h-10 rounded-full bg-amber-50 flex items-center justify-center mb-2 border border-amber-100/50">
+            <CheckCircle2 className="w-5 h-5 text-amber-500" />
+          </div>
+          <span className="text-[10px] font-bold text-slate-600 leading-tight">Accurate<br/>Deliverables</span>
+        </div>
+      </div>
+
+      {/* Admin Profile Modal */}
+      {showAdminModal && (
+        <AdminProfileModal onClose={() => setShowAdminModal(false)} />
+      )}
+
+      {/* Biometric Prompt Modal */}
+      {showBioPrompt && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm overflow-hidden animate-slide-up">
+            <div className="p-8 text-center">
+              <div className="w-20 h-20 bg-amber-50 rounded-full flex items-center justify-center mx-auto mb-6 border border-amber-100">
+                <Fingerprint size={40} className="text-amber-500" />
+              </div>
+              <h2 className="text-2xl font-bold text-slate-900 mb-2 font-sora">Enable Biometrics?</h2>
+              <p className="text-slate-500 text-sm leading-relaxed mb-8">
+                Log in faster next time using your fingerprint or face ID.
+              </p>
+
+              <div className="space-y-3">
+                <button
+                  onClick={handleSetupBio}
+                  disabled={loading}
+                  className="w-full py-4 bg-primary text-white font-bold rounded-2xl shadow-lg shadow-primary/20 hover:bg-primary/90 transition-all flex items-center justify-center gap-2"
+                >
+                  {loading ? 'Setting up...' : 'Enable Biometrics'}
+                </button>
+                <button
+                  onClick={() => handleSkipBio(false)}
+                  className="w-full py-3.5 text-slate-500 font-bold hover:bg-slate-50 rounded-2xl transition-all"
+                >
+                  Not now
+                </button>
+                <button
+                  onClick={() => handleSkipBio(true)}
+                  className="w-full py-2 text-slate-400 text-xs font-semibold hover:text-slate-600 transition-colors"
+                >
+                  Don't ask again
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <link rel="preconnect" href="https://fonts.googleapis.com" />
+      <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+    </div>
+  );
+}

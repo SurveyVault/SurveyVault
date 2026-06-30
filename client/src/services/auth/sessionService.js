@@ -1,0 +1,367 @@
+/**
+ * sessionService.js
+ *
+ * Handles all Firestore user profile operations:
+ * - Create user on signup (after OTP verification)
+ * - Validate PIN login credentials
+ * - Fetch user data by UID or phone
+ * - Migrate documents from temp phone_ UIDs to real auth UIDs
+ * - Admin-created client profiles (Firestore-only, no fake email auth)
+ *
+ * PIN Security:
+ *   - pin_hash (SHA-256) stored in Firestore — never plain text
+ *   - Firebase Auth email/password account is the real auth gate
+ *   - Firestore stores pin_hash only for display/admin reference
+ */
+
+import {
+  doc, getDoc, setDoc, deleteDoc, updateDoc,
+  collection, query, where, getDocs, serverTimestamp, runTransaction
+} from 'firebase/firestore';
+import { signOut } from 'firebase/auth';
+import { auth, db } from '../firebase';
+import { authLog, authError } from './authConfig';
+
+const ADMIN_PHONE = import.meta.env.VITE_ADMIN_PHONE || '9999999999';
+
+// ── Client ID Generator ────────────────────────────────────────────────────
+export async function generateClientId() {
+  const counterRef = doc(db, 'settings', 'counters');
+  
+  try {
+    const newId = await runTransaction(db, async (transaction) => {
+      const counterDoc = await transaction.get(counterRef);
+      let currentSeq = 1000; // Start at 1000
+      
+      if (counterDoc.exists() && counterDoc.data().client_seq) {
+        currentSeq = counterDoc.data().client_seq;
+      }
+      
+      const nextSeq = currentSeq + 1;
+      transaction.set(counterRef, { client_seq: nextSeq }, { merge: true });
+      
+      return `BLS-${nextSeq}`;
+    });
+    return newId;
+  } catch (error) {
+    authError('Failed to generate client ID:', error);
+    // Fallback if transaction fails
+    return `BLS-${Math.floor(1000 + Math.random() * 9000)}`;
+  }
+}
+
+// ── User profile schema factory ────────────────────────────────────────────
+function buildUserProfile({ uid, name, phone, email, clientId, pinHash = null, overrides = {} }) {
+  const isAdmin = phone === ADMIN_PHONE;
+  return {
+    uid,
+    client_id:         clientId || '', // e.g. BLS-1001
+    name:              name.trim(),
+    name_telugu:       '',
+    phone,
+    email:             email || '',
+    pin_hash:          pinHash,            // SHA-256(phone:pin:salt) — never plain text
+    role:              isAdmin ? 'admin' : 'client',
+    status:            isAdmin ? 'active' : 'new',
+    vault_balance:     0,
+    land_details:      {},
+    profile_completed: isAdmin,
+    blocked_at:        null,
+    created_at:        serverTimestamp(),
+    ...overrides,
+  };
+}
+
+// ── Create user on Signup ──────────────────────────────────────────────────
+/**
+ * Creates a Firestore user document after OTP verification + PIN setup.
+ * Safe to call multiple times — idempotent.
+ *
+ * @param {string} uid     - Firebase Auth UID (from PIN account creation)
+ * @param {string} name    - User's full name
+ * @param {string} phone   - 10-digit phone number
+ * @param {string} pinHash - SHA-256 hash of the PIN
+ * @returns {Object} Firestore user data
+ */
+export async function createUserInFirestore(uid, { name, phone, email, pinHash = null }) {
+  const userRef  = doc(db, 'users', uid);
+  const existing = await getDoc(userRef);
+  
+  let profileData;
+
+  if (!existing.exists()) {
+    authLog('Creating new Firestore user profile, uid:', uid);
+    const clientId = await generateClientId();
+    profileData = buildUserProfile({ uid, name, phone, email, clientId, pinHash });
+    await setDoc(userRef, profileData);
+  } else {
+    authLog('User already exists in Firestore, skipping create');
+    profileData = existing.data();
+    // Generate clientId if missing for existing users
+    if (!profileData.client_id) {
+      const clientId = await generateClientId();
+      await updateDoc(userRef, { client_id: clientId });
+      profileData.client_id = clientId;
+    }
+    // Update pin_hash if it wasn't set during original creation
+    if (pinHash && !profileData.pin_hash) {
+      await updateDoc(userRef, { pin_hash: pinHash });
+      profileData.pin_hash = pinHash;
+    }
+  }
+
+  // Always upsert auth_users for consistency
+  await setDoc(doc(db, 'auth_users', phone), {
+    phone,
+    email: profileData.email,
+    uid,
+    pin_hash: pinHash || profileData.pin_hash,
+    role: profileData.role,
+    status: profileData.status
+  }, { merge: true });
+
+  return profileData;
+}
+
+// ── Fetch user by UID ──────────────────────────────────────────────────────
+export async function getUserData(uid) {
+  const snap = await getDoc(doc(db, 'users', uid));
+  return snap.exists() ? snap.data() : null;
+}
+
+// ── Fetch user after Firebase Auth sign-in ─────────────────────────────────
+/**
+ * Resolves the Firestore user profile after Firebase Auth authenticates.
+ * Handles UID migration: if the Firestore doc was created with a different UID
+ * (e.g. from old phone-auth or admin-created temp UID), migrates to new UID.
+ *
+ * @param {import('firebase/auth').User} firebaseUser
+ * @returns {Object|null} Firestore user data or null
+ */
+export async function getUserDataByAuthUser(firebaseUser) {
+  if (!firebaseUser) return null;
+
+  // 1. Primary lookup by UID (fast path — covers 99% of cases)
+  const docRef  = doc(db, 'users', firebaseUser.uid);
+  const docSnap = await getDoc(docRef);
+  if (docSnap.exists()) {
+    return { ...docSnap.data(), uid: firebaseUser.uid, id: firebaseUser.uid };
+  }
+
+  // 2. Fallback: look up via auth_users for UID migration
+  const emailPhone = firebaseUser.email
+    ? firebaseUser.email.split('@')[0].replace(/^91/, '') // strip 91 prefix
+    : null;
+
+  const rawPhone = firebaseUser.phoneNumber
+    ? firebaseUser.phoneNumber.replace('+91', '')
+    : emailPhone;
+
+  if (rawPhone) {
+    authLog('UID not found, searching via auth_users for phone:', rawPhone);
+    const authDoc = await getDoc(doc(db, 'auth_users', rawPhone));
+    
+    if (authDoc.exists() && authDoc.data().uid !== firebaseUser.uid) {
+      const oldUid = authDoc.data().uid;
+      const oldDocRef = doc(db, 'users', oldUid);
+      
+      try {
+        const oldDocSnap = await getDoc(oldDocRef);
+        if (oldDocSnap.exists()) {
+          const userData = oldDocSnap.data();
+          const migratedData = {
+            ...userData,
+            uid: firebaseUser.uid,
+            id:  firebaseUser.uid,
+            pending_auth_claim: false,
+          };
+
+          authLog('Migrating Firestore doc from', oldUid, '→', firebaseUser.uid);
+          await setDoc(doc(db, 'users', firebaseUser.uid), migratedData);
+          await deleteDoc(oldDocRef);
+          
+          // Update auth_users with new real UID
+          await updateDoc(doc(db, 'auth_users', rawPhone), { uid: firebaseUser.uid });
+
+          return migratedData;
+        }
+      } catch (err) {
+        authError('Migration failed (permissions or not found):', err.message);
+      }
+    }
+  }
+
+  authLog('No Firestore profile found for auth user:', firebaseUser.uid);
+  return null;
+}
+
+// ── Validate login: check phone exists + status ───────────────────────────
+/**
+ * Pre-login check: confirms the phone exists in Firestore and account is not blocked.
+ * Called before PIN authentication to give better error messages.
+ *
+ * @param {string} phone - 10-digit phone number
+ * @returns {{ exists: boolean, status: string, userData: Object }}
+ */
+export async function validatePhoneExists(phone) {
+  const authUserDoc = await getDoc(doc(db, 'auth_users', phone));
+  
+  if (!authUserDoc.exists()) {
+    throw new Error('No account found with this phone number. Please sign up first.');
+  }
+
+  const authData = authUserDoc.data();
+
+  // Blocked accounts: prevent login
+  if (authData.status === 'blocked') {
+    throw new Error(
+      'Your account has been blocked. Please contact Bharat Land Surveyors for assistance.'
+    );
+  }
+
+  return authData;
+}
+
+// ── Update PIN hash in Firestore ────────────────────────────────────────────
+/**
+ * Saves the new pin_hash to the user's Firestore document.
+ * Called after PIN creation (signup) or PIN reset (forgot PIN).
+ *
+ * @param {string} uid     - Firestore document ID (same as Firebase Auth UID)
+ * @param {string} pinHash - SHA-256 hash of the new PIN
+ */
+export async function updatePinHashInFirestore(uid, pinHash) {
+  const userRef = doc(db, 'users', uid);
+  await updateDoc(userRef, { pin_hash: pinHash });
+  
+  // Try to find the phone number to update auth_users too
+  const snap = await getDoc(userRef);
+  if (snap.exists() && snap.data().phone) {
+    await updateDoc(doc(db, 'auth_users', snap.data().phone), { pin_hash: pinHash });
+  }
+  
+  authLog('pin_hash updated in Firestore for uid:', uid);
+}
+
+// ── Admin: Create client profile (Firestore-only) ──────────────────────────
+/**
+ * Creates a client profile record in Firestore.
+ * Does NOT create any Firebase Auth user — clients authenticate on first login.
+ * The client gets a temp doc ID of "phone_XXXXXXXXXX".
+ * On first PIN login, getUserDataByAuthUser() migrates doc to real Auth UID.
+ *
+ * @param {string} name  - Client display name
+ * @param {string} phone - 10-digit phone number
+ * @param {string} email - Optional Gmail address for Google Login linking
+ * @returns {string} The temporary Firestore document ID
+ */
+export async function adminCreateClient(name, phone, email = '') {
+  const cleaned = phone.replace(/\D/g, '');
+  if (!/^[6-9]\d{9}$/.test(cleaned)) {
+    throw new Error('Invalid phone number. Must be a valid 10-digit Indian mobile number.');
+  }
+
+  // Check for duplicate in auth_users
+  const authDoc = await getDoc(doc(db, 'auth_users', cleaned));
+  if (authDoc.exists()) {
+    throw new Error('A client with this phone number already exists.');
+  }
+
+  const tempUid = `phone_${cleaned}`;
+  const clientId = await generateClientId();
+  const profileData = buildUserProfile({
+    uid:   tempUid,
+    name,
+    phone: cleaned,
+    email: email.trim().toLowerCase(),
+    clientId,
+    overrides: {
+      created_by:         'admin',
+      pending_auth_claim: true,   // Will be cleared on first login
+    },
+  });
+
+  // 1. Create the main profile document
+  await setDoc(doc(db, 'users', tempUid), profileData);
+
+  // 2. Create the auth lookup document
+  await setDoc(doc(db, 'auth_users', cleaned), {
+    phone: cleaned,
+    uid: tempUid,
+    pin_hash: null,
+    role: profileData.role,
+    status: profileData.status
+  });
+
+  authLog('Admin created client profile, tempUid:', tempUid);
+  return tempUid;
+}
+
+// ── Admin: Create Sub-Admin profile (Firestore-only) ──────────────────────
+/**
+ * Creates a sub-admin profile record in Firestore.
+ * Does NOT create any Firebase Auth user — they authenticate on first login.
+ * The sub-admin gets a temp doc ID of "phone_XXXXXXXXXX".
+ *
+ * @param {string} name  - Sub-Admin display name
+ * @param {string} phone - 10-digit phone number
+ * @returns {string} The temporary Firestore document ID
+ */
+export async function adminCreateSubAdmin(name, phone) {
+  const cleaned = phone.replace(/\D/g, '');
+  if (!/^[6-9]\d{9}$/.test(cleaned)) {
+    throw new Error('Invalid phone number. Must be a valid 10-digit Indian mobile number.');
+  }
+
+  // Check for duplicate in auth_users
+  const authDoc = await getDoc(doc(db, 'auth_users', cleaned));
+  if (authDoc.exists()) {
+    throw new Error('A user with this phone number already exists.');
+  }
+
+  const tempUid = `phone_${cleaned}`;
+  // Generate a distinct ID for sub-admins, or we can just use the same logic
+  const subAdminId = `SA-${Math.floor(1000 + Math.random() * 9000)}`;
+  
+  const profileData = buildUserProfile({
+    uid:   tempUid,
+    name,
+    phone: cleaned,
+    clientId: subAdminId,
+    overrides: {
+      role: 'subadmin',
+      status: 'active',
+      created_by: 'admin',
+      pending_auth_claim: true,   // Will be cleared on first login
+    },
+  });
+
+  // 1. Create the main profile document
+  await setDoc(doc(db, 'users', tempUid), profileData);
+
+  // 2. Create the auth lookup document
+  await setDoc(doc(db, 'auth_users', cleaned), {
+    phone: cleaned,
+    uid: tempUid,
+    pin_hash: null,
+    role: profileData.role,
+    status: profileData.status
+  });
+
+  authLog('Admin created sub-admin profile, tempUid:', tempUid);
+  return tempUid;
+}
+
+// ── Sign Out ───────────────────────────────────────────────────────────────
+export async function logoutUser() {
+  authLog('Logging out user');
+  await signOut(auth);
+  localStorage.removeItem('sv_user');
+  localStorage.removeItem('sv_session');
+}
+
+// ── Legacy: validateLoginCredentials (kept for backward compat) ────────────
+/** @deprecated Use validatePhoneExists() instead */
+export async function validateLoginCredentials(phone) {
+  return validatePhoneExists(phone);
+}

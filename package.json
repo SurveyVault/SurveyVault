@@ -1,0 +1,21 @@
+{
+  "name": "surveyvault",
+  "version": "1.0.0",
+  "description": "SurveyVault - A comprehensive survey management platform",
+  "scripts": {
+    "install-client": "cd client && npm install",
+    "install-server": "cd server && npm install",
+    "install-all": "npm run install-client && npm run install-server",
+    "build": "cd client && npm run build",
+    "serve": "cd server && npm run serve",
+    "deploy": "npm run build && firebase deploy",
+    "emulate": "firebase emulators:start"
+  },
+  "devDependencies": {
+    "firebase-tools": "^13.0.0"
+  },
+  "private": true,
+  "dependencies": {
+    "firebase-admin": "^13.10.0"
+  }
+}

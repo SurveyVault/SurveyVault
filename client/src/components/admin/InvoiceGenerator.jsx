@@ -1,0 +1,646 @@
+import React, { useState, useEffect } from "react";
+import {
+  collection,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+  query,
+  where,
+  onSnapshot,
+  serverTimestamp,
+} from "firebase/firestore";
+import { db } from "../../services/firebase";
+import { CheckCircle, Clock, CreditCard, ChevronRight, PlusCircle, CheckSquare, Square } from 'lucide-react';
+import { processVaultTransaction } from '../../services/vaultService';
+
+function formatINR(amount) {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(amount || 0);
+}
+
+export default function InvoiceGenerator({ clientId, clientName, clientPhone, clientAddress, clientVaultBalance = 0, onCreated }) {
+  const [invoices, setInvoices] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  // Form fields for "Create Payment Request"
+  const [requestType] = useState('full'); // always 'full'
+  
+  // Dynamic Items Array
+  const [items, setItems] = useState([
+    { id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0 }
+  ]);
+
+  const [gstPercent, setGstPercent] = useState(18); // 0, 5, 12, 18
+  const [tokenAmount, setTokenAmount] = useState('');
+  const [notes, setNotes] = useState('');
+
+  // Editable Customer Details
+  const [editName, setEditName] = useState(clientName || '');
+  const [editPhone, setEditPhone] = useState(clientPhone || '');
+  const [editAddress, setEditAddress] = useState(clientAddress || '');
+
+  // Update local state if props change
+  useEffect(() => {
+    if (clientName) setEditName(clientName);
+    if (clientPhone) setEditPhone(clientPhone);
+    if (clientAddress) setEditAddress(clientAddress);
+  }, [clientName, clientPhone, clientAddress]);
+
+  // Offline Clear Bill state
+  const [clearingId, setClearingId] = useState(null);
+  const [clearNote, setClearNote] = useState('');
+  const [clearTarget, setClearTarget] = useState(null); // invoice object
+  const [useVault, setUseVault] = useState(false);
+
+  // Real-time invoice listener
+  useEffect(() => {
+    const q = query(collection(db, "invoices"), where("client_id", "==", clientId));
+    const unsub = onSnapshot(q, (snap) => {
+      const data = snap.docs
+        .map((d) => ({ invoice_id: d.id, ...d.data() }))
+        .sort((a, b) => (b.created_at?.seconds || 0) - (a.created_at?.seconds || 0));
+      setInvoices(data);
+      setLoading(false);
+    });
+    return unsub;
+  }, [clientId]);
+
+  // Derived Project Totals from all invoices
+  const totalInvoiced = invoices.reduce((sum, inv) => sum + (inv.total_amount || 0), 0);
+  const totalPaid = invoices.reduce((sum, inv) => sum + (inv.advance_paid || inv.paid_amount || 0), 0);
+  const remainingBalance = totalInvoiced - totalPaid;
+  const progressPercent = totalInvoiced > 0 ? Math.min(Math.round((totalPaid / totalInvoiced) * 100), 100) : 0;
+
+  let workflowStage = 'new';
+  if (totalInvoiced > 0) {
+    if (totalPaid === 0) workflowStage = 'token_requested';
+    else if (remainingBalance > 0) workflowStage = 'in_progress';
+    else workflowStage = 'completed';
+  }
+
+  // Dynamic Item Handlers
+  const handleAddItem = () => {
+    setItems([...items, { id: Date.now(), description: '', hsn: '', qty: 1, rate: 0 }]);
+  };
+
+  const handleRemoveItem = (id) => {
+    if (items.length === 1) return;
+    setItems(items.filter(item => item.id !== id));
+  };
+
+  const handleItemChange = (id, field, value) => {
+    setItems(items.map(item => item.id === id ? { ...item, [field]: value } : item));
+  };
+
+  // Auto Calculations for the Form
+  const numProjectCost = items.reduce((sum, item) => sum + (Number(item.qty) || 0) * (Number(item.rate) || 0), 0);
+  const cgstAmount = numProjectCost * (gstPercent / 100) / 2;
+  const sgstAmount = numProjectCost * (gstPercent / 100) / 2;
+  const gstAmount = cgstAmount + sgstAmount;
+  const finalTotal = Math.round(numProjectCost + gstAmount);
+  
+  // Token handling
+  const payableToken = requestType === 'token' ? (Number(tokenAmount) || 0) : 0;
+
+  const handleCreate = async () => {
+    if (numProjectCost <= 0) return alert('Enter valid project items with rates.');
+    if (requestType === 'token' && (payableToken <= 0 || payableToken > finalTotal)) {
+      return alert('Enter a valid token amount.');
+    }
+
+    setSaving(true);
+    try {
+      const cleanedItems = items.map(i => ({
+        id: i.id,
+        description: i.description.trim() || 'Service Item',
+        hsn: i.hsn.trim(),
+        qty: Number(i.qty) || 1,
+        rate: Number(i.rate) || 0
+      }));
+
+      const invoice = {
+        client_id: clientId,
+        client_name: editName.trim() || 'Unknown Client',
+        client_phone: editPhone.trim() || '',
+        client_address: editAddress.trim() || '',
+        
+        items: cleanedItems,
+        
+        invoice_type: requestType === 'token' ? 'advance' : 'final',
+        payment_stage: requestType,
+        
+        taxable_amount: numProjectCost,
+        cgst_percent: gstPercent / 2,
+        sgst_percent: gstPercent / 2,
+        cgst_amount: cgstAmount,
+        sgst_amount: sgstAmount,
+        round_off: finalTotal - (numProjectCost + gstAmount),
+        
+        token_amount: payableToken,
+        total_amount: finalTotal,
+        balance_due: finalTotal,
+        advance_paid: 0,
+        paid_amount: 0,
+        
+        payment_status: 'unpaid',
+        status: 'pending',
+        notes: notes.trim(),
+        created_at: serverTimestamp(),
+      };
+
+      await addDoc(collection(db, 'invoices'), invoice);
+
+      await addDoc(collection(db, 'notifications'), {
+        userId: clientId,
+        title: 'Payment Request Received',
+        message: `A new payment request for ${formatINR(finalTotal)} has been generated.`,
+        read: false,
+        createdAt: serverTimestamp(),
+      });
+
+      // Reset form
+      setItems([{ id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0 }]);
+      setTokenAmount('');
+      setNotes('');
+      setShowForm(false);
+      onCreated?.();
+    } catch (err) {
+      console.error(err);
+      alert('Failed to create payment request.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleClearBill = async () => {
+    if (!clearTarget) return;
+    setClearingId(clearTarget.invoice_id);
+    try {
+      const inv = clearTarget;
+      const remaining = inv.balance_due || inv.total_amount;
+      const newAdvancePaid = (inv.advance_paid || 0) + remaining;
+
+      let vaultDeducted = 0;
+      if (useVault && clientVaultBalance > 0) {
+        vaultDeducted = Math.min(clientVaultBalance, remaining);
+        await processVaultTransaction(
+          clientId, 
+          -vaultDeducted, 
+          `Auto-deducted for Invoice #${inv.invoice_id?.slice(0,6).toUpperCase()}`,
+          inv.invoice_id
+        );
+      }
+
+      await updateDoc(doc(db, 'invoices', inv.invoice_id), {
+        advance_paid: newAdvancePaid,
+        paid_amount: newAdvancePaid,
+        balance_due: 0,
+        status: 'paid',
+        payment_status: 'paid',
+        payment_mode: vaultDeducted > 0 ? (vaultDeducted === remaining ? 'vault' : 'vault+offline') : 'offline',
+        notes: clearNote.trim() || inv.notes || `Paid offline${vaultDeducted > 0 ? ` (₹${vaultDeducted} from Vault)` : ''}`,
+      });
+
+      const isFinal = inv.invoice_type === 'final' || inv.payment_stage === 'full' || inv.payment_stage === 'remaining';
+      const newStatus = isFinal ? 'active' : 'in-progress';
+      await updateDoc(doc(db, 'users', clientId), { status: newStatus });
+
+      await addDoc(collection(db, 'notifications'), {
+        userId: clientId,
+        title: 'Payment Cleared',
+        message: `Your payment has been cleared. Account status is now ${newStatus.toUpperCase()}.`,
+        read: false,
+        createdAt: serverTimestamp(),
+      });
+
+      setClearTarget(null);
+      setClearNote('');
+    } catch (err) {
+      console.error(err);
+      alert('Failed to clear bill.');
+    } finally {
+      setClearingId(null);
+    }
+  };
+
+  const handleDeleteInvoice = async (invoiceId) => {
+    if (!window.confirm("Are you sure you want to delete this payment request?")) return;
+    try {
+      await deleteDoc(doc(db, "invoices", invoiceId));
+    } catch (err) {
+      console.error(err);
+      alert("Failed to delete request.");
+    }
+  };
+
+  if (loading) return <div className="animate-pulse bg-slate-100 h-64 rounded-2xl"></div>;
+
+  return (
+    <div className="space-y-6">
+      
+      {/* 1. PAYMENT SUMMARY & TIMELINE CARD */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="p-5 lg:p-6 bg-slate-900 text-white flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <h3 className="text-xl font-bold" style={{ fontFamily: "'Sora', sans-serif" }}>Project Billing</h3>
+            <p className="text-slate-400 text-sm mt-1">Track financial milestones and file access</p>
+          </div>
+          <div className="flex gap-2">
+            <span className={`px-3 py-1 text-xs font-bold rounded-full uppercase tracking-wider ${
+              workflowStage === 'completed' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
+              workflowStage === 'in_progress' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' :
+              'bg-blue-500/20 text-blue-400 border border-blue-500/30'
+            }`}>
+              {workflowStage === 'completed' ? 'Active / Completed' : workflowStage.replace('_', ' ')}
+            </span>
+          </div>
+        </div>
+
+        <div className="p-5 lg:p-6 border-b border-slate-100 grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div>
+            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Project Total</p>
+            <p className="text-2xl font-bold text-slate-900">{formatINR(totalInvoiced)}</p>
+          </div>
+          <div>
+            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Paid Amount</p>
+            <p className="text-2xl font-bold text-emerald-600">{formatINR(totalPaid)}</p>
+          </div>
+          <div className="col-span-2">
+            <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Remaining Balance</p>
+            <div className="flex items-center gap-4">
+              <p className={`text-2xl font-bold ${remainingBalance > 0 ? 'text-amber-600' : 'text-slate-400'}`}>{formatINR(remainingBalance)}</p>
+              <div className="flex-1 max-w-[200px]">
+                <div className="flex justify-between text-[10px] font-bold text-slate-400 mb-1">
+                  <span>Progress</span>
+                  <span>{progressPercent}%</span>
+                </div>
+                <div className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                  <div className={`h-full rounded-full transition-all duration-500 ${progressPercent === 100 ? 'bg-emerald-500' : 'bg-amber-500'}`} style={{ width: `${progressPercent}%` }}></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Visual Timeline */}
+        <div className="px-5 py-4 bg-slate-50 flex items-center justify-between text-xs font-semibold text-slate-400 overflow-x-auto hide-scrollbar gap-2">
+          <div className={`flex flex-col items-center gap-1 shrink-0 ${totalInvoiced > 0 ? 'text-blue-600' : ''}`}>
+            <div className={`w-3 h-3 rounded-full ${totalInvoiced > 0 ? 'bg-blue-600 shadow-[0_0_0_3px_rgba(37,99,235,0.2)]' : 'bg-slate-300'}`}></div>
+            <span>Token Req</span>
+          </div>
+          <div className={`flex-1 h-0.5 min-w-[20px] ${totalPaid > 0 ? 'bg-blue-600' : 'bg-slate-200'}`}></div>
+          
+          <div className={`flex flex-col items-center gap-1 shrink-0 ${totalPaid > 0 ? 'text-blue-600' : ''}`}>
+            <div className={`w-3 h-3 rounded-full ${totalPaid > 0 ? 'bg-blue-600 shadow-[0_0_0_3px_rgba(37,99,235,0.2)]' : 'bg-slate-300'}`}></div>
+            <span>In-Progress</span>
+          </div>
+          <div className={`flex-1 h-0.5 min-w-[20px] ${(totalInvoiced > 0 && remainingBalance === 0) ? 'bg-emerald-500' : 'bg-slate-200'}`}></div>
+          
+          <div className={`flex flex-col items-center gap-1 shrink-0 ${(totalInvoiced > 0 && remainingBalance === 0) ? 'text-emerald-600' : ''}`}>
+            <div className={`w-3 h-3 rounded-full ${(totalInvoiced > 0 && remainingBalance === 0) ? 'bg-emerald-500 shadow-[0_0_0_3px_rgba(16,185,129,0.2)]' : 'bg-slate-300'}`}></div>
+            <span>Active (All Access)</span>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. CREATE PAYMENT REQUEST */}
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className="p-4 border-b border-slate-100 flex items-center justify-between cursor-pointer hover:bg-slate-50 transition-colors" onClick={() => setShowForm(!showForm)}>
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><CreditCard size={20} /></div>
+            <div>
+              <h3 className="font-bold text-slate-800">Create Payment Request</h3>
+              <p className="text-xs text-slate-500">Request token, balance, or full payment</p>
+            </div>
+          </div>
+          <button className={`p-2 rounded-full transition-transform duration-300 text-slate-400 ${showForm ? 'rotate-90 bg-slate-100' : 'hover:bg-slate-100'}`}>
+            <ChevronRight size={20} />
+          </button>
+        </div>
+
+        {showForm && (
+          <div className="p-5 border-t border-slate-100 bg-slate-50/50">
+            {/* Request Type Selector */}
+            <div className="flex flex-wrap gap-2 mb-6">
+              <button
+                type="button"
+                className="px-4 py-2 rounded-xl text-sm font-bold border bg-blue-600 text-white border-blue-600 shadow-md"
+              >
+                Full Upfront Payment
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-8 items-start">
+              
+              {/* Left Column: Form Elements */}
+              <div className="space-y-6 xl:col-span-2">
+                
+                {/* Customer Details Editing */}
+                <div className="space-y-3 bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                  <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider border-b border-slate-100 pb-2 mb-3">Customer Details</h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Name</label>
+                      <input type="text" value={editName} onChange={e => setEditName(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Phone</label>
+                      <input type="text" value={editPhone} onChange={e => setEditPhone(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none" />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Billing Address / Details</label>
+                      <input type="text" value={editAddress} onChange={e => setEditAddress(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Village, Mandal, District etc." />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Items Table */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider">Project Items & Services</label>
+                    <button onClick={handleAddItem} className="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors">
+                      <PlusCircle size={14} /> Add Item
+                    </button>
+                  </div>
+                  
+                  <div className="overflow-x-auto border border-slate-200 rounded-xl bg-white shadow-sm">
+                    <table className="w-full text-left text-sm whitespace-nowrap min-w-[700px]">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 text-[10px] uppercase tracking-wider font-bold">
+                        <tr>
+                          <th className="px-4 py-3 w-10 text-center">#</th>
+                          <th className="px-4 py-3">Description</th>
+                          <th className="px-4 py-3 w-28">HSN/SAC</th>
+                          <th className="px-4 py-3 w-24">Qty</th>
+                          <th className="px-4 py-3 w-32">Rate (₹)</th>
+                          <th className="px-4 py-3 w-32 text-right">Amount</th>
+                          <th className="px-4 py-3 w-10"></th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {items.map((item, index) => {
+                          const amount = (Number(item.qty) || 0) * (Number(item.rate) || 0);
+                          return (
+                            <tr key={item.id} className="hover:bg-slate-50/50 transition-colors group">
+                              <td className="px-4 py-3 text-center text-slate-400 font-medium text-xs">{index + 1}</td>
+                              <td className="px-4 py-3">
+                                <input type="text" value={item.description} onChange={e => handleItemChange(item.id, 'description', e.target.value)} className="w-full bg-transparent border-none focus:ring-0 p-0 text-slate-900 font-semibold text-sm placeholder-slate-300" placeholder="E.g. Digital Land Survey" />
+                              </td>
+                              <td className="px-4 py-3">
+                                <input type="text" value={item.hsn} onChange={e => handleItemChange(item.id, 'hsn', e.target.value)} className="w-full bg-transparent border-none focus:ring-0 p-0 text-slate-600 font-medium text-sm placeholder-slate-300" placeholder="9983" />
+                              </td>
+                              <td className="px-4 py-3">
+                                <input type="number" step="any" value={item.qty} onChange={e => handleItemChange(item.id, 'qty', e.target.value)} className="w-full bg-transparent border-none focus:ring-0 p-0 text-slate-900 font-semibold text-sm" placeholder="1" />
+                              </td>
+                              <td className="px-4 py-3">
+                                <input type="number" value={item.rate || ''} onChange={e => handleItemChange(item.id, 'rate', e.target.value)} className="w-full bg-transparent border-none focus:ring-0 p-0 text-slate-900 font-semibold text-sm" placeholder="0.00" />
+                              </td>
+                              <td className="px-4 py-3 text-right font-bold text-slate-800">
+                                {formatINR(amount)}
+                              </td>
+                              <td className="px-4 py-3 text-center">
+                                <button onClick={() => handleRemoveItem(item.id)} disabled={items.length === 1} className="text-red-500 hover:text-red-700 disabled:opacity-30 transition-colors flex items-center justify-center w-full" title="Remove Item">
+                                  <Trash2Icon />
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                        <tr>
+                          <td colSpan="7" className="px-4 py-3 text-center border-t border-slate-100 bg-slate-50/30">
+                            <button onClick={handleAddItem} className="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1.5 justify-center w-full py-1.5 transition-colors">
+                              <PlusCircle size={14} /> Add Another Item
+                            </button>
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">GST Percentage</label>
+                    <div className="flex flex-wrap gap-2">
+                      {[0, 5, 12, 18].map(pct => (
+                        <button
+                          key={pct}
+                          onClick={() => setGstPercent(pct)}
+                          className={`flex-1 min-w-[50px] py-2 rounded-xl text-sm font-bold transition-all border ${
+                            gstPercent === pct ? 'bg-amber-100 text-amber-800 border-amber-300 shadow-sm' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          {pct}%
+                        </button>
+                      ))}
+                      <div className="relative flex-1 min-w-[80px]">
+                        <input 
+                          type="number" 
+                          value={gstPercent} 
+                          onChange={e => setGstPercent(Number(e.target.value) || 0)} 
+                          className="w-full py-2 pl-3 pr-6 text-sm font-bold border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none text-slate-700 bg-white"
+                          placeholder="Custom"
+                        />
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-bold">%</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Column: Sticky Live Calculation Summary */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-md xl:sticky xl:top-24">
+                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-4 border-b border-slate-100 pb-3 flex items-center gap-2">
+                  <CheckCircle size={14} className="text-blue-500" /> Payment Summary
+                </h4>
+                
+                <div className="space-y-3">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-slate-500 font-medium">Subtotal ({items.length} items):</span>
+                    <span className="font-bold text-slate-700">{formatINR(numProjectCost)}</span>
+                  </div>
+                  
+                  {gstPercent > 0 && (
+                    <>
+                      <div className="flex justify-between text-xs text-slate-400">
+                        <span>CGST ({gstPercent / 2}%):</span>
+                        <span>{formatINR(cgstAmount)}</span>
+                      </div>
+                      <div className="flex justify-between text-xs text-slate-400">
+                        <span>SGST ({gstPercent / 2}%):</span>
+                        <span>{formatINR(sgstAmount)}</span>
+                      </div>
+                    </>
+                  )}
+                  
+                  <div className="flex justify-between text-sm">
+                    <span className="text-slate-500 font-medium">Total GST ({gstPercent}%):</span>
+                    <span className="font-bold text-slate-700">{formatINR(gstAmount)}</span>
+                  </div>
+                  
+                  <div className="pt-3 border-t border-slate-100 flex justify-between items-center">
+                    <span className="text-sm font-bold text-slate-800">Final Total:</span>
+                    <span className="text-xl font-black text-slate-900">{formatINR(finalTotal)}</span>
+                  </div>
+
+                  <div className="pt-4 mt-2">
+                    <div className="bg-gradient-to-br from-amber-50 to-amber-100 rounded-xl p-4 border border-amber-200 flex justify-between items-center shadow-inner">
+                      <div>
+                        <span className="block text-[10px] font-bold text-amber-800 uppercase tracking-wider">Amount to Request:</span>
+                        <span className="block text-[10px] text-amber-600/80 font-medium mt-0.5">{requestType === 'token' ? 'Token Advance' : 'Final Payable Amount'}</span>
+                      </div>
+                      <span className="text-2xl font-black text-amber-600">
+                        {requestType === 'token' ? formatINR(payableToken) : formatINR(finalTotal)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <button onClick={handleCreate} disabled={saving} className="w-full mt-4 py-3.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-sm font-bold rounded-xl transition-all disabled:opacity-60 flex justify-center items-center gap-2 shadow-sm shadow-blue-500/30">
+                    {saving ? "Creating Request..." : "Send Payment Request"}
+                  </button>
+                </div>
+              </div>
+              
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 3. PAYMENT HISTORY CARDS */}
+      <div className="space-y-4">
+        <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-2 ml-1">Payment Requests History</h3>
+        {invoices.length === 0 ? (
+          <div className="p-8 text-center bg-white border border-slate-200 rounded-2xl">
+            <p className="text-sm font-medium text-slate-400">No payment requests generated yet.</p>
+          </div>
+        ) : (
+          invoices.map((inv) => {
+            const isPaid = inv.status === 'paid';
+            const isPartial = inv.status === 'partial';
+            const isPending = inv.status === 'pending' || inv.status === 'unpaid';
+            const isAdvance = inv.invoice_type === 'advance' || inv.payment_stage === 'token';
+            
+            return (
+              <div key={inv.invoice_id} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition-shadow">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                  <div className="flex items-center gap-4">
+                    <div className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 ${
+                      isPaid ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600'
+                    }`}>
+                      {isPaid ? <CheckCircle size={24} /> : <Clock size={24} />}
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h4 className="font-bold text-slate-900">
+                          {isAdvance ? 'Token Request' : 'Final Payment Request'}
+                        </h4>
+                        <span className={`px-2 py-0.5 text-[10px] font-bold rounded uppercase ${
+                          isPaid ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                        }`}>
+                          {isPaid ? 'Paid' : 'Pending'}
+                        </span>
+                      </div>
+                      <p className="text-xs font-medium text-slate-500 mt-0.5">
+                        {inv.created_at?.toDate?.()?.toLocaleDateString()} · #{inv.invoice_id?.slice(0, 8).toUpperCase()}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-4 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase">Total</p>
+                      <p className="font-bold text-slate-800">{formatINR(inv.total_amount)}</p>
+                    </div>
+                    <div className="w-px h-8 bg-slate-200"></div>
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase">Paid</p>
+                      <p className="font-bold text-emerald-600">{formatINR(inv.advance_paid || inv.paid_amount)}</p>
+                    </div>
+                    <div className="w-px h-8 bg-slate-200"></div>
+                    <div>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase">Due</p>
+                      <p className={`font-bold ${inv.balance_due > 0 ? 'text-orange-600' : 'text-slate-400'}`}>{formatINR(inv.balance_due)}</p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 justify-end">
+                    {(isPending || isPartial) && (
+                      <button
+                        onClick={() => { setClearTarget(inv); setClearNote(''); }}
+                        className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all whitespace-nowrap shadow-sm"
+                      >
+                        Clear Bill (Offline)
+                      </button>
+                    )}
+                    <button onClick={() => handleDeleteInvoice(inv.invoice_id)} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-colors" title="Delete Request">
+                      <Trash2Icon />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Clear Bill Modal */}
+      {clearTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm" onClick={() => setClearTarget(null)}>
+          <div className="bg-white rounded-3xl shadow-xl w-full max-w-sm p-6" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center gap-3 mb-5">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-xl">💵</div>
+              <div>
+                <h3 className="font-bold text-slate-900">Clear Bill Offline</h3>
+                <p className="text-xs text-slate-500">Record cash/UPI payment</p>
+              </div>
+            </div>
+            
+            <div className="bg-slate-50 rounded-xl border border-slate-100 p-4 mb-5 space-y-2 text-sm">
+              <div className="flex justify-between"><span className="text-slate-500 font-medium">Total Billed</span><span className="font-bold">{formatINR(clearTarget.total_amount)}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500 font-medium">Already Paid</span><span className="font-bold text-emerald-600">{formatINR(clearTarget.advance_paid || 0)}</span></div>
+              <div className="flex justify-between pt-2 mt-2 border-t border-slate-200"><span className="text-slate-800 font-bold">Amount to Clear</span><span className="font-black text-amber-600">{formatINR(clearTarget.balance_due || clearTarget.total_amount)}</span></div>
+            </div>
+
+            {clientVaultBalance > 0 && (
+              <div className="mb-5 bg-amber-50 rounded-xl border border-amber-200 p-4 flex items-start gap-3 cursor-pointer" onClick={() => setUseVault(!useVault)}>
+                <div className="mt-0.5 text-amber-600">
+                  {useVault ? <CheckSquare size={18} /> : <Square size={18} />}
+                </div>
+                <div>
+                  <p className="font-bold text-amber-900 text-sm">Use Vault Balance</p>
+                  <p className="text-xs text-amber-700 mt-0.5">Available: {formatINR(clientVaultBalance)}</p>
+                </div>
+              </div>
+            )}
+            
+            <div className="mb-6">
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Payment Note (optional)</label>
+              <input type="text" value={clearNote} onChange={e => setClearNote(e.target.value)} placeholder="e.g. Paid via Cash / UPI"
+                className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none transition-all bg-slate-50 focus:bg-white" />
+            </div>
+            
+            <div className="flex gap-3">
+              <button onClick={() => setClearTarget(null)} className="flex-1 py-3 text-slate-500 font-bold rounded-xl text-sm hover:bg-slate-100 transition-colors">Cancel</button>
+              <button onClick={handleClearBill} disabled={!!clearingId} className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm disabled:opacity-60 transition-colors shadow-sm shadow-emerald-500/30">
+                {clearingId ? 'Clearing...' : 'Confirm Clear'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Trash2Icon() {
+  return (
+    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+    </svg>
+  )
+}

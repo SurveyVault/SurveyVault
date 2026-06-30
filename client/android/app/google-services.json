@@ -1,0 +1,55 @@
+{
+  "project_info": {
+    "project_number": "121419487220",
+    "project_id": "vault-f3d47",
+    "storage_bucket": "vault-f3d47.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:121419487220:android:d5f8d1f7176016632acba1",
+        "android_client_info": {
+          "package_name": "com.thesurveyvault.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "121419487220-6uqu18rv6r2sb4jir3dai8kr6k1r1fgp.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.thesurveyvault.app",
+            "certificate_hash": "c58edc1a2cf16793651a208bb46dd8e8dc47934c"
+          }
+        },
+        {
+          "client_id": "121419487220-bf5n6hc57sva56r4usgtn6pgnuf7u0ea.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.thesurveyvault.app",
+            "certificate_hash": "1a442971c328bd0fd43193acaa64ee4738b90d92"
+          }
+        },
+        {
+          "client_id": "121419487220-kcmetf29uq4tgnrvqi6ra6jdmh69iobi.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCDD4yEg8iSx1UTRT0jOx-nwdYCdRiU_OI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "121419487220-kcmetf29uq4tgnrvqi6ra6jdmh69iobi.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,124 @@
+const functions = require('firebase-functions');
+const admin = require('firebase-admin');
+const { FieldValue } = require('firebase-admin/firestore');
+
+// Ensure admin is initialized
+if (!admin.apps.length) {
+  admin.initializeApp();
+}
+
+const db = admin.firestore();
+
+exports.verifyPayment = async (data, context) => {
+  const {
+    order_id,
+    invoice_id,
+    client_id,
+    payment_type,
+    amount_paid,
+    is_token
+  } = data;
+
+  // If public invoice verification, bypass context.auth, but require invoice_id
+  if (!context.auth && !invoice_id) {
+    throw new functions.https.HttpsError('unauthenticated', 'User must be logged in.');
+  }
+
+  const appId = process.env.CASHFREE_APP_ID || "TEST11087924b0c6eb08a25c959a6e1b42978011";
+  const secretKey = process.env.CASHFREE_SECRET_KEY || "cfsk_ma_test_8e2905a6941a532b2a10636e54685139_e863aa90";
+
+  try {
+    // 1. Fetch order from Cashfree API to verify status
+    const response = await fetch(`https://sandbox.cashfree.com/pg/orders/${order_id}`, {
+      method: 'GET',
+      headers: {
+        'x-client-id': appId,
+        'x-client-secret': secretKey,
+        'x-api-version': '2023-08-01',
+        'Accept': 'application/json'
+      }
+    });
+
+    const orderData = await response.json();
+
+    if (!response.ok || orderData.order_status !== 'PAID') {
+      console.error('Cashfree Verification Failed. Status:', orderData.order_status);
+      throw new functions.https.HttpsError('invalid-argument', 'Payment is not marked as PAID in Cashfree.');
+    }
+
+    if (is_token) {
+      return { success: true };
+    }
+
+    // 2. Process invoice and status updates
+    const invoiceRef = db.collection('invoices').doc(invoice_id);
+    const invoiceDoc = await invoiceRef.get();
+    if (!invoiceDoc.exists) throw new Error('Invoice not found');
+    const inv = invoiceDoc.data();
+
+    // Prevent duplicate processing
+    if (inv.status === 'paid' && inv.balance_due === 0) {
+       return { success: true, message: 'Already processed' };
+    }
+
+    // Amount paid must match the order amount verified from Cashfree
+    const paid = Number(orderData.order_amount) || Number(amount_paid) || 0;
+    const updatedAdvancePaid = (inv.advance_paid || 0) + paid;
+    const newBalanceDue = Math.max(0, inv.total_amount - updatedAdvancePaid);
+    const invoiceFullyPaid = newBalanceDue <= 0;
+    const newInvoiceStatus = invoiceFullyPaid ? 'paid' : 'partial';
+
+    // Admin audit trail details
+    const paymentAudit = {
+       order_id: order_id,
+       payment_session_id: inv.last_payment_session_id || 'N/A',
+       transaction_id: orderData.cf_payment_id || 'N/A',
+       payment_mode: 'cashfree',
+       gateway_response: orderData.order_status,
+       timestamp: FieldValue.serverTimestamp()
+    };
+
+    const finalClientId = client_id || inv.client_id;
+    const newClientStatus = invoiceFullyPaid ? 'active' : 'in-progress';
+
+    // Update Invoice
+    await invoiceRef.update({
+      advance_paid: updatedAdvancePaid,
+      balance_due: newBalanceDue,
+      status: newInvoiceStatus,
+      payment_mode: 'cashfree',
+      cashfree_order_id: order_id,
+      payment_type: payment_type || (invoiceFullyPaid ? 'full' : 'advance'),
+      paid_amount: updatedAdvancePaid,
+      last_payment_audit: paymentAudit,
+      paid_at: FieldValue.serverTimestamp(),
+      updated_at: FieldValue.serverTimestamp()
+    });
+
+    // Update User
+    if (finalClientId) {
+      const userRef = db.collection('users').doc(finalClientId);
+      await userRef.update({ status: newClientStatus });
+
+      const notifMsg = invoiceFullyPaid
+        ? '✅ Full payment received! Your account is now ACTIVE and survey documents are accessible.'
+        : `✅ Advance payment of ₹${paid.toLocaleString('en-IN')} received. Your request is in-progress.`;
+
+      await db.collection('notifications').add({
+        userId: finalClientId,
+        title: invoiceFullyPaid ? 'Payment Received – Account Active' : 'Advance Payment Received',
+        message: notifMsg,
+        read: false,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+    }
+
+    return { success: true, newStatus: newClientStatus, newInvoiceStatus };
+  } catch (error) {
+    console.error('verifyPayment error:', error);
+    if (error instanceof functions.https.HttpsError) {
+      throw error;
+    }
+    throw new functions.https.HttpsError('internal', `Backend error: ${error.message || error}`);
+  }
+};

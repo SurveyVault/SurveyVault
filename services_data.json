@@ -1,0 +1,249 @@
+[
+  {
+    "id": "topographical_survey",
+    "label": "Topographical Survey",
+    "label_te": "టోపోగ్రాఫికల్ సర్వే",
+    "order": 0,
+    "desc": "Detailed mapping of terrain and existing features.",
+    "desc_te": "భూభాగం మరియు ఉన్న లక్షణాల వివరణాత్మక మ్యాపింగ్.",
+    "features": [
+      "Contour generation",
+      "3D terrain model",
+      "Spot levels",
+      "Drainage pattern analysis",
+      "CAD output"
+    ],
+    "duration": "5–12 days",
+    "price": "Starting ₹10,000",
+    "image": "https://images.unsplash.com/photo-1524661135-423995f22d0b?auto=format&fit=crop&w=800&q=80",
+    "icon": "⛰️"
+  },
+  {
+    "id": "building_survey",
+    "label": "Building Survey",
+    "label_te": "బిల్డింగ్ సర్వే",
+    "order": 1,
+    "desc": "Comprehensive survey for building construction and layout.",
+    "desc_te": "భవన నిర్మాణం మరియు లేఅవుట్ కోసం సమగ్ర సర్వే.",
+    "features": [
+      "Site planning",
+      "Foundation layout",
+      "Structural supervision",
+      "Progress reporting",
+      "Completion certificate"
+    ],
+    "duration": "Project-based",
+    "price": "Custom quote",
+    "image": "https://images.unsplash.com/photo-1541888081622-5a24cb4af262?auto=format&fit=crop&w=800&q=80",
+    "icon": "🏗️"
+  },
+  {
+    "id": "boundary",
+    "label": "Boundary",
+    "label_te": "హద్దు సర్వే",
+    "order": 2,
+    "desc": "Accurate marking of property boundaries and legal limits.",
+    "desc_te": "ఆస్తి సరిహద్దులు మరియు చట్టపరమైన పరిమితుల ఖచ్చితమైన మార్కింగ్.",
+    "features": [
+      "Physical stone marking",
+      "Coordinate recording",
+      "Legal boundary report",
+      "Neighbour coordination",
+      "Photographic evidence"
+    ],
+    "duration": "1–3 days",
+    "price": "Starting ₹3,000",
+    "image": "https://images.unsplash.com/photo-1516156008625-3a9d6067faa5?auto=format&fit=crop&w=800&q=80",
+    "icon": "📍"
+  },
+  {
+    "id": "road_survey",
+    "label": "Road Survey",
+    "label_te": "రోడ్డు సర్వే",
+    "order": 3,
+    "desc": "Specialized survey for road alignment and gradient.",
+    "desc_te": "రహదారి అమరిక మరియు ప్రవణత కోసం ప్రత్యేక సర్వే.",
+    "features": [
+      "Centerline alignment",
+      "Cross-section levels",
+      "Gradient calculation",
+      "L-section profile",
+      "AutoCAD drawings"
+    ],
+    "duration": "5–10 days",
+    "price": "Starting ₹8,000",
+    "image": "https://images.unsplash.com/photo-1518314916381-77a37c2a49ae?auto=format&fit=crop&w=800&q=80",
+    "icon": "🛣️"
+  },
+  {
+    "id": "layout_marking",
+    "label": "Layout Marking (NH/SH)",
+    "label_te": "లేఅవుట్ మార్కింగ్",
+    "order": 4,
+    "desc": "Marking of plots and roads for new layouts.",
+    "desc_te": "కొత్త లేఅవుట్ల కోసం ప్లాట్లు మరియు రోడ్ల మార్కింగ్.",
+    "features": [
+      "Plot division",
+      "Road network marking",
+      "Park & amenities marking",
+      "Pegging",
+      "Approval drawings"
+    ],
+    "duration": "3-7 days",
+    "price": "Starting ₹6,000",
+    "image": "https://images.unsplash.com/photo-1590486803833-1c5dc8ddd4c8?auto=format&fit=crop&w=800&q=80",
+    "icon": "🏘️"
+  },
+  {
+    "id": "canal_survey",
+    "label": "Canal Survey",
+    "label_te": "కెనాల్ సర్వే",
+    "order": 5,
+    "desc": "Surveying for canal alignment and water flow.",
+    "desc_te": "కాలువ అమరిక మరియు నీటి ప్రవాహం కోసం సర్వే.",
+    "features": [
+      "Catchment area mapping",
+      "Flow analysis",
+      "Alignment mapping",
+      "Cross drainage works",
+      "L-section levels"
+    ],
+    "duration": "4–8 days",
+    "price": "Starting ₹6,000",
+    "image": "https://images.unsplash.com/photo-1468421870903-4df1664ac249?auto=format&fit=crop&w=800&q=80",
+    "icon": "💧"
+  },
+  {
+    "id": "levelling",
+    "label": "Levelling",
+    "label_te": "లెవలింగ్",
+    "order": 6,
+    "desc": "Determination of elevation differences across a site.",
+    "desc_te": "సైట్ అంతటా ఎత్తులో ఉన్న వ్యత్యాసాల నిర్ధారణ.",
+    "features": [
+      "Grid levelling",
+      "Earthwork volume",
+      "Cut & fill calculation",
+      "Platform levelling",
+      "Contour generation"
+    ],
+    "duration": "2-5 days",
+    "price": "Starting ₹4,000",
+    "image": "https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=800&q=80",
+    "icon": "📐"
+  },
+  {
+    "id": "contour_survey",
+    "label": "Contour Survey",
+    "label_te": "కంటూర్ సర్వే",
+    "order": 7,
+    "desc": "Detailed mapping of land surface elevations.",
+    "desc_te": "భూమి ఉపరితల ఎత్తుల వివరణాత్మక మ్యాపింగ్.",
+    "features": [
+      "Contour mapping",
+      "Slope analysis",
+      "Drainage planning",
+      "Digital Elevation Model",
+      "CAD drawings"
+    ],
+    "duration": "3-6 days",
+    "price": "Starting ₹5,000",
+    "image": "https://images.unsplash.com/photo-1621245084967-427f2c253b4c?auto=format&fit=crop&w=800&q=80",
+    "icon": "🗺️"
+  },
+  {
+    "id": "setting_out_work",
+    "label": "Setting Out Work",
+    "label_te": "సెట్టింగ్ అవుట్ వర్క్",
+    "order": 8,
+    "desc": "Transferring design plans to the actual ground.",
+    "desc_te": "డిజైన్ ప్లాన్లను వాస్తవ భూమికి బదిలీ చేయడం.",
+    "features": [
+      "Column marking",
+      "Trench layout",
+      "Pile coordinate setting",
+      "Grid line establishment",
+      "Verification"
+    ],
+    "duration": "1-4 days",
+    "price": "Starting ₹3,000",
+    "image": "https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=800&q=80",
+    "icon": "🎯"
+  },
+  {
+    "id": "railway_survey",
+    "label": "Railway Survey",
+    "label_te": "రైల్వే సర్వే",
+    "order": 9,
+    "desc": "Specialized surveying for railway track alignment.",
+    "desc_te": "రైల్వే ట్రాక్ అమరిక కోసం ప్రత్యేక సర్వే.",
+    "features": [
+      "Route alignment",
+      "Curve setting",
+      "Gradient analysis",
+      "Bridge/culvert mapping",
+      "Track levelling"
+    ],
+    "duration": "10-30 days",
+    "price": "Custom quote",
+    "image": "https://images.unsplash.com/photo-1474487548417-781cb71495f3?auto=format&fit=crop&w=800&q=80",
+    "icon": "🚂"
+  },
+  {
+    "id": "mining_survey",
+    "label": "Mining Survey",
+    "label_te": "మైనింగ్ సర్వే",
+    "order": 10,
+    "desc": "Survey operations for surface and underground mining.",
+    "desc_te": "ఉపరితల మరియు భూగర్భ మైనింగ్ కోసం సర్వే కార్యకలాపాలు.",
+    "features": [
+      "Stockpile volume",
+      "Pit boundary marking",
+      "Bench profiling",
+      "Lease boundary",
+      "Topographical update"
+    ],
+    "duration": "7-15 days",
+    "price": "Custom quote",
+    "image": "https://images.unsplash.com/photo-1578328819058-b69f3a3b0f6b?auto=format&fit=crop&w=800&q=80",
+    "icon": "⛏️"
+  },
+  {
+    "id": "column_marking",
+    "label": "Column Marking",
+    "label_te": "కాలమ్ మార్కింగ్",
+    "order": 11,
+    "desc": "Precise marking of building columns on site.",
+    "desc_te": "సైట్‌లో భవనం నిలువు వరుసల (కాలమ్స్) ఖచ్చితమైన మార్కింగ్.",
+    "features": [
+      "Total station marking",
+      "Center line establishment",
+      "Grid pegging",
+      "Diagonal check",
+      "Handover report"
+    ],
+    "duration": "1-2 days",
+    "price": "Starting ₹2,500",
+    "image": "https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=800&q=80",
+    "icon": "📏"
+  },
+  {
+    "id": "call_experts",
+    "label": "Call Experts",
+    "label_te": "నిపుణులను పిలవండి",
+    "order": 12,
+    "desc": "Book a call with our surveying experts for consultation.",
+    "desc_te": "సంప్రదింపుల కోసం మా సర్వేయింగ్ నిపుణులతో కాల్ బుక్ చేయండి.",
+    "features": [
+      "1-on-1 Consultation",
+      "Requirement Analysis",
+      "Cost Estimation",
+      "Project Guidance",
+      "Feasibility Check"
+    ],
+    "duration": "30 mins",
+    "price": "₹500",
+    "image": "https://images.unsplash.com/photo-1573164713988-8665fc963095?auto=format&fit=crop&w=800&q=80",
+    "icon": "📞"
+  }
+]

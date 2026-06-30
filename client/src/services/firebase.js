@@ -1,0 +1,53 @@
+import { initializeApp } from 'firebase/app';
+import { initializeAuth, browserLocalPersistence, browserPopupRedirectResolver } from 'firebase/auth';
+import { getFirestore, initializeFirestore } from 'firebase/firestore';
+import { getStorage } from 'firebase/storage';
+import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
+import { getAnalytics } from 'firebase/analytics';
+
+const firebaseConfig = {
+  apiKey:            "AIzaSyCDD4yEg8iSx1UTRT0jOx-nwdYCdRiU_OI", // Hardcoded for Capacitor build stability
+  authDomain:        import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "vault-f3d47.firebaseapp.com",
+  projectId:         import.meta.env.VITE_FIREBASE_PROJECT_ID || "vault-f3d47",
+  storageBucket:     import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "vault-f3d47.firebasestorage.app",
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "121419487220",
+  appId:             import.meta.env.VITE_FIREBASE_APP_ID || "1:121419487220:android:d5f8d1f7176016632acba1",
+  measurementId:     import.meta.env.VITE_FIREBASE_MEASUREMENT_ID,
+};
+
+const app = initializeApp(firebaseConfig);
+
+// Explicit persistence — sessions survive refresh and Capacitor app restarts
+export const auth = initializeAuth(app, {
+  persistence: browserLocalPersistence,
+  popupRedirectResolver: browserPopupRedirectResolver
+});
+
+// Use long polling for Capacitor Android WebView stability
+export const db = initializeFirestore(app, {
+  experimentalForceLongPolling: true,
+});
+export const storage = getStorage(app);
+
+// The local emulator always serves functions at 'us-central1' regardless of
+// the deployed region. In production we use 'asia-south1'.
+const IS_LOCAL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+export const functions = getFunctions(app, IS_LOCAL ? 'us-central1' : 'asia-south1');
+
+if (IS_LOCAL) {
+  console.log('[Dev] Connecting to local Firebase Functions emulator on port 5001');
+  connectFunctionsEmulator(functions, '127.0.0.1', 5001);
+}
+
+// Analytics — skip on localhost and Android (WebView has no gtag)
+let analytics = null;
+try {
+  if (typeof window !== 'undefined' && window.location?.hostname !== 'localhost') {
+    analytics = getAnalytics(app);
+  }
+} catch (e) {
+  console.warn('Analytics init skipped:', e.message);
+}
+
+export { analytics };
+export default app;

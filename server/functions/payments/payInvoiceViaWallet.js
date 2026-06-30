@@ -1,0 +1,165 @@
+const functions = require('firebase-functions');
+const admin = require('firebase-admin');
+const { FieldValue } = require('firebase-admin/firestore');
+
+const db = admin.firestore();
+
+exports.payInvoiceViaWallet = async (data, context) => {
+  if (!context.auth) {
+    throw new functions.https.HttpsError('unauthenticated', 'User must be logged in.');
+  }
+
+  const { invoice_id, payment_type } = data;
+  const client_id = context.auth.uid;
+
+  if (!invoice_id) {
+    throw new functions.https.HttpsError('invalid-argument', 'Invoice ID is required.');
+  }
+
+  try {
+    const result = await db.runTransaction(async (transaction) => {
+      // 1. Get User Data
+      const userRef = db.collection('users').doc(client_id);
+      const userDoc = await transaction.get(userRef);
+      if (!userDoc.exists) {
+        throw new functions.https.HttpsError('not-found', 'User not found.');
+      }
+      const userData = userDoc.data();
+
+      // 1b. Get Wallet Settings dynamically
+      const settingsRef = db.collection('settings').doc('wallet');
+      const settingsDoc = await transaction.get(settingsRef);
+      let globalDiscountPercent = 10; // Fallback
+      if (settingsDoc.exists && settingsDoc.data().discount_percentage !== undefined) {
+        globalDiscountPercent = settingsDoc.data().discount_percentage;
+      }
+
+      // 2. Get Invoice Data
+      const invoiceRef = db.collection('invoices').doc(invoice_id);
+      const invoiceDoc = await transaction.get(invoiceRef);
+      if (!invoiceDoc.exists) {
+        throw new functions.https.HttpsError('not-found', 'Invoice not found.');
+      }
+      const inv = invoiceDoc.data();
+
+      if (inv.client_id !== client_id) {
+        throw new functions.https.HttpsError('permission-denied', 'You do not have permission to pay this invoice.');
+      }
+
+      if (inv.balance_due <= 0) {
+        throw new functions.https.HttpsError('failed-precondition', 'This invoice is already fully paid.');
+      }
+
+      // 3. Determine amount to pay and discount
+      // Note: We use a shared constant concept here. Token is usually 500.
+      const isAdvance = inv.invoice_type === 'advance' || inv.payment_stage === 'token';
+      const isTokenPayment = isAdvance && (inv.advance_paid || 0) === 0;
+
+      const originalAmountToPay = isTokenPayment
+        ? (inv.token_amount || inv.balance_due || 0)
+        : (inv.balance_due || 0);
+
+      let discountAmount = 0;
+      let finalPayable = originalAmountToPay;
+      let appliedDiscountPercent = 0;
+
+      // Discount is applied to remaining balance or full payments (NOT token payment)
+      if (!isTokenPayment) {
+        appliedDiscountPercent = globalDiscountPercent;
+        discountAmount = Math.round(originalAmountToPay * (appliedDiscountPercent / 100));
+        finalPayable = originalAmountToPay - discountAmount;
+      }
+
+      // 4. Check Wallet Balance
+      const currentBalance = userData.vault_balance || 0;
+      if (currentBalance < finalPayable) {
+        throw new functions.https.HttpsError('failed-precondition', 'Insufficient wallet balance. Please top up your wallet.');
+      }
+
+      // 5. Compute new statuses and balances
+      const newBalance = currentBalance - finalPayable;
+      const updatedAdvancePaid = (inv.advance_paid || 0) + originalAmountToPay;
+      const newBalanceDue = Math.max(0, inv.total_amount - updatedAdvancePaid);
+      const invoiceFullyPaid = newBalanceDue <= 0;
+      const newInvoiceStatus = invoiceFullyPaid ? 'paid' : 'partial';
+      const newClientStatus = invoiceFullyPaid ? 'active' : 'in-progress';
+      const actualPaymentType = payment_type || (invoiceFullyPaid ? 'full' : 'advance');
+
+      // 6. Apply Updates in Transaction
+      // Deduct from wallet and track savings
+      const currentSavings = userData.total_wallet_savings || 0;
+      const newSavings = currentSavings + discountAmount;
+
+      transaction.update(userRef, { 
+        vault_balance: newBalance,
+        total_wallet_savings: newSavings,
+        status: newClientStatus,
+        updated_at: FieldValue.serverTimestamp()
+      });
+
+      // Update invoice
+      transaction.update(invoiceRef, {
+        advance_paid: updatedAdvancePaid,
+        balance_due: newBalanceDue,
+        status: newInvoiceStatus,
+        payment_mode: 'wallet',
+        payment_type: actualPaymentType,
+        wallet_discount: discountAmount,
+        paid_amount: updatedAdvancePaid,
+        updated_at: FieldValue.serverTimestamp()
+      });
+
+      // Create Ledger Entry
+      const ledgerRef = db.collection('wallet_transactions').doc();
+      transaction.set(ledgerRef, {
+        transaction_id: ledgerRef.id,
+        user_id: client_id,
+        invoice_id: invoice_id,
+        transaction_type: 'Wallet Payment',
+        original_amount: originalAmountToPay,
+        discount_percentage_used: appliedDiscountPercent,
+        discount_amount: discountAmount,
+        final_amount: finalPayable,
+        balance_before: currentBalance,
+        balance_after: newBalance,
+        status: 'completed',
+        created_at: FieldValue.serverTimestamp()
+      });
+
+      return { 
+        invoiceFullyPaid, 
+        discountAmount, 
+        finalPayable, 
+        newClientStatus, 
+        newInvoiceStatus 
+      };
+    });
+
+    // 7. Notification outside of transaction (best practice)
+    const notifMsg = result.invoiceFullyPaid
+      ? `✅ Full payment received via Wallet (Saved ₹${result.discountAmount})! Your account is now ACTIVE.`
+      : `✅ Token payment of ₹${result.finalPayable} received via Wallet. Your request is in-progress.`;
+
+    await db.collection('notifications').add({
+      userId: client_id,
+      title: result.invoiceFullyPaid ? 'Wallet Payment Received' : 'Token Paid via Wallet',
+      message: notifMsg,
+      read: false,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+
+    return { 
+      success: true, 
+      newStatus: result.newClientStatus, 
+      newInvoiceStatus: result.newInvoiceStatus,
+      discount_applied: result.discountAmount > 0
+    };
+
+  } catch (error) {
+    console.error('payInvoiceViaWallet error:', error);
+    if (error instanceof functions.https.HttpsError) {
+      throw error;
+    }
+    throw new functions.https.HttpsError('internal', `Backend error: ${error.message || error}`);
+  }
+};

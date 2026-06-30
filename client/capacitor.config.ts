@@ -1,0 +1,38 @@
+import { CapacitorConfig } from '@capacitor/cli';
+
+const config: CapacitorConfig = {
+  appId: 'com.thesurveyvault.app',
+  appName: 'SurveyVault',
+  webDir: 'dist',
+  bundledWebRuntime: false,
+  server: {
+    androidScheme: 'https',
+    cleartext: true
+  },
+  plugins: {
+    SplashScreen: {
+      launchShowDuration: 1500,
+      backgroundColor: "#ffffff",
+      androidScaleType: "CENTER",
+      showSpinner: false,
+      splashFullScreen: false,
+      splashImmersive: false,
+    },
+    CapacitorCookies: {
+      enabled: true,
+    },
+    CapacitorHttp: {
+      enabled: false,
+    },
+    FirebaseAuthentication: {
+      skipNativeAuth: false,
+      providers: ["google.com", "phone"],
+    },
+  },
+  // Ensure Android status bar matches your brand color
+  android: {
+    backgroundColor: "#1e40af"
+  }
+};
+
+export default config;

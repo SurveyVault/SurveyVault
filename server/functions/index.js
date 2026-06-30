@@ -1,0 +1,60 @@
+const admin = require('firebase-admin');
+const functions = require('firebase-functions');
+
+// Initialize Admin SDK once
+admin.initializeApp();
+
+// ── Payment Functions ─────────────────────────────────────────────────────────
+const { createOrder }          = require('./payments/createOrder');
+const { verifyPayment }        = require('./payments/verifyPayment');
+const { verifyVaultPayment }   = require('./payments/verifyVaultPayment');
+const { payInvoiceViaWallet }  = require('./payments/payInvoiceViaWallet');
+const { updateInvoiceStatus }  = require('./payments/updateStatus');
+
+// ── Cleanup Functions ─────────────────────────────────────────────────────────
+const { deleteBlockedUsers }   = require('./cleanup/deleteBlockedUsers');
+
+// ── Request Trigger Functions ─────────────────────────────────────────────────
+const { onCreateRequest }      = require('./requests/onCreateRequest');
+const { onRequestStatusChange } = require('./requests/onRequestStatusChange');
+
+// ── User Trigger Functions ────────────────────────────────────────────────────
+const { onUserCreate }         = require('./users/onUserCreate');
+const { onUserStatusChange }   = require('./users/onUserStatusChange');
+const { bulkCreateSubAdmins }  = require('./users/bulkCreateSubAdmins');
+
+// ── Invoice Trigger Functions ─────────────────────────────────────────────────
+const { onInvoiceCreate }      = require('./invoices/onInvoiceCreate');
+const { onInvoiceUpdate }      = require('./invoices/onInvoiceUpdate');
+
+// ── WhatsApp Bot Functions ────────────────────────────────────────────────────
+const { whatsappWebhook }      = require('./whatsapp/webhook');
+const { sendInvoiceReminders } = require('./whatsapp/reminders');
+const { sendWhatsAppMessage }  = require('./whatsapp/sendWhatsAppMessage');
+
+// ── Export HTTPS Callables ────────────────────────────────────────────────────
+exports.createOrder = functions.region('asia-south1').https.onCall(createOrder);
+exports.verifyPayment = functions.region('asia-south1').https.onCall(verifyPayment);
+exports.verifyVaultPayment = functions.region('asia-south1').https.onCall(verifyVaultPayment);
+exports.payInvoiceViaWallet = functions.region('asia-south1').https.onCall(payInvoiceViaWallet);
+exports.updateInvoiceStatus  = functions.region('asia-south1').https.onCall(updateInvoiceStatus);
+exports.sendWhatsAppMessage  = sendWhatsAppMessage;
+exports.bulkCreateSubAdmins  = bulkCreateSubAdmins;
+
+// ── Export Firestore Triggers ─────────────────────────────────────────────────
+exports.onCreateRequest = onCreateRequest;
+exports.onRequestStatusChange = onRequestStatusChange;
+exports.onUserCreate = onUserCreate;
+exports.onUserStatusChange = onUserStatusChange;
+exports.onInvoiceCreate = onInvoiceCreate;
+exports.onInvoiceUpdate = onInvoiceUpdate;
+
+// ── File Trigger Functions ───────────────────────────────────────────────────
+const { onFileCreate }         = require('./files/onFileCreate');
+exports.onFileCreate = onFileCreate;
+
+// ── Export Scheduled Functions ────────────────────────────────────────────────
+exports.deleteBlockedUsers = deleteBlockedUsers;
+exports.sendInvoiceReminders = sendInvoiceReminders;
+
+exports.whatsappWebhook = whatsappWebhook;

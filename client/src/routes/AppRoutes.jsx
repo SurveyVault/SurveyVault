@@ -1,0 +1,181 @@
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import { useEffect, useState, lazy, Suspense } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '../services/firebase';
+import { getUserDataByAuthUser } from '../services/authService';
+
+import Signup from '../pages/auth/Signup';
+import Login from '../pages/auth/Login';
+import ForgotPassword from '../pages/auth/ForgotPassword';
+import OTPVerify from '../pages/auth/OTPVerify';
+import RecoverAccount from '../pages/auth/RecoverAccount';
+import VerifyEmailLink from '../pages/auth/VerifyEmailLink';
+import Landing from '../pages/public/Landing';
+import ContactUs from '../pages/public/ContactUs';
+import DeleteAccount from '../pages/public/DeleteAccount';
+import PrivacyPolicy from '../pages/public/PrivacyPolicy';
+import RefundPolicy from '../pages/public/RefundPolicy';
+import Terms from '../pages/public/Terms';
+import PayInvoice from '../pages/public/PayInvoice';
+import ClientLayout from '../components/layout/ClientLayout';
+import AdminLayout from '../components/layout/AdminLayout';
+
+const ClientDashboard   = lazy(() => import('../pages/client/Dashboard'));
+const ClientServices    = lazy(() => import('../pages/client/Services'));
+const ServiceDetails    = lazy(() => import('../pages/client/ServiceDetails'));
+const ClientFiles       = lazy(() => import('../pages/client/Files'));
+const ClientInvoice     = lazy(() => import('../pages/client/Invoice'));
+const InvoicePrint      = lazy(() => import('../pages/client/InvoicePrint'));
+const ClientProfile     = lazy(() => import('../pages/client/Profile'));
+const ClientVersions    = lazy(() => import('../pages/client/ClientVersions'));
+const ClientRequests    = lazy(() => import('../pages/client/Requests'));
+const ClientVault       = lazy(() => import('../pages/client/ClientVault'));
+const ClientGovtLinks   = lazy(() => import('../pages/client/ClientGovtLinks'));
+const Calculator        = lazy(() => import('../pages/common/Calculator'));
+const CallExperts       = lazy(() => import('../pages/client/CallExperts'));
+
+const AdminDashboard    = lazy(() => import('../pages/admin/Dashboard'));
+const AdminClients      = lazy(() => import('../pages/admin/ClientsList'));
+const AdminClientDetail = lazy(() => import('../pages/admin/ClientProfile'));
+const AdminPayments     = lazy(() => import('../pages/admin/Payments'));
+const AdminOffers       = lazy(() => import('../pages/admin/Offers'));
+const AdminRequests     = lazy(() => import('../pages/admin/ServiceRequests'));
+const AdminServices     = lazy(() => import('../pages/admin/AdminServices'));
+const AdminGovtLinks    = lazy(() => import('../pages/admin/AdminGovtLinks'));
+const AdminTeam         = lazy(() => import('../pages/admin/ManageRoles'));
+const AdminFormSettings = lazy(() => import('../pages/admin/AdminFormSettings'));
+const AdminContacts     = lazy(() => import('../pages/admin/ManageContacts'));
+
+const SubAdminLayout    = lazy(() => import('../components/layout/SubAdminLayout'));
+const SubAdminDashboard = lazy(() => import('../pages/subadmin/Dashboard'));
+
+const PageLoader = () => (
+  <div className="min-h-screen bg-background flex items-center justify-center">
+    <div className="w-8 h-8 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
+  </div>
+);
+
+import { App as CapacitorApp } from '@capacitor/app';
+
+function ProtectedRoute({ children, requiredRole }) {
+  const [state, setState] = useState({ loading: true, user: null, role: null });
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    // Android Hardware Back Button Handler
+    const backButtonListener = CapacitorApp.addListener('backButton', ({ canGoBack }) => {
+      const path = window.location.pathname;
+      const isRoot = path === '/' || path === '/login' || path === '/client/dashboard' || path === '/admin/dashboard' || path === '/subadmin/dashboard';
+      
+      if (isRoot) {
+        // We could implement a double tap to exit here. 
+        // For now, if we are at root, we exit the app.
+        CapacitorApp.exitApp();
+      } else {
+        navigate(-1);
+      }
+    });
+
+    return () => {
+      backButtonListener.then(listener => listener.remove());
+    };
+  }, [navigate]);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (!firebaseUser) { setState({ loading: false, user: null, role: null }); return; }
+      const userData = await getUserDataByAuthUser(firebaseUser);
+      setState({ loading: false, user: firebaseUser, role: userData?.role || null });
+    });
+    return () => unsub();
+  }, []);
+  if (state.loading) return <PageLoader />;
+  if (!state.user) return <Navigate to="/login" replace />;
+  if (requiredRole && state.role !== requiredRole) {
+    if (state.role === 'admin') return <Navigate to="/admin/dashboard" replace />;
+    if (state.role === 'subadmin') return <Navigate to="/subadmin/dashboard" replace />;
+    return <Navigate to="/client/dashboard" replace />;
+  }
+  return children;
+}
+
+export default function AppRoutes() {
+  return (
+    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <Suspense fallback={<PageLoader />}>
+        <Routes>
+          <Route path="/signup" element={<Signup />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/recover-account" element={<RecoverAccount />} />
+          <Route path="/verify-email-link" element={<VerifyEmailLink />} />
+          <Route path="/verify-otp" element={<OTPVerify />} />
+          <Route path="/invoice/:id" element={<InvoicePrint />} />
+          <Route path="/pay/:id" element={<PayInvoice />} />
+
+          {/* Client routes */}
+          <Route path="/client" element={
+            <ProtectedRoute requiredRole="client">
+              <ClientLayout />
+            </ProtectedRoute>
+          }>
+            <Route path="dashboard" element={<ClientDashboard />} />
+            <Route path="services" element={<ClientServices />} />
+            <Route path="services/:serviceId" element={<ServiceDetails />} />
+            <Route path="files" element={<ClientFiles />} />
+            <Route path="invoice" element={<ClientInvoice />} />
+            <Route path="profile" element={<ClientProfile />} />
+            <Route path="versions" element={<ClientVersions />} />
+            <Route path="requests" element={<ClientRequests />} />
+            <Route path="vault" element={<ClientVault />} />
+            <Route path="govt-links" element={<ClientGovtLinks />} />
+            <Route path="calculator" element={<Calculator />} />
+            <Route path="call-experts" element={<CallExperts />} />
+            <Route index element={<Navigate to="dashboard" replace />} />
+          </Route>
+
+          {/* Admin routes */}
+          <Route path="/admin" element={
+            <ProtectedRoute requiredRole="admin">
+              <AdminLayout />
+            </ProtectedRoute>
+          }>
+            <Route path="dashboard" element={<AdminDashboard />} />
+            <Route path="clients" element={<AdminClients />} />
+            <Route path="client/:id" element={<AdminClientDetail />} />
+            <Route path="payments" element={<AdminPayments />} />
+            <Route path="offers" element={<AdminOffers />} />
+            <Route path="requests" element={<AdminRequests />} />
+            <Route path="services" element={<AdminServices />} />
+            <Route path="form-settings" element={<AdminFormSettings />} />
+            <Route path="govt-links" element={<AdminGovtLinks />} />
+            <Route path="call-experts" element={<CallExperts />} />
+            <Route path="team" element={<AdminTeam />} />
+            <Route path="contacts" element={<AdminContacts />} />
+            <Route path="calculator" element={<Calculator />} />
+            <Route index element={<Navigate to="dashboard" replace />} />
+          </Route>
+
+          {/* Sub-Admin routes */}
+          <Route path="/subadmin" element={
+            <ProtectedRoute requiredRole="subadmin">
+              <SubAdminLayout />
+            </ProtectedRoute>
+          }>
+            <Route path="dashboard" element={<SubAdminDashboard />} />
+            <Route path="client/:id" element={<AdminClientDetail isSubAdmin={true} />} />
+            <Route index element={<Navigate to="dashboard" replace />} />
+          </Route>
+
+          <Route path="/" element={<Landing />} />
+          <Route path="/contact-us" element={<ContactUs />} />
+          <Route path="/delete-account" element={<DeleteAccount />} />
+          <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+          <Route path="/refund-policy" element={<RefundPolicy />} />
+          <Route path="/terms" element={<Terms />} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
+        </Routes>
+      </Suspense>
+    </BrowserRouter>
+  );
+}

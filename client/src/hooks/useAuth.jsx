@@ -1,0 +1,340 @@
+/**
+ * useAuth.jsx
+ *
+ * AuthProvider + useAuth hook — single source of truth for auth state.
+ *
+ * Auth Flow Summary:
+ *   NORMAL LOGIN  → signInWithPIN(phone, pin) — no OTP, no reCAPTCHA
+ *   SIGNUP        → sendOTP → verifyOTP → createPINAccount → createUserInFirestore
+ *   FORGOT PIN    → sendOTP → verifyOTP → resetPINAfterOTP → updatePinHashInFirestore
+ *   SESSION RESTORE → onAuthStateChanged fires on every page load (browserLocalPersistence)
+ */
+
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '../services/firebase';
+import { subscribeToUser } from '../services/userService';
+import {
+  signInWithPIN,
+  createPINAccount,
+  sendOTP,
+  verifyOTP,
+  createUserInFirestore,
+  getUserDataByAuthUser,
+  logoutUser,
+  validatePhoneExists,
+  updatePinHashInFirestore,
+  resetPINAfterOTP,
+  hashPIN,
+  signInWithGoogle,
+} from '../services/authService';
+
+const SESSION_KEY = 'sv_user';
+const AuthContext = createContext();
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AuthProvider
+// ─────────────────────────────────────────────────────────────────────────────
+export const AuthProvider = ({ children }) => {
+  const [user, setUser] = useState(() => {
+    try {
+      const stored = localStorage.getItem(SESSION_KEY);
+      return stored ? JSON.parse(stored) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [firebaseUser, setFirebaseUser] = useState(null);
+  const [loading, setLoading]           = useState(true);
+  const [error, setError]               = useState('');
+
+  // ── Persist user to localStorage whenever it changes ─────────────────────
+  useEffect(() => {
+    if (user) {
+      localStorage.setItem(SESSION_KEY, JSON.stringify(user));
+    } else {
+      localStorage.removeItem(SESSION_KEY);
+    }
+  }, [user]);
+
+  // ── Firebase auth state observer (session restore on page load) ───────────
+  useEffect(() => {
+    const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
+      setFirebaseUser(fbUser);
+
+      if (fbUser) {
+        try {
+          const data = await getUserDataByAuthUser(fbUser);
+          if (data) {
+            setUser(data);
+          } else {
+            // Auth user exists but no Firestore profile — clear stale session
+            setUser(null);
+          }
+        } catch (err) {
+          console.error('[Auth] Failed to load user data on restore:', err);
+          // Don't clear user here — let cached localStorage data ride
+        }
+      } else {
+        setUser(null);
+      }
+
+      setLoading(false);
+    });
+
+    return () => unsubAuth();
+  }, []);
+
+  // ── Real-time Firestore listener (live profile updates) ───────────────────
+  useEffect(() => {
+    if (!firebaseUser?.uid) return;
+
+    const unsubUser = subscribeToUser(firebaseUser.uid, (data) => {
+      if (data) {
+        setUser(data);
+        localStorage.setItem(SESSION_KEY, JSON.stringify(data));
+      }
+    });
+
+    return () => unsubUser();
+  }, [firebaseUser?.uid]);
+
+  // ── NORMAL LOGIN: Phone + PIN only — NO OTP, NO reCAPTCHA ────────────────
+  const loginWithPIN = useCallback(async (phone, pin) => {
+    setError('');
+    try {
+      // 1. Pre-check: phone exists & account not blocked
+      await validatePhoneExists(phone);
+
+      // 2. Sign in with Firebase Auth (email/password with hashed PIN)
+      const fbUser   = await signInWithPIN(phone, pin);
+      const userData = await getUserDataByAuthUser(fbUser);
+
+      if (!userData) {
+        throw new Error('Account not found. Please sign up or contact support.');
+      }
+
+      setUser(userData);
+      return { success: true, role: userData.role };
+    } catch (err) {
+      const msg = err.message || 'Login failed. Please try again.';
+      setError(msg);
+      return { success: false, error: msg };
+    }
+  }, []);
+
+  // ── SIGNUP Step 1: Send OTP ───────────────────────────────────────────────
+  const sendPhoneOTP = useCallback(async (phone) => {
+    setError('');
+    try {
+      await sendOTP(phone);
+      return true;
+    } catch (err) {
+      const msg = err.message || 'Failed to send OTP.';
+      setError(msg);
+      return false;
+    }
+  }, []);
+
+  // ── GOOGLE SIGN-IN ──────────────────────────────────────────────────────────
+  const handleGoogleSignIn = useCallback(async () => {
+    setError('');
+    setLoading(true);
+    try {
+      const userData = await signInWithGoogle();
+      
+      if (userData.redirecting) {
+        return { success: true, redirecting: true };
+      }
+      
+      if (userData.status === 'blocked') {
+        throw new Error('Your account has been blocked.');
+      }
+
+      setUser(userData);
+      localStorage.setItem('sv_user', JSON.stringify({ uid: userData.uid, role: userData.role }));
+      
+      return { success: true, role: userData.role, isNewUser: userData.isNewUser };
+    } catch (err) {
+      const msg = err.message || 'Google Sign-In failed.';
+      setError(msg);
+      return { success: false, error: msg };
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  // ── SIGNUP Step 2: Verify OTP + Set PIN + Create account ─────────────────
+  const verifyOTPAndCreateAccount = useCallback(async (otpCode, { phone, name, email, pin }) => {
+    setError('');
+    try {
+      // 1. Verify OTP — creates Firebase phone auth session
+      await verifyOTP(otpCode);
+
+      // 2. Create PIN-based email/password account (this is what persists for login)
+      const { uid, pinHash } = await createPINAccount(phone, pin);
+
+      // 3. Create Firestore profile
+      const userData = await createUserInFirestore(uid, { name, phone, email, pinHash });
+
+      setUser({ ...userData, uid });
+      return { success: true, role: userData.role };
+    } catch (err) {
+      const msg = err.message || 'Signup failed. Please try again.';
+      setError(msg);
+      return { success: false, error: msg };
+    }
+  }, []);
+
+  // ── FORGOT PIN Step 1: Verify phone exists, then send OTP ────────────────
+  const sendForgotPINOTP = useCallback(async (phone) => {
+    setError('');
+    try {
+      await validatePhoneExists(phone); // Fails fast if no account
+      await sendOTP(phone);
+      return true;
+    } catch (err) {
+      const msg = err.message || 'Failed to send OTP.';
+      setError(msg);
+      return false;
+    }
+  }, []);
+
+  // ── FORGOT PIN Step 2: Verify OTP ────────────────────────────────────────
+  const verifyForgotPINOTP = useCallback(async (otpCode) => {
+    setError('');
+    try {
+      const fbUser = await verifyOTP(otpCode);
+      return { success: true, uid: fbUser.uid };
+    } catch (err) {
+      const msg = err.message || 'OTP verification failed.';
+      setError(msg);
+      return { success: false, error: msg };
+    }
+  }, []);
+
+  // ── FORGOT PIN Step 3: Set new PIN ────────────────────────────────────────
+  const resetPIN = useCallback(async (phone, newPin) => {
+    setError('');
+    try {
+      // Update Firebase Auth password on the current phone-authed session
+      const newPinHash = await resetPINAfterOTP(phone, newPin);
+
+      // Persist new pin_hash to Firestore
+      const fbUser = auth.currentUser;
+      if (fbUser) {
+        await updatePinHashInFirestore(fbUser.uid, newPinHash);
+      }
+
+      return { success: true };
+    } catch (err) {
+      const msg = err.message || 'Failed to reset PIN.';
+      setError(msg);
+      return { success: false, error: msg };
+    }
+  }, []);
+
+  // ── Logout ────────────────────────────────────────────────────────────────
+  const logout = useCallback(async () => {
+    try {
+      await logoutUser();
+      setUser(null);
+      setFirebaseUser(null);
+    } catch (err) {
+      console.error('[Auth] Logout error:', err);
+    }
+  }, []);
+
+  // ── Clear error ───────────────────────────────────────────────────────────
+  const clearError = useCallback(() => setError(''), []);
+
+  // ── Legacy helpers (kept for backward compatibility) ──────────────────────
+  // These allow old pages that haven't been updated to still function
+  const verifyAndRegister = useCallback(async (otp, { phone, name }) => {
+    setError('');
+    try {
+      const fbUser   = await verifyOTP(otp);
+      const userData = await createUserInFirestore(fbUser.uid, { name, phone });
+      setUser({ ...userData, uid: fbUser.uid });
+      return true;
+    } catch (err) {
+      setError(err.message || 'OTP verification failed.');
+      return false;
+    }
+  }, []);
+
+  const verifyAndLogin = useCallback(async (otp) => {
+    setError('');
+    try {
+      const fbUser   = await verifyOTP(otp);
+      const userData = await getUserDataByAuthUser(fbUser);
+      if (!userData) throw new Error('Account not found. Please sign up first.');
+      if (userData.status === 'blocked') throw new Error('Your account has been blocked.');
+      setUser(userData);
+      return true;
+    } catch (err) {
+      setError(err.message || 'Login failed.');
+      return false;
+    }
+  }, []);
+
+  const validateLogin = useCallback(async (phone) => {
+    setError('');
+    try {
+      const userData = await validatePhoneExists(phone);
+      return userData;
+    } catch (err) {
+      setError(err.message || 'Validation failed.');
+      return null;
+    }
+  }, []);
+
+  const value = {
+    user,
+    firebaseUser,
+    loading,
+    error,
+
+    // Auth state
+    isAdmin:         user?.role === 'admin',
+    isClient:        user?.role === 'client',
+    isAuthenticated: !!user,
+
+    // Primary auth actions
+    loginWithPIN,          // Normal login — NO OTP
+    handleGoogleSignIn,    // Google login
+    sendPhoneOTP,          // Signup: send OTP
+    verifyOTPAndCreateAccount, // Signup: verify OTP + set PIN
+    sendForgotPINOTP,      // Forgot PIN: send OTP
+    verifyForgotPINOTP,    // Forgot PIN: verify OTP
+    resetPIN,              // Forgot PIN: set new PIN
+
+    // Session
+    logout,
+    clearError,
+
+    // Legacy (backward compat)
+    verifyAndRegister,
+    verifyAndLogin,
+    validateLogin,
+  };
+
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+    </AuthContext.Provider>
+  );
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// useAuth Hook
+// ─────────────────────────────────────────────────────────────────────────────
+const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error('useAuth must be used within an AuthProvider');
+  }
+  return context;
+};
+
+export default useAuth;

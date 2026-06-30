@@ -1,0 +1,85 @@
+import { AuthProvider } from './hooks/useAuth';
+import AppRoutes from './routes/AppRoutes';
+import UpdateBanner from './components/layout/UpdateBanner';
+import { SidebarProvider } from './contexts/SidebarContext';
+import { useEffect, useState } from 'react';
+import { onAuthStateChanged, getRedirectResult } from 'firebase/auth';
+import { auth } from './services/firebase';
+import PushNotificationService from './services/PushNotificationService';
+import { App as CapacitorApp } from '@capacitor/app';
+import BiometricService from './services/BiometricService';
+import { AppLock } from './pages/auth/Login';
+import { processGoogleUser } from './services/authService';
+
+function App() {
+  const [isLocked, setIsLocked] = useState(() => {
+    return !!localStorage.getItem('sv_user');
+  });
+  const [isInitialized, setIsInitialized] = useState(false);
+
+  useEffect(() => {
+    // 1. Handle Push Notifications
+    const unsub = onAuthStateChanged(auth, (user) => {
+      if (user) {
+        PushNotificationService.init(user.uid);
+      } else {
+        PushNotificationService.removeListeners();
+      }
+    });
+
+    // 2. Handle Google Redirect Result (Critical for Capacitor)
+    getRedirectResult(auth).then(async (result) => {
+      if (result && result.user) {
+        try {
+          const userData = await processGoogleUser(result.user);
+          localStorage.setItem('sv_user', JSON.stringify({ uid: userData.uid, role: userData.role }));
+          // Reload page to let onAuthStateChanged pick it up smoothly
+          window.location.reload();
+        } catch (e) {
+          console.error("Failed to process google redirect user:", e);
+        }
+      }
+    }).catch((err) => {
+      console.error("Redirect Error:", err);
+    });
+
+    // 3. Handle App Lock on Resume
+    const handleAppStateChange = async ({ isActive }) => {
+      if (isActive) {
+        // App returned to foreground
+        const svUser = localStorage.getItem('sv_user');
+        if (svUser) setIsLocked(true);
+      }
+    };
+
+    const stateListener = CapacitorApp.addListener('appStateChange', handleAppStateChange);
+
+    setIsInitialized(true);
+
+    return () => {
+      unsub();
+      stateListener.then(l => l.remove());
+    };
+  }, []);
+
+  if (!isInitialized) return null;
+
+  return (
+    <>
+      <AuthProvider>
+        <SidebarProvider>
+          <AppRoutes />
+        </SidebarProvider>
+      </AuthProvider>
+
+      {isLocked && (
+        <AppLock onUnlock={() => setIsLocked(false)} />
+      )}
+
+      {/* Global reCAPTCHA Container - High Priority Fix */}
+      <div id="recaptcha-container" className="fixed bottom-0 right-0 z-[9999]" />
+    </>
+  );
+}
+
+export default App;

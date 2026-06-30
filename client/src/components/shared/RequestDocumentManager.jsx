@@ -1,0 +1,300 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { collection, query, where, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
+import { db, storage } from '../../services/firebase';
+import { ChevronDown, ChevronRight, UploadCloud, FileText, CheckCircle, Clock, Trash2, Eye } from 'lucide-react';
+import { DOCUMENT_CATEGORIES } from './DocumentManager';
+
+// Badge colors
+const BADGE_COLORS = {
+  blue:    'bg-blue-100 text-blue-700 border-blue-200',
+  purple:  'bg-purple-100 text-purple-700 border-purple-200',
+  slate:   'bg-slate-100 text-slate-700 border-slate-200',
+  orange:  'bg-orange-100 text-orange-700 border-orange-200',
+  green:   'bg-green-100 text-green-700 border-green-200',
+  teal:    'bg-teal-100 text-teal-700 border-teal-200',
+  red:     'bg-red-100 text-red-700 border-red-200',
+  amber:   'bg-amber-100 text-amber-700 border-amber-200',
+  indigo:  'bg-indigo-100 text-indigo-700 border-indigo-200',
+  cyan:    'bg-cyan-100 text-cyan-700 border-cyan-200',
+  emerald: 'bg-emerald-100 text-emerald-700 border-emerald-200',
+};
+
+function formatBytes(bytes) {
+  if (!bytes) return '';
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+function friendlyMimeType(raw) {
+  if (!raw) return '';
+  const map = {
+    'application/pdf': 'PDF Document',
+    'application/msword': 'Word Document',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Word Document',
+    'text/csv': 'CSV File',
+    'image/png': 'PNG Image',
+    'image/jpeg': 'JPEG Image',
+    'video/mp4': 'MP4 Video',
+  };
+  if (map[raw]) return map[raw];
+  const ext = raw.split('/').pop()?.split('.').pop()?.toUpperCase();
+  return ext ? ext + ' File' : raw;
+}
+
+export default function RequestDocumentManager({ clientId, readOnly = false, isAdmin = false, currentUserId, isSubAdmin = false, userStatus }) {
+  const [requests, setRequests] = useState([]);
+  const [files, setFiles] = useState([]);
+  const [expandedReqs, setExpandedReqs] = useState({});
+  const [activeReqTab, setActiveReqTab] = useState({}); // { reqId: 'client_uploads' }
+  const [uploading, setUploading] = useState({}); // { [reqId_catId]: progress }
+  const fileInputRef = useRef(null);
+  const [activeUploadContext, setActiveUploadContext] = useState(null); // { reqId, catId }
+
+  useEffect(() => {
+    if (!clientId) return;
+    const reqSub = onSnapshot(query(collection(db, 'service_requests'), where('client_id', '==', clientId)), (snap) => {
+      const rs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      rs.sort((a,b) => (b.created_at?.toMillis?.() || 0) - (a.created_at?.toMillis?.() || 0));
+      setRequests(rs);
+      // auto expand the latest one if none expanded
+      if (rs.length > 0) {
+        setExpandedReqs(prev => Object.keys(prev).length === 0 ? { [rs[0].id]: true } : prev);
+        setActiveReqTab(prev => Object.keys(prev).length === 0 ? { [rs[0].id]: 'client_uploads' } : prev);
+      }
+    });
+    const fileSub = onSnapshot(query(collection(db, 'files'), where('client_id', '==', clientId)), (snap) => {
+      setFiles(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+    return () => { reqSub(); fileSub(); };
+  }, [clientId]);
+
+  const handleFileSelect = async (e) => {
+    const file = e.target.files[0];
+    if (!file || !activeUploadContext) return;
+    e.target.value = null;
+
+    const { reqId, catId } = activeUploadContext;
+    const ext = file.name.split('.').pop().toLowerCase();
+    const uploadKey = reqId + '_' + catId;
+    setUploading(prev => ({ ...prev, [uploadKey]: { progress: 0, file: file.name } }));
+
+    try {
+      const safeName = Date.now() + '_' + file.name;
+      const storageRef = ref(storage, 'clients/' + clientId + '/' + catId + '_' + safeName);
+      const task = uploadBytesResumable(storageRef, file);
+
+      task.on('state_changed',
+        (snap) => {
+          const progress = Math.round((snap.bytesTransferred / snap.totalBytes) * 100);
+          setUploading(prev => ({ ...prev, [uploadKey]: { ...prev[uploadKey], progress } }));
+        },
+        (error) => {
+          console.error(error);
+          setUploading(prev => { const n = { ...prev }; delete n[uploadKey]; return n; });
+          alert('Upload failed: ' + error.message);
+        },
+        async () => {
+          const url = await getDownloadURL(task.snapshot.ref);
+          const reqFiles = files.filter(f => f.request_id === reqId && f.category === catId);
+          const versionNumber = reqFiles.length + 1;
+
+          await addDoc(collection(db, 'files'), {
+            client_id: clientId,
+            request_id: reqId,
+            category: catId,
+            url,
+            file_name: file.name,
+            file_type: ext,
+            mime_type: file.type || '',
+            size: file.size,
+            timestamp: serverTimestamp(),
+            storage_path: task.snapshot.ref.fullPath,
+            uploaded_by: isAdmin ? (isSubAdmin ? 'subadmin' : 'admin') : 'client',
+            uploaded_by_uid: currentUserId || clientId,
+            version_number: versionNumber,
+            visibility: isAdmin ? 'client_visible' : 'client_visible', // default visible
+          });
+
+          const catLabel = DOCUMENT_CATEGORIES.find(c => c.id === catId)?.label || 'Document';
+          if (!isAdmin) {
+             // Client uploaded, maybe notify admin? Wait, existing code doesn't do that.
+          } else {
+             // Admin uploaded, notify client
+             await addDoc(collection(db, 'notifications'), {
+               userId: clientId,
+               title: 'New Document Uploaded',
+               message: 'A new document (' + catLabel + ') has been added to your request.',
+               type: 'file_uploaded',
+               read: false,
+               createdAt: serverTimestamp(),
+             });
+          }
+          setUploading(prev => { const n = { ...prev }; delete n[uploadKey]; return n; });
+        }
+      );
+    } catch (err) {
+      console.error(err);
+      setUploading(prev => { const n = { ...prev }; delete n[uploadKey]; return n; });
+    }
+  };
+
+  const toggleGroup = (id) => setExpandedReqs(prev => ({ ...prev, [id]: !prev[id] }));
+  const changeTab = (reqId, tab) => setActiveReqTab(prev => ({ ...prev, [reqId]: tab }));
+
+  const handleDelete = async (fileDoc) => {
+    if (!isAdmin && (fileDoc.uploaded_by === 'admin' || fileDoc.uploaded_by === 'subadmin')) {
+      alert('You cannot delete files uploaded by the admin.');
+      return;
+    }
+    if (!window.confirm('Are you sure you want to delete this document?')) return;
+    try {
+      if (fileDoc.storage_path) await deleteObject(ref(storage, fileDoc.storage_path));
+      await deleteDoc(doc(db, 'files', fileDoc.id));
+    } catch (err) {
+      console.error('Delete error:', err);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <input type="file" ref={fileInputRef} onChange={handleFileSelect} className="hidden" accept={activeUploadContext ? DOCUMENT_CATEGORIES.find(c => c.id === activeUploadContext.catId)?.accepts : '*'} />
+
+      {requests.length === 0 ? (
+        <div className="p-8 text-center text-muted-foreground italic text-sm border border-border rounded-xl bg-surface">
+          No service requests found.
+        </div>
+      ) : (
+        requests.map(req => {
+          const isExpanded = expandedReqs[req.id];
+          const activeTab = activeReqTab[req.id] || 'client_uploads';
+          const reqFiles = files.filter(f => f.request_id === req.id || f.request_id === req.request_id || (!f.request_id && f.timestamp?.toMillis?.() > (req.created_at?.toMillis?.() || 0) - 86400000 && f.timestamp?.toMillis?.() < (req.created_at?.toMillis?.() || 0) + 86400000));
+          // fallback grouping for old files without request_id
+
+          const clientUploads = reqFiles.filter(f => f.uploaded_by === 'client' || f.uploadedBy === 'client');
+          const adminUploads = reqFiles.filter(f => f.uploaded_by === 'admin' || f.uploaded_by === 'subadmin' || f.uploadedBy === 'admin');
+
+          return (
+            <div key={req.id} className="bg-surface rounded-2xl border border-border shadow-subtle overflow-hidden">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-muted/30 cursor-pointer" onClick={() => toggleGroup(req.id)}>
+                <div className="flex items-center gap-3">
+                  <button className="text-muted-foreground hover:text-foreground">
+                    {isExpanded ? <ChevronDown size={20} /> : <ChevronRight size={20} />}
+                  </button>
+                  <div>
+                    <h4 className="text-sm font-bold text-foreground">Request: {req.service_type || 'Unknown Service'}</h4>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {req.created_at?.toDate ? req.created_at.toDate().toLocaleDateString('en-IN') : ''} • Status: <span className="uppercase text-primary font-bold">{req.status}</span>
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {isExpanded && (
+                <div className="border-t border-border">
+                  <div className="flex overflow-x-auto border-b border-border bg-surface hide-scrollbar">
+                    {['client_uploads', 'admin_uploads'].map(tabId => (
+                      <button
+                        key={tabId}
+                        onClick={() => changeTab(req.id, tabId)}
+                        className={`px-4 py-3 text-sm font-bold whitespace-nowrap transition-colors border-b-2 ${activeReqTab[req.id] === tabId ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+                      >
+                        {tabId === 'client_uploads' ? 'Client Uploads' : 'Survey Team Uploads'}
+                        <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] bg-muted text-muted-foreground">
+                          {tabId === 'client_uploads' ? clientUploads.length : adminUploads.length}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="p-4 bg-muted/10">
+                    <div className="space-y-4">
+                      {DOCUMENT_CATEGORIES.map(category => {
+                        const catFiles = (activeTab === 'client_uploads' ? clientUploads : adminUploads).filter(f => f.category === category.id).sort((a,b) => (b.version_number || 0) - (a.version_number || 0));
+                        const uploadKey = req.id + '_' + category.id;
+                        const isUp = uploading[uploadKey];
+                        const badgeClass = BADGE_COLORS[category.color] || BADGE_COLORS.slate;
+
+                        if (catFiles.length === 0 && readOnly) return null;
+
+                        return (
+                          <div key={category.id} className="bg-surface p-4 rounded-xl border border-border shadow-sm">
+                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 mb-3">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className={`px-2 py-0.5 text-[10px] font-bold rounded border uppercase tracking-wide ${badgeClass}`}>
+                                  {category.badge}
+                                </span>
+                                <h4 className="text-xs font-semibold text-foreground leading-tight">{category.label}</h4>
+                              </div>
+                              {(!readOnly || (isAdmin && activeTab === 'admin_uploads') || (!isAdmin && activeTab === 'client_uploads')) && (
+                                <button
+                                  onClick={() => {
+                                    setActiveUploadContext({ reqId: req.id, catId: category.id });
+                                    setTimeout(() => fileInputRef.current?.click(), 0);
+                                  }}
+                                  disabled={!!isUp}
+                                  className="shrink-0 px-3 py-1.5 bg-primary/10 text-primary hover:bg-primary/20 border border-primary/20 font-bold text-xs rounded-lg transition-colors flex items-center gap-1.5"
+                                >
+                                  <UploadCloud size={14} /> Upload
+                                </button>
+                              )}
+                            </div>
+
+                            {catFiles.length > 0 ? (
+                              <div className="space-y-2 mt-3">
+                                {catFiles.map((file, idx) => {
+                                  const vNum = file.version_number || (catFiles.length - idx);
+                                  return (
+                                    <div key={file.id} className="flex items-center justify-between gap-3 p-3 bg-muted/20 border border-border rounded-xl">
+                                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                                        <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded bg-muted text-muted-foreground border border-border">V{vNum}</span>
+                                        <div className="min-w-0">
+                                          <a href={file.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-primary hover:underline truncate block">{file.file_name}</a>
+                                          <div className="flex gap-2 text-[10px] text-muted-foreground font-medium mt-0.5">
+                                            <span>{friendlyMimeType(file.file_type || file.mime_type)}</span>
+                                            <span>{formatBytes(file.size)}</span>
+                                            <span>{file.timestamp?.toDate ? file.timestamp.toDate().toLocaleDateString('en-IN') : ''}</span>
+                                          </div>
+                                        </div>
+                                      </div>
+                                      <div className="flex items-center gap-2">
+                                        {(isAdmin || file.uploaded_by === 'client' || file.uploadedBy === 'client' || userStatus === 'active') ? (
+                                          <a href={file.url} target="_blank" rel="noopener noreferrer" className="p-1.5 text-muted-foreground hover:text-primary transition-colors bg-surface border border-border rounded-lg shadow-sm"><Eye size={14}/></a>
+                                        ) : (
+                                          <button disabled title="Available after full payment" className="p-1.5 text-muted-foreground/30 bg-surface border border-border/50 rounded-lg shadow-sm cursor-not-allowed"><Eye size={14}/></button>
+                                        )}
+                                        {((isAdmin) || (!isAdmin && (file.uploaded_by === 'client' || file.uploadedBy === 'client'))) && (
+                                          <button onClick={() => handleDelete(file)} className="p-1.5 text-muted-foreground hover:text-red-500 hover:bg-red-50 transition-colors bg-surface border border-border rounded-lg shadow-sm"><Trash2 size={14}/></button>
+                                        )}
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            ) : (
+                              <p className="text-xs text-muted-foreground italic mt-2">No documents</p>
+                            )}
+                            
+                            {isUp && (
+                              <div className="mt-3 flex items-center gap-3 px-3 py-2 bg-primary/5 rounded-lg border border-primary/10">
+                                <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
+                                  <div className="h-full bg-primary transition-all" style={{ width: `${isUp.progress}%` }}></div>
+                                </div>
+                                <span className="text-[10px] font-bold text-primary">{isUp.progress}%</span>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })
+      )}
+    </div>
+  );
+}

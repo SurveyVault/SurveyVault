@@ -1,0 +1,182 @@
+import { useState } from 'react';
+import RequestDocumentManager from './RequestDocumentManager';
+
+export const APP_FIELDS = [
+  { key: 'applicant_name', label: 'Applicant Name / దరఖాస్తుదారుని పేరు', required: true },
+  { key: 'father_husband_name', label: 'Father/Husband Name / తండ్రి / భర్త పేరు', required: true },
+  { key: 'relationship', label: 'Relationship / బంధుత్వం', required: true },
+  { key: 'gender', label: 'Gender / లింగము', type: 'select', options: ['Male / పురుషుడు', 'Female / స్త్రీ', 'Other / ఇతరులు'], required: true },
+  { key: 'dob', label: 'Date of Birth / పుట్టిన తేది', type: 'date', required: true },
+  { key: 'door_no', label: 'Door Number / డోర్ నెంబరు', required: true },
+  { key: 'locality', label: 'Locality/Landmark / లొకాలిటి / ల్యాండ్‌మార్క్', required: true },
+  { key: 'pin_code', label: 'Pincode / పిన్‌కోడ్', required: true },
+  { key: 'village', label: 'Residential Village / నివాస గ్రామము', required: true },
+  { key: 'mandal', label: 'Mandal Name / మండలము పేరు', required: true },
+  { key: 'district', label: 'District Name / జిల్లా పేరు', required: true },
+];
+
+export const LOC_FIELDS = [
+  { key: 'land_village', label: 'Land Village / పొలము గల గ్రామము పేరు', required: true },
+  { key: 'land_mandal', label: 'Land Mandal / పొలము గల మండలము', required: true },
+  { key: 'survey_no', label: 'Survey & Sub-division No / సర్వే నెంబరు మరియు సబ్‌డివిజన్ నెంబరు', required: true },
+  { key: 'extent', label: 'Extent/Area / విస్తీర్ణము', required: true },
+  { key: 'document_no_year', label: 'Document Number & Year / దస్తావేజు నెంబరు మరియు సంవత్సరము', required: true },
+];
+
+export const DIRECTIONS = [
+  { key: 'east', label: 'East / తూర్పు' },
+  { key: 'west', label: 'West / పడమర' },
+  { key: 'north', label: 'North / ఉత్తరము' },
+  { key: 'south', label: 'South / దక్షిణము' }
+];
+
+export default function ClientDataTabs({ user, onSave, isSaving, readOnly = false, isAdmin = false, currentUserId, hideUploads = false }) {
+  const [activeTab, setActiveTab] = useState('application');
+  
+  const [appData, setAppData] = useState(user?.applicationDetails || {});
+  const [locData, setLocData] = useState(user?.locationDetails || {});
+
+  const handleAppChange = (k, v) => setAppData(p => ({ ...p, [k]: v }));
+  const handleLocChange = (k, v) => setLocData(p => ({ ...p, [k]: v }));
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (onSave) onSave({ applicationDetails: appData, locationDetails: locData });
+  };
+
+  const renderFields = (fields, data, onChange) => (
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {fields.map(f => (
+        <div key={f.key}>
+          <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+            {f.label} {f.required && <span className="text-red-500">*</span>}
+          </label>
+          {f.type === 'select' ? (
+            <select
+              value={data[f.key] || f.defaultValue || ''}
+              onChange={(e) => onChange(f.key, e.target.value)}
+              disabled={readOnly}
+              className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-400 focus:border-transparent transition-all disabled:opacity-60"
+            >
+              <option value="">Select...</option>
+              {f.options.map(opt => <option key={opt} value={opt}>{opt}</option>)}
+            </select>
+          ) : (
+            <input
+              type={f.type || 'text'}
+              value={data[f.key] || f.defaultValue || ''}
+              onChange={(e) => onChange(f.key, e.target.value)}
+              disabled={readOnly}
+              className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-400 focus:border-transparent transition-all disabled:opacity-60"
+            />
+          )}
+        </div>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
+      <div className="flex overflow-x-auto border-b border-slate-200">
+        <button
+          onClick={() => setActiveTab('application')}
+          className={`flex-1 py-4 px-6 text-sm font-bold whitespace-nowrap transition-colors ${
+            activeTab === 'application' ? 'bg-amber-50 text-amber-600 border-b-2 border-amber-500' : 'text-slate-500 hover:bg-slate-50'
+          }`}
+        >
+          Applicant Details
+        </button>
+        <button
+          onClick={() => setActiveTab('location')}
+          className={`flex-1 py-4 px-6 text-sm font-bold whitespace-nowrap transition-colors ${
+            activeTab === 'location' ? 'bg-amber-50 text-amber-600 border-b-2 border-amber-500' : 'text-slate-500 hover:bg-slate-50'
+          }`}
+        >
+          Location Details
+        </button>
+        {!hideUploads && (
+          <button
+            onClick={() => setActiveTab('uploads')}
+            className={`flex-1 py-4 px-6 text-sm font-bold whitespace-nowrap transition-colors ${
+              activeTab === 'uploads' ? 'bg-amber-50 text-amber-600 border-b-2 border-amber-500' : 'text-slate-500 hover:bg-slate-50'
+            }`}
+          >
+            Uploaded Documents
+          </button>
+        )}
+      </div>
+
+      <div className="p-6">
+        {activeTab === 'application' && (
+          <form onSubmit={handleSubmit} className="space-y-6">
+            {renderFields(APP_FIELDS, appData, handleAppChange)}
+            {!readOnly && (
+              <div className="flex justify-end pt-4">
+                <button type="submit" disabled={isSaving} className="px-6 py-3 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl transition-all shadow-sm shadow-amber-500/20 disabled:opacity-50">
+                  {isSaving ? 'Saving...' : 'Save Application Details'}
+                </button>
+              </div>
+            )}
+          </form>
+        )}
+
+        {activeTab === 'location' && (
+          <form onSubmit={handleSubmit} className="space-y-6">
+            {renderFields(LOC_FIELDS, locData, handleLocChange)}
+            
+            <h4 className="text-sm font-bold text-slate-800 mt-8 mb-4">Land Boundaries / ల్యాండ్ బౌండరీస్</h4>
+            <div className="overflow-x-auto rounded-xl border border-slate-200 mb-6">
+              <table className="w-full text-sm text-left border-collapse">
+                <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
+                  <tr>
+                    <th className="p-3 whitespace-nowrap">Direction / దిక్కు</th>
+                    <th className="p-3 whitespace-nowrap border-l border-slate-200">Survey No / సర్వే నెం</th>
+                    <th className="p-3 whitespace-nowrap border-l border-slate-200">Name / పేరు</th>
+                    <th className="p-3 whitespace-nowrap border-l border-slate-200">Father/Husband / తండ్రి/భర్త</th>
+                    <th className="p-3 whitespace-nowrap border-l border-slate-200">Address / చిరునామా</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {DIRECTIONS.map(dir => (
+                    <tr key={dir.key} className="bg-white">
+                      <td className="p-3 font-bold text-slate-700 whitespace-nowrap bg-slate-50">{dir.label}</td>
+                      {['survey_no', 'name', 'father', 'address'].map(col => (
+                        <td key={col} className="p-0 border-l border-slate-200">
+                          <input
+                            type="text"
+                            value={locData[`boundary_${dir.key}_${col}`] || ''}
+                            onChange={(e) => handleLocChange(`boundary_${dir.key}_${col}`, e.target.value)}
+                            disabled={readOnly}
+                            className="w-full h-full p-3 min-w-[120px] border-none focus:ring-2 focus:ring-amber-400 focus:outline-none bg-transparent disabled:opacity-60"
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {!readOnly && (
+              <div className="flex justify-end pt-4">
+                <button type="submit" disabled={isSaving} className="px-6 py-3 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl transition-all shadow-sm shadow-amber-500/20 disabled:opacity-50">
+                  {isSaving ? 'Saving...' : 'Save Location Details'}
+                </button>
+              </div>
+            )}
+          </form>
+        )}
+
+        {activeTab === 'uploads' && (
+          <RequestDocumentManager
+            clientId={user?.uid || user?.id}
+            readOnly={false}
+            isAdmin={isAdmin}
+            currentUserId={currentUserId || user?.uid || user?.id}
+            userStatus={user?.status}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
