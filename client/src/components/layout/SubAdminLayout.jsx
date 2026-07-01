@@ -1,7 +1,12 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from '../../services/firebase';
+import { subscribeToNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications } from '../../services/notificationService';
 import { logoutUser } from '../../services/authService';
 import { useSidebar } from '../../contexts/SidebarContext';
+import { Bell, CheckCheck, X } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 
 const NAV = [
   {
@@ -20,6 +25,38 @@ export default function SubAdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const { isCollapsed, toggleCollapse, isMobileOpen, closeMobile, toggleMobile } = useSidebar();
+
+  const [notifications, setNotifications] = useState([]);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+
+  useEffect(() => {
+    let unsubNotifs;
+    const unsubAuth = onAuthStateChanged(auth, (user) => {
+      if (user) {
+        unsubNotifs = subscribeToNotifications(user.uid, setNotifications);
+      } else {
+        if (unsubNotifs) unsubNotifs();
+      }
+    });
+    return () => {
+      unsubAuth();
+      if (unsubNotifs) unsubNotifs();
+    };
+  }, []);
+
+  const unreadCount = notifications.filter(n => !n.read).length;
+
+  const handleMarkAllRead = async () => {
+    if (!notifications.length) return;
+    const unreadIds = notifications.filter(n => !n.read).map(n => n.id);
+    await markAllNotificationsRead(unreadIds);
+  };
+
+  const handleClearAll = async () => {
+    if (!notifications.length) return;
+    const allIds = notifications.map(n => n.id);
+    await deleteAllNotifications(allIds);
+  };
 
   const handleLogout = async () => {
     await logoutUser();
@@ -129,12 +166,97 @@ export default function SubAdminLayout() {
               </svg>
             </button>
           </div>
-          <div className="flex items-center gap-4">
-            <div className="px-3 py-1.5 bg-indigo-50 text-indigo-700 text-xs font-bold rounded-lg uppercase tracking-wider border border-indigo-100">
+          <div className="flex items-center gap-3">
+            <button 
+              onClick={() => setIsNotifOpen(true)}
+              className="relative p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-all active:scale-95"
+            >
+              <Bell strokeWidth={2} className="w-5 h-5" />
+              {unreadCount > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full border-2 border-white"></span>
+              )}
+            </button>
+            <div className="hidden sm:block px-3 py-1.5 bg-indigo-50 text-indigo-700 text-xs font-bold rounded-lg uppercase tracking-wider border border-indigo-100">
               Sub-Admin Mode
             </div>
           </div>
         </header>
+
+        {/* Slide-over Notification Drawer */}
+        <AnimatePresence>
+          {isNotifOpen && (
+            <div className="fixed inset-0 z-[60] overflow-hidden">
+              <motion.div 
+                initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+                className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" 
+                onClick={() => setIsNotifOpen(false)} 
+              />
+              <motion.div 
+                initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', damping: 25, stiffness: 200 }}
+                className="absolute inset-y-0 right-0 w-full max-w-sm bg-white shadow-2xl flex flex-col border-l border-slate-200"
+              >
+                <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                  <div>
+                    <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2 font-sora">
+                      <Bell strokeWidth={2} className="w-5 h-5 text-indigo-600" />
+                      Notifications
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5 font-medium">{unreadCount} unread messages</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {unreadCount > 0 && (
+                      <button onClick={handleMarkAllRead} className="text-xs font-bold text-indigo-600 hover:text-indigo-500 transition-colors flex items-center gap-1">
+                        <CheckCheck strokeWidth={2} className="w-3.5 h-3.5" />
+                        Mark all read
+                      </button>
+                    )}
+                    {notifications.length > 0 && (
+                      <button onClick={handleClearAll} className="text-xs font-bold text-red-500 hover:text-red-400 transition-colors flex items-center gap-1 ml-2">
+                        <X strokeWidth={2} className="w-3.5 h-3.5" />
+                        Clear All
+                      </button>
+                    )}
+                    <button onClick={() => setIsNotifOpen(false)} className="p-1.5 text-slate-400 hover:bg-slate-100 rounded-md transition-colors ml-2 active:scale-95">
+                      <X strokeWidth={2} className="w-5 h-5" />
+                    </button>
+                  </div>
+                </div>
+                
+                <div className="flex-1 overflow-y-auto p-2 bg-slate-50 space-y-1">
+                  {notifications.length === 0 ? (
+                    <div className="flex flex-col items-center justify-center h-40 text-slate-400">
+                      <Bell strokeWidth={1.5} className="w-10 h-10 mb-3 opacity-20" />
+                      <p className="text-sm font-medium">No notifications yet</p>
+                    </div>
+                  ) : (
+                    notifications.map(notif => (
+                      <div 
+                        key={notif.id} 
+                        onClick={() => !notif.read && markNotificationRead(notif.id)}
+                        className={`p-4 rounded-xl cursor-pointer transition-colors border ${
+                          notif.read 
+                            ? 'bg-transparent border-transparent hover:bg-white' 
+                            : 'bg-white border-slate-200 shadow-sm relative overflow-hidden'
+                        }`}
+                      >
+                        {!notif.read && <div className="absolute top-0 left-0 bottom-0 w-1 bg-indigo-600" />}
+                        <div className="flex justify-between items-start mb-1">
+                          <h4 className={`text-sm ${notif.read ? 'font-medium text-slate-500' : 'font-semibold text-slate-900'}`}>{notif.title}</h4>
+                          {notif.createdAt && (
+                            <span className="text-[10px] text-slate-400 whitespace-nowrap ml-2">
+                              {notif.createdAt.toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                            </span>
+                          )}
+                        </div>
+                        <p className={`text-xs ${notif.read ? 'text-slate-500' : 'text-slate-600 font-medium'}`}>{notif.message}</p>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
 
         {/* Main Content */}
         <main className="flex-1 relative overflow-x-hidden p-0">

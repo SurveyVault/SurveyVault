@@ -13,7 +13,15 @@ import { processGoogleUser } from './services/authService';
 
 function App() {
   const [isLocked, setIsLocked] = useState(() => {
-    return !!localStorage.getItem('sv_user');
+    const svUser = localStorage.getItem('sv_user');
+    if (!svUser) return false;
+    
+    // Check if unlocked recently (30 min grace period on web reloads)
+    const lastUnlocked = sessionStorage.getItem('sv_last_unlocked');
+    if (lastUnlocked && (Date.now() - parseInt(lastUnlocked, 10) < 30 * 60 * 1000)) {
+      return false;
+    }
+    return true;
   });
   const [isInitialized, setIsInitialized] = useState(false);
 
@@ -54,7 +62,7 @@ function App() {
         // App returned to foreground
         const svUser = localStorage.getItem('sv_user');
         if (svUser) {
-          if (backgroundTime === 0 || (Date.now() - backgroundTime > LOCK_THRESHOLD_MS)) {
+          if (backgroundTime !== 0 && (Date.now() - backgroundTime > LOCK_THRESHOLD_MS)) {
             setIsLocked(true);
           }
         }

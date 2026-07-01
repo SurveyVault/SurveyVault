@@ -6,7 +6,7 @@ import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import {
   Phone, X, FileText, CheckCircle2, Clock,
   MapPin, Loader2, GripVertical, ChevronRight, User,
-  Download, Filter, ArrowUpDown, ArrowLeft
+  Download, Filter, ArrowUpDown, ArrowLeft, Search, Save, Eye
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { formatDate, resolveTimestamp } from '../../utils/helpers';
@@ -24,13 +24,57 @@ export default function AdminServiceRequests() {
   const [requestStatuses, setRequestStatuses] = useState([]);
   const [activeTab, setActiveTab] = useState('pending');
   const [subadmins, setSubadmins] = useState([]);
+  const [adminNotes, setAdminNotes] = useState('');
+  const [subadminSearch, setSubadminSearch] = useState('');
+  const [isAssigning, setIsAssigning] = useState(false);
   const navigate = useNavigate();
 
   // Filtering & Sorting
+  const [searchTerm, setSearchTerm] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [sortOrder, setSortOrder] = useState('newest');
   const [filterStatus, setFilterStatus] = useState('all');
+
+  const handleUpdateStatus = async (requestId, newStatus) => {
+    try {
+      await updateDoc(doc(db, 'service_requests', requestId), { status: newStatus });
+      setSelectedRequest(prev => ({ ...prev, status: newStatus }));
+    } catch (err) {
+      console.error("Error updating status:", err);
+      alert("Failed to update status");
+    }
+  };
+
+  const handleAssignSubadmin = async (requestId, subadminId) => {
+    try {
+      await updateDoc(doc(db, 'service_requests', requestId), { assigned_subadmin_id: subadminId });
+      setSelectedRequest(prev => ({ ...prev, assigned_subadmin_id: subadminId }));
+    } catch (err) {
+      console.error("Error assigning subadmin:", err);
+      alert("Failed to assign subadmin");
+    }
+  };
+
+  const handleUpdateNotes = async () => {
+    if (!selectedRequest) return;
+    try {
+      await updateDoc(doc(db, 'service_requests', selectedRequest.id), { admin_notes: adminNotes });
+      setSelectedRequest(prev => ({ ...prev, admin_notes: adminNotes }));
+      alert("Notes saved successfully");
+    } catch (err) {
+      console.error("Error saving notes:", err);
+      alert("Failed to save notes");
+    }
+  };
+
+  useEffect(() => {
+    if (selectedRequest) {
+      setAdminNotes(selectedRequest.admin_notes || '');
+      setIsAssigning(false);
+      setSubadminSearch('');
+    }
+  }, [selectedRequest?.id]);
 
   useEffect(() => {
     const fetchConfig = async () => {
@@ -74,13 +118,21 @@ export default function AdminServiceRequests() {
   const processedRequests = React.useMemo(() => {
     let res = [...requests];
     if (filterStatus !== 'all') res = res.filter(r => (r.status || 'pending') === filterStatus);
+    if (searchTerm) {
+      const term = searchTerm.toLowerCase();
+      res = res.filter(r => 
+        (r.clientName || r.client_name || '').toLowerCase().includes(term) ||
+        (r.phone || '').toLowerCase().includes(term) ||
+        r.id.toLowerCase().includes(term)
+      );
+    }
     res.sort((a, b) => {
       const timeA = resolveTimestamp(a);
       const timeB = resolveTimestamp(b);
       return sortOrder === 'newest' ? timeB - timeA : timeA - timeB;
     });
     return res;
-  }, [requests, filterStatus, sortOrder]);
+  }, [requests, filterStatus, sortOrder, searchTerm]);
 
   const getRequestsByStatus = (status) => processedRequests.filter(r => (r.status || 'pending') === status);
 
@@ -112,9 +164,21 @@ export default function AdminServiceRequests() {
               <p className="text-slate-500 text-xs font-bold uppercase tracking-widest mt-0.5">Service Pipeline</p>
            </div>
         </div>
-        <button onClick={() => exportToExcel(processedRequests, 'service_requests')} className="bg-emerald-600 text-white px-6 py-3 rounded-2xl font-bold flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-600/20">
-          <Download size={18} /> Export
-        </button>
+        <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+            <input 
+              type="text" 
+              placeholder="Search ID, Name, Phone..." 
+              value={searchTerm}
+              onChange={e => setSearchTerm(e.target.value)}
+              className="w-full pl-10 pr-4 py-3 bg-white border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all shadow-sm"
+            />
+          </div>
+          <button onClick={() => exportToExcel(processedRequests, 'service_requests')} className="bg-emerald-600 text-white px-6 py-3 rounded-2xl font-bold flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-600/20 w-full sm:w-auto">
+            <Download size={18} /> Export
+          </button>
+        </div>
       </div>
 
       {/* Tabs - Scroll Free */}
@@ -143,17 +207,93 @@ export default function AdminServiceRequests() {
                 </div>
                 <div className="p-6 space-y-6 overflow-y-auto overflow-x-hidden no-scrollbar">
                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 space-y-4">
-                      <div className="flex justify-between border-b border-slate-200 pb-3">
-                         <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Client Name</span>
-                         <span className="text-sm font-bold text-slate-900">{selectedRequest.clientName || selectedRequest.client_name}</span>
+                      <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
+                         <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Request ID</span>
+                         <span className="text-xs font-bold text-slate-900 font-mono truncate">{selectedRequest.id}</span>
                       </div>
-                      <div className="flex justify-between border-b border-slate-200 pb-3">
-                         <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Service</span>
-                         <span className="text-sm font-bold text-slate-900">{servicesMap[selectedRequest.service_type || selectedRequest.serviceType] || 'General Survey'}</span>
+                      <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
+                         <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Scheduled Date</span>
+                         <span className="text-sm font-bold text-slate-900 truncate">{(selectedRequest.created_at || selectedRequest.createdAt) ? formatDate(resolveTimestamp(selectedRequest)) : 'N/A'}</span>
                       </div>
-                      <div className="flex justify-between">
-                         <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Status</span>
-                         <span className="text-sm font-black text-amber-600 uppercase tracking-wider">{selectedRequest.status || 'PENDING'}</span>
+                      <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
+                         <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Client Name</span>
+                         <span className="text-sm font-bold text-slate-900 truncate">{selectedRequest.clientName || selectedRequest.client_name}</span>
+                      </div>
+                      <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
+                         <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Mobile Number</span>
+                         <span className="text-sm font-bold text-slate-900">+91 {selectedRequest.phone}</span>
+                      </div>
+                      <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
+                         <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Service</span>
+                         <span className="text-sm font-bold text-slate-900 text-right">{servicesMap[selectedRequest.service_type || selectedRequest.serviceType] || 'General Survey'}</span>
+                      </div>
+                      <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
+                         <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Status</span>
+                         <select 
+                           value={selectedRequest.status || 'pending'} 
+                           onChange={e => handleUpdateStatus(selectedRequest.id, e.target.value)}
+                           className="text-xs font-bold bg-white border border-slate-200 rounded-lg px-2 py-1.5 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+                         >
+                           {requestStatuses.map(s => (
+                             <option key={s.id} value={s.id}>{s.label}</option>
+                           ))}
+                         </select>
+                      </div>
+                      <div className="flex justify-between items-center gap-4 relative">
+                         <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Assigned Sub-Admin</span>
+                         <div className="relative">
+                           <button 
+                             onClick={() => setIsAssigning(!isAssigning)}
+                             className="text-xs font-bold bg-white border border-slate-200 rounded-lg px-3 py-1.5 hover:border-amber-500 transition-colors flex items-center justify-between gap-2 min-w-[160px] max-w-[200px]"
+                           >
+                             <span className="truncate">
+                               {selectedRequest.assigned_subadmin_id 
+                                 ? (subadmins.find(s => s.id === selectedRequest.assigned_subadmin_id)?.name || 'Unknown') 
+                                 : 'Unassigned'}
+                             </span>
+                             <ChevronRight size={14} className={`text-slate-400 transition-transform ${isAssigning ? 'rotate-90' : ''}`} />
+                           </button>
+
+                           {isAssigning && (
+                             <div className="absolute right-0 top-full mt-1 w-[220px] bg-white border border-slate-200 rounded-xl shadow-xl z-50 overflow-hidden">
+                               <div className="p-2 border-b border-slate-100">
+                                 <div className="relative">
+                                   <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" />
+                                   <input 
+                                     type="text" 
+                                     placeholder="Search sub-admin..." 
+                                     value={subadminSearch}
+                                     onChange={e => setSubadminSearch(e.target.value)}
+                                     className="w-full pl-7 pr-2 py-1.5 text-xs font-bold bg-slate-50 border-none rounded-lg focus:outline-none focus:ring-1 focus:ring-amber-500"
+                                     autoFocus
+                                   />
+                                 </div>
+                               </div>
+                               <div className="max-h-48 overflow-y-auto p-1 custom-scrollbar">
+                                 <button 
+                                   onClick={() => { handleAssignSubadmin(selectedRequest.id, ''); setIsAssigning(false); }}
+                                   className="w-full text-left px-3 py-2 text-xs font-bold text-slate-500 hover:bg-slate-50 hover:text-slate-900 rounded-lg transition-colors"
+                                 >
+                                   Unassigned
+                                 </button>
+                                 {subadmins
+                                   .filter(s => s.name.toLowerCase().includes(subadminSearch.toLowerCase()))
+                                   .map(s => (
+                                     <button
+                                       key={s.id}
+                                       onClick={() => { handleAssignSubadmin(selectedRequest.id, s.id); setIsAssigning(false); }}
+                                       className={`w-full text-left px-3 py-2 text-xs font-bold rounded-lg transition-colors truncate ${selectedRequest.assigned_subadmin_id === s.id ? 'bg-amber-50 text-amber-700' : 'text-slate-700 hover:bg-slate-50'}`}
+                                     >
+                                       {s.name}
+                                     </button>
+                                 ))}
+                                 {subadmins.filter(s => s.name.toLowerCase().includes(subadminSearch.toLowerCase())).length === 0 && (
+                                   <div className="px-3 py-4 text-center text-xs font-bold text-slate-400">No matching sub-admins</div>
+                                 )}
+                               </div>
+                             </div>
+                           )}
+                         </div>
                       </div>
                    </div>
 
@@ -170,6 +310,45 @@ export default function AdminServiceRequests() {
                         </div>
                      </div>
                    )}
+                   {selectedRequest.attachments && selectedRequest.attachments.length > 0 && (
+                      <div className="space-y-3">
+                         <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Uploaded Files</h4>
+                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            {selectedRequest.attachments.map((file, idx) => (
+                              <div key={idx} className="flex items-center justify-between p-3 bg-white border border-slate-100 rounded-xl shadow-sm">
+                                <div className="flex items-center gap-2 overflow-hidden">
+                                  <FileText size={16} className="text-slate-400 shrink-0" />
+                                  <span className="text-xs font-bold text-slate-700 truncate">{file.name}</span>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0 ml-2">
+                                  <a href={file.url} target="_blank" rel="noopener noreferrer" className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"><Eye size={14}/></a>
+                                  <a href={file.url} download className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"><Download size={14}/></a>
+                                </div>
+                              </div>
+                            ))}
+                         </div>
+                      </div>
+                    )}
+
+                    <div className="space-y-3">
+                       <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Admin Notes</h4>
+                       <div className="relative">
+                          <textarea 
+                            value={adminNotes}
+                            onChange={e => setAdminNotes(e.target.value)}
+                            className="w-full bg-white border border-slate-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all resize-none min-h-[80px]"
+                            placeholder="Add notes about this request..."
+                          ></textarea>
+                          <button 
+                            onClick={handleUpdateNotes}
+                            disabled={adminNotes === (selectedRequest.admin_notes || '')}
+                            className="absolute bottom-3 right-3 p-1.5 bg-amber-100 text-amber-700 hover:bg-amber-200 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            title="Save Notes"
+                          >
+                            <Save size={16} />
+                          </button>
+                       </div>
+                    </div>
                 </div>
                 <div className="p-4 border-t border-slate-100 bg-slate-50 flex gap-3">
                    <a href={`tel:+91${selectedRequest.phone}`} className="flex-1 bg-primary text-white font-black py-3 rounded-xl text-center uppercase text-[10px] tracking-widest shadow-lg">Call Client</a>

@@ -29,17 +29,16 @@ export const db = initializeFirestore(app, {
 });
 export const storage = getStorage(app);
 
-// The local emulator always serves functions at 'us-central1' regardless of
-// the deployed region. In production we use 'asia-south1'.
+// In production and emulator, functions are deployed to 'asia-south1'
 const IS_LOCAL = import.meta.env.DEV && window.location.hostname !== 'capacitor-localhost';
-export const functions = getFunctions(app, IS_LOCAL ? 'us-central1' : 'asia-south1');
+export const functions = getFunctions(app, 'asia-south1');
 
-if (IS_LOCAL) {
-  console.log('[Dev] Connecting to local Firebase Functions emulator on port 5001');
-  // Use 10.0.2.2 if running on Android emulator, otherwise localhost
-  const emulatorHost = window.location.hostname === '10.0.2.2' ? '10.0.2.2' : '127.0.0.1';
-  connectFunctionsEmulator(functions, emulatorHost, 5001);
-}
+// if (IS_LOCAL) {
+//   console.log('[Dev] Connecting to local Firebase Functions emulator on port 5001');
+//   // Use 10.0.2.2 if running on Android emulator, otherwise localhost
+//   const emulatorHost = window.location.hostname === '10.0.2.2' ? '10.0.2.2' : '127.0.0.1';
+//   connectFunctionsEmulator(functions, emulatorHost, 5001);
+// }
 
 // Analytics — skip on localhost and Android (WebView has no gtag)
 let analytics = null;

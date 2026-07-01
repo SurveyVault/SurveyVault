@@ -40,12 +40,32 @@ function AppLock({ onUnlock }) {
       if (enabled) {
         try {
           const creds = await BiometricService.authenticate();
-          if (creds) onUnlock();
+          if (creds) {
+            sessionStorage.setItem('sv_last_unlocked', Date.now().toString());
+            onUnlock();
+          }
         } catch (e) {}
       }
     };
     tryBio();
   }, []);
+
+  useEffect(() => {
+    const handleGlobalKey = (e) => {
+      // Don't intercept if user is typing in another input (though AppLock covers everything)
+      if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      
+      if (e.key === 'Backspace' || e.key === 'Delete') {
+        handlePINKey('⌫');
+        return;
+      }
+      if (/^[0-9]$/.test(e.key)) {
+        handlePINKey(e.key);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKey);
+    return () => window.removeEventListener('keydown', handleGlobalKey);
+  }, [pin, loading]); // Need pin dependency because handlePINKey uses it
 
   const handlePINKey = (key) => {
     setError('');
@@ -65,6 +85,7 @@ function AppLock({ onUnlock }) {
       // But for total security, we re-auth
       if (user?.uid) {
         // Simplified: Since they are already "logged in", we just need to unlock the UI
+        sessionStorage.setItem('sv_last_unlocked', Date.now().toString());
         onUnlock();
       }
     } catch (e) {
@@ -95,7 +116,10 @@ function AppLock({ onUnlock }) {
 
         <button onClick={async () => {
           const creds = await BiometricService.authenticate();
-          if (creds) onUnlock();
+          if (creds) {
+            sessionStorage.setItem('sv_last_unlocked', Date.now().toString());
+            onUnlock();
+          }
         }} className="flex items-center gap-2 text-primary font-bold text-sm mx-auto">
           <Fingerprint size={20} /> Use Biometrics
         </button>
@@ -641,6 +665,13 @@ export default function Login() {
           </div>
           <span className="text-[10px] font-bold text-slate-600 leading-tight">Accurate<br/>Deliverables</span>
         </div>
+      </div>
+
+      {/* Legal Links */}
+      <div className="relative z-10 flex flex-wrap justify-center gap-4 mt-8 text-xs text-slate-500 font-medium">
+        <Link to="/privacy-policy" className="hover:text-amber-500 transition-colors">Privacy Policy</Link>
+        <Link to="/terms" className="hover:text-amber-500 transition-colors">Terms & Conditions</Link>
+        <Link to="/delete-account" className="hover:text-amber-500 transition-colors">Delete Account</Link>
       </div>
 
       {/* Admin Profile Modal */}

@@ -8,7 +8,7 @@ import { db } from '../../services/firebase';
 import ServiceRequestModal from '../../components/client/ServiceRequestModal';
 import { 
   ArrowLeft, Plus, FileText, ChevronDown, 
-  CheckCircle2, Clock, MapPin, Search, AlertCircle, Download, ArrowUpDown
+  CheckCircle2, Clock, MapPin, Search, AlertCircle, Download, ArrowUpDown, Eye
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -140,11 +140,11 @@ export default function Requests() {
       )}
 
       {/* Filter tabs */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-        <div className="flex gap-2 overflow-x-auto pb-2 custom-scrollbar">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mb-6">
+        <div className="flex gap-2 overflow-x-auto pb-2 custom-scrollbar w-full xl:w-auto">
           {FILTERS.map((f) => (
             <button key={f} onClick={() => setFilter(f)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all border capitalize shadow-sm ${
+              className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all border capitalize shadow-sm shrink-0 ${
                 filter === f 
                   ? 'bg-foreground text-background border-foreground' 
                   : 'bg-surface border-border text-muted-foreground hover:text-foreground hover:bg-muted'
@@ -154,17 +154,17 @@ export default function Requests() {
           ))}
         </div>
         
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1 bg-surface border border-border rounded-xl px-2">
-            <input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} className="text-xs px-2 py-2 bg-transparent outline-none" />
-            <span className="text-muted-foreground text-xs">to</span>
-            <input type="date" value={toDate} onChange={e => setToDate(e.target.value)} className="text-xs px-2 py-2 bg-transparent outline-none" />
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full xl:w-auto">
+          <div className="flex items-center justify-between gap-1 bg-surface border border-border rounded-xl px-2 flex-1 sm:flex-none">
+            <input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} className="text-xs px-1 py-2 bg-transparent outline-none w-full min-w-0" />
+            <span className="text-muted-foreground text-xs shrink-0">to</span>
+            <input type="date" value={toDate} onChange={e => setToDate(e.target.value)} className="text-xs px-1 py-2 bg-transparent outline-none w-full min-w-0" />
           </div>
-          <button onClick={() => setSortOrder(prev => prev === 'newest' ? 'oldest' : 'newest')} className="p-2 border border-border rounded-xl bg-surface hover:bg-muted text-muted-foreground transition-colors">
+          <button onClick={() => setSortOrder(prev => prev === 'newest' ? 'oldest' : 'newest')} className="p-2 border border-border rounded-xl bg-surface hover:bg-muted text-muted-foreground transition-colors shrink-0">
             <ArrowUpDown size={16} />
           </button>
-          <button onClick={handleExportExcel} className="flex items-center gap-1.5 px-3 py-2 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold rounded-xl transition-colors">
-            <Download size={14} /> Export
+          <button onClick={handleExportExcel} className="flex items-center gap-1.5 px-3 py-2 bg-active/10 text-emerald-700 hover:bg-active/20 border border-emerald-200 text-xs font-bold rounded-xl transition-colors shrink-0">
+            <Download size={14} /> <span className="hidden sm:inline">Export</span>
           </button>
         </div>
       </div>
@@ -175,11 +175,11 @@ export default function Requests() {
           {[...Array(3)].map((_, i) => <div key={i} className="h-32 bg-muted/50 rounded-2xl animate-pulse" />)}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-20 bg-surface border border-border rounded-3xl shadow-subtle">
+        <div className="flex flex-col items-center justify-center py-20 bg-surface border border-border rounded-3xl shadow-subtle mx-2 sm:mx-0">
           <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center mb-4">
             <Search className="w-8 h-8 text-muted-foreground opacity-50" />
           </div>
-          <p className="text-foreground font-bold text-lg mb-1 font-sora">{filter === 'all' ? 'No service requests yet' : `No ${filter} requests`}</p>
+          <p className="text-foreground font-bold text-lg mb-1 font-sora text-center px-4">{filter === 'all' ? 'No service requests yet' : `No ${filter} requests`}</p>
           <p className="text-muted-foreground text-sm max-w-[260px] text-center font-medium">
             {filter === 'all' ? 'Book a service to get started and track its progress here.' : 'Try selecting a different filter.'}
           </p>
@@ -207,31 +207,36 @@ export default function Requests() {
                 >
                   {/* Header (Clickable) */}
                   <div 
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={isExpanded}
+                    aria-controls={`req-details-${req.id}`}
                     onClick={() => setExpandedReq(isExpanded ? null : req.id)}
-                    className="p-5 cursor-pointer hover:bg-muted/30 transition-colors"
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpandedReq(isExpanded ? null : req.id); } }}
+                    className="p-4 sm:p-5 cursor-pointer hover:bg-muted/30 transition-colors focus:outline-none focus:bg-muted/50"
                   >
-                    <div className="flex items-start justify-between gap-4 mb-4">
-                      <div className="flex items-start gap-4">
-                        <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary flex-shrink-0 group-hover:scale-105 transition-transform">
-                          <FileText strokeWidth={2} className="w-6 h-6" />
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 sm:gap-4 mb-4">
+                      <div className="flex items-start gap-3 sm:gap-4 flex-1 min-w-0">
+                        <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary flex-shrink-0 group-hover:scale-105 transition-transform">
+                          <FileText aria-hidden="true" strokeWidth={2} className="w-5 h-5 sm:w-6 sm:h-6" />
                         </div>
-                        <div>
-                          <p className="text-foreground font-bold text-base font-sora mb-1">{getServiceLabel(req.service_type || req.serviceType)}</p>
-                          <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground font-medium">
-                            <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" /> {new Date(resolveTimestamp(req)).toLocaleDateString('en-IN')}</span>
-                            <span className="opacity-50">•</span>
-                            <span className="font-mono bg-muted px-1.5 py-0.5 rounded">#{req.id.slice(-6).toUpperCase()}</span>
-                            <span className="opacity-50">•</span>
-                            <span className="font-bold text-emerald-600">₹{req.token_amount || 500} Paid</span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-foreground font-bold text-sm sm:text-base font-sora mb-1 truncate">{getServiceLabel(req.service_type || req.serviceType)}</p>
+                          <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-[11px] sm:text-xs text-muted-foreground font-medium">
+                            <span className="flex items-center gap-1 whitespace-nowrap"><Clock className="w-3 sm:w-3.5 h-3 sm:h-3.5" /> {new Date(resolveTimestamp(req)).toLocaleDateString('en-IN')}</span>
+                            <span className="opacity-50 hidden sm:inline">•</span>
+                            <span className="font-mono bg-muted px-1 sm:px-1.5 py-0.5 rounded whitespace-nowrap">#{req.id.slice(-6).toUpperCase()}</span>
+                            <span className="opacity-50 hidden sm:inline">•</span>
+                            <span className="font-bold text-emerald-600 whitespace-nowrap">₹{req.token_amount || 500} Paid</span>
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-3">
-                        <span className={`inline-flex items-center gap-1.5 text-[10px] px-3 py-1.5 rounded-md border font-bold uppercase tracking-wider flex-shrink-0 ${cfg.bg} ${cfg.border} ${cfg.color}`}>
+                      <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto pl-14 sm:pl-0">
+                        <span className={`inline-flex items-center gap-1.5 text-[10px] px-2 sm:px-3 py-1 sm:py-1.5 rounded-md border font-bold uppercase tracking-wider flex-shrink-0 ${cfg.bg} ${cfg.border} ${cfg.color}`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${cfg.dot}`} />
                           {cfg.label}
                         </span>
-                        <ChevronDown className={`w-5 h-5 text-muted-foreground transition-transform duration-300 ${isExpanded ? 'rotate-180 text-foreground' : ''}`} />
+                        <ChevronDown aria-hidden="true" className={`w-4 h-4 sm:w-5 sm:h-5 text-muted-foreground transition-transform duration-300 shrink-0 ${isExpanded ? 'rotate-180 text-foreground' : ''}`} />
                       </div>
                     </div>
 
@@ -261,6 +266,7 @@ export default function Requests() {
                   <AnimatePresence>
                     {isExpanded && (req.applicationDetails || req.locationDetails) && (
                       <motion.div 
+                        id={`req-details-${req.id}`}
                         initial={{ height: 0, opacity: 0 }}
                         animate={{ height: 'auto', opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}
@@ -293,6 +299,31 @@ export default function Requests() {
                                     <div key={key} className="flex flex-col">
                                       <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">{key.replace(/_/g, ' ')}</span>
                                       <span className="text-sm font-semibold text-foreground break-words mt-0.5">{val}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                            {req.attachments && req.attachments.length > 0 && (
+                              <div>
+                                <h4 className="text-[10px] font-bold text-primary uppercase tracking-widest mb-4 flex items-center gap-2 border-b border-border/50 pb-2">
+                                  <FileText className="w-3 h-3 text-primary" /> Uploaded Files
+                                </h4>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                  {req.attachments.map((file, idx) => (
+                                    <div key={idx} className="flex items-center justify-between p-3 bg-muted/50 border border-border/50 rounded-xl shadow-sm">
+                                      <div className="flex items-center gap-2 overflow-hidden">
+                                        <FileText size={16} className="text-muted-foreground shrink-0" />
+                                        <span className="text-xs font-bold text-slate-700 truncate">{file.name}</span>
+                                      </div>
+                                      <div className="flex items-center gap-1">
+                                        <a href={file.url} target="_blank" rel="noopener noreferrer" className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title="View File">
+                                          <Eye size={14} />
+                                        </a>
+                                        <a href={file.url} download target="_blank" rel="noopener noreferrer" className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors" title="Download File">
+                                          <Download size={14} />
+                                        </a>
+                                      </div>
                                     </div>
                                   ))}
                                 </div>

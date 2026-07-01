@@ -268,7 +268,7 @@ export default function ClientProfile({ isSubAdmin = false }) {
             <UploadCloud size={14} /> Upload Doc
           </button>
           {!isSubAdmin && (
-            <button onClick={() => setActiveTab('payments')} className="flex items-center gap-2 px-3 py-1.5 bg-foreground text-background hover:bg-foreground/90 rounded-lg text-xs font-bold transition-colors shadow-sm">
+            <button onClick={() => setActiveTab('payments')} className="flex items-center gap-2 px-3 py-1.5 bg-slate-900 text-white hover:bg-slate-800 rounded-lg text-xs font-bold transition-colors shadow-sm">
               <CreditCard size={14} /> Invoice
             </button>
           )}
@@ -309,14 +309,14 @@ export default function ClientProfile({ isSubAdmin = false }) {
           {!isSubAdmin && (
             <div className="flex-1 max-w-md w-full flex flex-col gap-3">
               {/* Vault Balance Card */}
-              <div className="bg-foreground rounded-xl p-4 shadow-sm border border-border relative overflow-hidden flex items-center justify-between group">
-                <div className="absolute top-0 right-0 w-32 h-32 bg-background/5 rounded-full blur-2xl group-hover:bg-background/10 transition-colors"></div>
+              <div className="bg-slate-900 rounded-xl p-4 shadow-sm border border-slate-800 relative overflow-hidden flex items-center justify-between group">
+                <div className="absolute top-0 right-0 w-32 h-32 bg-white/5 rounded-full blur-2xl group-hover:bg-white/10 transition-colors"></div>
                 <div className="relative z-10">
-                  <p className="text-[10px] font-bold text-muted uppercase tracking-wider mb-1 flex items-center gap-1.5">
-                    <svg className="w-3.5 h-3.5 text-background" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
+                  <p className="text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                    <svg className="w-3.5 h-3.5 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
                     Vault Balance
                   </p>
-                  <p className="text-xl font-bold text-background font-sora">
+                  <p className="text-xl font-bold text-white font-sora">
                     ₹{(client.vault_balance || 0).toLocaleString('en-IN')}
                   </p>
                 </div>
@@ -503,7 +503,7 @@ export default function ClientProfile({ isSubAdmin = false }) {
 
           {/* REQUESTS TAB */}
           {activeTab === 'requests' && (
-            <AdminRequestsTab requests={requests} client={client} setShowModal={setShowModal} />
+            <AdminRequestsTab requests={requests} client={client} setShowModal={setShowModal} isSubAdmin={isSubAdmin} />
           )}
 
           {/* VAULT TAB */}
@@ -512,10 +512,10 @@ export default function ClientProfile({ isSubAdmin = false }) {
               
               {/* Wallet Summary Card */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="bg-foreground rounded-2xl p-5 shadow-sm border border-border text-background md:col-span-2 relative overflow-hidden">
-                  <div className="absolute -top-10 -right-10 w-32 h-32 bg-background/5 rounded-full blur-2xl"></div>
+                <div className="bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-800 text-white md:col-span-2 relative overflow-hidden">
+                  <div className="absolute -top-10 -right-10 w-32 h-32 bg-white/5 rounded-full blur-2xl"></div>
                   <div className="relative z-10">
-                    <p className="text-[10px] font-bold text-muted uppercase tracking-wider mb-1 flex items-center gap-1.5">
+                    <p className="text-[10px] font-bold text-slate-300 uppercase tracking-wider mb-1 flex items-center gap-1.5">
                       <CreditCard size={14} /> Current Wallet Balance
                     </p>
                     <p className="text-4xl font-black font-sora">₹{(client.vault_balance || 0).toLocaleString('en-IN')}</p>
@@ -1061,7 +1061,7 @@ function AdminDocumentsTab({ files, clientId, adminUser, isSubAdmin }) {
   );
 }
 
-function AdminRequestsTab({ requests, client, setShowModal }) {
+function AdminRequestsTab({ requests, client, setShowModal, isSubAdmin }) {
   const [expandedReq, setExpandedReq] = useState(null);
   const [servicesMap, setServicesMap] = useState({});
 
@@ -1122,7 +1122,7 @@ function AdminRequestsTab({ requests, client, setShowModal }) {
                   <div className="flex items-center gap-2 mt-1">
                     <Clock size={12} className="text-muted-foreground" />
                     <p className="text-xs text-muted-foreground font-medium">{dateStr}</p>
-                    {req.phone && (
+                    {req.phone && !isSubAdmin && (
                       <>
                         <span className="opacity-50 text-muted-foreground">•</span>
                         <p className="text-xs text-muted-foreground font-medium">+91 {req.phone}</p>
@@ -1178,6 +1178,31 @@ function AdminRequestsTab({ requests, client, setShowModal }) {
                     </div>
                   ) : (
                     <div className="text-sm text-muted-foreground italic bg-surface p-4 rounded-xl border border-border">No location details provided.</div>
+                  )}
+                  {req.attachments && req.attachments.length > 0 && (
+                    <div className="bg-surface p-4 rounded-xl border border-border shadow-sm space-y-3 col-span-1 md:col-span-2">
+                      <h4 className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2 border-b border-border/50 pb-2 flex items-center gap-2">
+                        <FileText size={14} className="text-emerald-500" /> Uploaded Files
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {req.attachments.map((file, idx) => (
+                          <div key={idx} className="flex items-center justify-between p-3 bg-muted/50 border border-border/50 rounded-xl shadow-sm">
+                            <div className="flex items-center gap-2 overflow-hidden">
+                              <FileText size={16} className="text-muted-foreground shrink-0" />
+                              <span className="text-xs font-bold text-slate-700 truncate">{file.name}</span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <a href={file.url} target="_blank" rel="noopener noreferrer" className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title="View File">
+                                <Eye size={14} />
+                              </a>
+                              <a href={file.url} download target="_blank" rel="noopener noreferrer" className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors" title="Download File">
+                                <Download size={14} />
+                              </a>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   )}
 
                   {/* Boundaries */}

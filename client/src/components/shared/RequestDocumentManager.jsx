@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { collection, query, where, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, updateDoc } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from '../../services/firebase';
-import { ChevronDown, ChevronRight, UploadCloud, FileText, CheckCircle, Clock, Trash2, Eye } from 'lucide-react';
+import { ChevronDown, ChevronRight, UploadCloud, FileText, CheckCircle, Clock, Trash2, Eye, Lock } from 'lucide-react';
 import { DOCUMENT_CATEGORIES } from './DocumentManager';
 
 // Badge colors
@@ -46,6 +46,7 @@ function friendlyMimeType(raw) {
 export default function RequestDocumentManager({ clientId, readOnly = false, isAdmin = false, currentUserId, isSubAdmin = false, userStatus }) {
   const [requests, setRequests] = useState([]);
   const [files, setFiles] = useState([]);
+  const [invoices, setInvoices] = useState([]);
   const [expandedReqs, setExpandedReqs] = useState({});
   const [activeReqTab, setActiveReqTab] = useState({}); // { reqId: 'client_uploads' }
   const [uploading, setUploading] = useState({}); // { [reqId_catId]: progress }
@@ -67,8 +68,19 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
     const fileSub = onSnapshot(query(collection(db, 'files'), where('client_id', '==', clientId)), (snap) => {
       setFiles(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     });
-    return () => { reqSub(); fileSub(); };
+    const invSub = onSnapshot(query(collection(db, 'invoices'), where('client_id', '==', clientId)), (snap) => {
+      setInvoices(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+    return () => { reqSub(); fileSub(); invSub(); };
   }, [clientId]);
+
+  const isRequestFullyPaid = (reqId) => {
+    const reqInvoices = invoices.filter(inv => inv.request_id === reqId);
+    if (reqInvoices.length === 0) return false;
+    const hasFinal = reqInvoices.some(inv => inv.invoice_type === 'final' || inv.invoice_type === 'balance');
+    const remainingDue = reqInvoices.reduce((sum, inv) => sum + ((inv.total_amount || 0) - (inv.advance_paid || inv.paid_amount || 0)), 0);
+    return hasFinal && remainingDue <= 0;
+  };
 
   const handleFileSelect = async (e) => {
     const file = e.target.files[0];
@@ -245,12 +257,21 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
                               <div className="space-y-2 mt-3">
                                 {catFiles.map((file, idx) => {
                                   const vNum = file.version_number || (catFiles.length - idx);
+                                  const reqFullyPaid = isRequestFullyPaid(req.id) || req.payment_status === 'fully_paid';
+                                  const isUnlocked = isAdmin || file.uploaded_by === 'client' || file.uploadedBy === 'client' || reqFullyPaid;
+                                  
                                   return (
                                     <div key={file.id} className="flex items-center justify-between gap-3 p-3 bg-muted/20 border border-border rounded-xl">
                                       <div className="flex items-center gap-3 min-w-0 flex-1">
                                         <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded bg-muted text-muted-foreground border border-border">V{vNum}</span>
                                         <div className="min-w-0">
-                                          <a href={file.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-primary hover:underline truncate block">{file.file_name}</a>
+                                          {isUnlocked ? (
+                                            <a href={file.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-primary hover:underline truncate block">{file.file_name}</a>
+                                          ) : (
+                                            <span className="text-sm font-semibold text-muted-foreground truncate block cursor-not-allowed flex items-center gap-2">
+                                              <Lock size={12} /> {file.file_name}
+                                            </span>
+                                          )}
                                           <div className="flex gap-2 text-[10px] text-muted-foreground font-medium mt-0.5">
                                             <span>{friendlyMimeType(file.file_type || file.mime_type)}</span>
                                             <span>{formatBytes(file.size)}</span>
@@ -259,10 +280,10 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
                                         </div>
                                       </div>
                                       <div className="flex items-center gap-2">
-                                        {(isAdmin || file.uploaded_by === 'client' || file.uploadedBy === 'client' || userStatus === 'active') ? (
+                                        {isUnlocked ? (
                                           <a href={file.url} target="_blank" rel="noopener noreferrer" className="p-1.5 text-muted-foreground hover:text-primary transition-colors bg-surface border border-border rounded-lg shadow-sm"><Eye size={14}/></a>
                                         ) : (
-                                          <button disabled title="Available after full payment" className="p-1.5 text-muted-foreground/30 bg-surface border border-border/50 rounded-lg shadow-sm cursor-not-allowed"><Eye size={14}/></button>
+                                          <button disabled title="Available after full payment" className="p-1.5 text-muted-foreground/30 bg-surface border border-border/50 rounded-lg shadow-sm cursor-not-allowed"><Lock size={14}/></button>
                                         )}
                                         {((isAdmin) || (!isAdmin && (file.uploaded_by === 'client' || file.uploadedBy === 'client'))) && (
                                           <button onClick={() => handleDelete(file)} className="p-1.5 text-muted-foreground hover:text-red-500 hover:bg-red-50 transition-colors bg-surface border border-border rounded-lg shadow-sm"><Trash2 size={14}/></button>

@@ -15,6 +15,7 @@
     @apply bg-[var(--background)] text-[var(--foreground)] font-sans antialiased;
     overscroll-behavior-y: none;
     -webkit-tap-highlight-color: transparent;
+    overflow-x: clip;
   }
 
   /* Custom Scrollbar - Subdued for premium feel */

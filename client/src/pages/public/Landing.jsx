@@ -50,21 +50,21 @@ export default function Landing() {
         className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-xl border-b border-border/50 transition-all"
         style={{ paddingTop: 'max(env(safe-area-inset-top), 0.5rem)' }}
       >
-        <div className="max-w-7xl mx-auto px-2.5 sm:px-6 min-h-[3.5rem] flex items-center justify-between py-2 gap-0.5">
+        <div className="max-w-7xl mx-auto px-2 sm:px-6 min-h-[3.5rem] flex items-center justify-between py-2 gap-0">
           <div className="flex items-center gap-1 min-w-0">
             <div className="w-7 h-7 sm:w-10 sm:h-10 bg-primary rounded-lg sm:rounded-xl flex items-center justify-center shadow-sm shrink-0">
               <MapIcon className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-white" />
             </div>
             <div className="flex flex-col min-w-0 overflow-hidden">
-              <span className="text-[9px] sm:text-sm font-bold text-primary font-sora leading-tight truncate uppercase">SurveyVault</span>
+              <span className="text-[8.5px] sm:text-sm font-bold text-primary font-sora leading-tight truncate uppercase">SurveyVault</span>
               <span className="text-[6px] sm:text-[10px] font-semibold text-slate-500 uppercase tracking-widest leading-none truncate">Enterprise</span>
             </div>
           </div>
-          <div className="flex items-center gap-1 sm:gap-4">
-            <Link to="/login" className="text-[10px] sm:text-sm font-semibold text-slate-600 hover:text-primary hover:bg-slate-100 px-1.5 py-1.5 rounded-lg transition-all whitespace-nowrap">
+          <div className="flex items-center gap-1 sm:gap-4 shrink-0">
+            <Link to="/login" className="text-[10px] sm:text-sm font-semibold text-slate-600 hover:text-primary hover:bg-slate-100 px-1 sm:px-1.5 py-1.5 rounded-lg transition-all whitespace-nowrap">
               Login
             </Link>
-            <Link to="/signup" className="text-[10px] sm:text-sm font-semibold bg-primary text-white px-2.5 py-1.5 rounded-full shadow-md active:scale-95 transition-all whitespace-nowrap">
+            <Link to="/signup" className="text-[10px] sm:text-sm font-semibold bg-primary text-white px-2 sm:px-2.5 py-1.5 rounded-full shadow-md active:scale-95 transition-all whitespace-nowrap">
               Sign Up
             </Link>
           </div>

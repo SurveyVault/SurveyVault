@@ -98,12 +98,19 @@ export default function Invoice() {
   const totalInvoiced = invoices.reduce((sum, inv) => sum + (inv.total_amount || 0), 0);
   const totalPaid = invoices.reduce((sum, inv) => sum + (inv.advance_paid || inv.paid_amount || 0), 0);
   const remainingDue = totalInvoiced - totalPaid;
-  const progressPercent = totalInvoiced > 0 ? Math.min(Math.round((totalPaid / totalInvoiced) * 100), 100) : 0;
+  
+  let progressPercent = totalInvoiced > 0 ? Math.min(Math.round((totalPaid / totalInvoiced) * 100), 100) : 0;
+  
+  // Cap progress at 50% if the final/balance invoice hasn't been generated yet
+  const hasFinalInvoice = invoices.some(inv => inv.invoice_type === 'final' || inv.invoice_type === 'balance');
+  if (!hasFinalInvoice && progressPercent > 50) {
+    progressPercent = 50; 
+  }
 
   let paymentStageStr = 'No Payment Requests';
   if (totalInvoiced > 0) {
     if (totalPaid === 0) paymentStageStr = 'Token Pending';
-    else if (remainingDue > 0) paymentStageStr = 'In Progress';
+    else if (remainingDue > 0 || !hasFinalInvoice) paymentStageStr = 'In Progress';
     else paymentStageStr = 'Fully Paid';
   }
 

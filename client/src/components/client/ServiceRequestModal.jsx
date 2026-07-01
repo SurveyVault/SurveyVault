@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { createServiceRequest } from '../../services/requestService';
 import { db, storage } from '../../services/firebase';
 import { doc, updateDoc, collection, getDocs, getDoc } from 'firebase/firestore';
@@ -8,6 +8,8 @@ import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import imageCompression from 'browser-image-compression';
 import { DOCUMENT_CATEGORIES } from '../shared/DocumentManager';
+import { ConfirmModal } from '../common/Modal';
+import { Geolocation } from '@capacitor/geolocation';
 
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -44,12 +46,12 @@ function LocationPicker({ onLocationSelect, onClose }) {
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4" onClick={e => e.stopPropagation()}>
       <div className="bg-white rounded-2xl w-full max-w-2xl overflow-hidden flex flex-col h-[70vh]">
-        <div className="p-4 border-b flex justify-between items-center bg-slate-50">
+        <div className="p-4 border-b flex justify-between items-center bg-muted">
           <div>
             <h3 className="font-bold text-slate-900">Drop a Pin on Your Land</h3>
-            <p className="text-xs text-slate-500">Tap anywhere on the map to place the pin.</p>
+            <p className="text-xs text-muted-foreground">Tap anywhere on the map to place the pin.</p>
           </div>
-          <button type="button" onClick={onClose} className="text-slate-500 hover:text-slate-900 w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-200">&times;</button>
+          <button type="button" onClick={onClose} className="text-muted-foreground hover:text-slate-900 w-8 h-8 flex items-center justify-center rounded-lg hover:bg-slate-200">&times;</button>
         </div>
         <div className="flex-1 relative">
           <MapContainer center={[pos.lat, pos.lng]} zoom={7} style={{ height: '100%', width: '100%', zIndex: 10 }}>
@@ -59,7 +61,7 @@ function LocationPicker({ onLocationSelect, onClose }) {
           </MapContainer>
         </div>
         <div className="p-4 border-t flex justify-end gap-3 bg-white">
-          <button type="button" onClick={onClose} className="px-4 py-2 text-slate-600 font-bold hover:bg-slate-100 rounded-xl">Cancel</button>
+          <button type="button" onClick={onClose} className="px-4 py-2 text-slate-600 font-bold hover:bg-muted rounded-xl">Cancel</button>
           <button type="button" onClick={handleConfirm} disabled={loading} className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl">{loading ? 'Fetching...' : 'Confirm Location'}</button>
         </div>
       </div>
@@ -70,14 +72,14 @@ function LocationPicker({ onLocationSelect, onClose }) {
 const DIR_KEYS = ['east', 'west', 'north', 'south'];
 const DIR_LABELS = ['East / తూర్పు', 'West / పడమర', 'North / ఉత్తరము', 'South / దక్షిణము'];
 
-const Field = ({ label, children, className = '' }) => (
+const Field = ({ label, htmlFor, children, className = '' }) => (
   <div className={className}>
-    <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">{label}</label>
+    <label htmlFor={htmlFor} className="block text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">{label}</label>
     {children}
   </div>
 );
 
-const inputCls = "w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-400 focus:outline-none";
+const inputCls = "w-full border border-border rounded-xl px-4 py-2.5 text-sm bg-muted focus:bg-white focus:ring-2 focus:ring-inactive focus:outline-none";
 
 export default function ServiceRequestModal({ user, service, onClose, isAdmin = false }) {
   const [services, setServices] = useState([]);
@@ -164,20 +166,66 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
   const [showMap, setShowMap] = useState(false);
+  const [isDirty, setIsDirty] = useState(false);
+  const [showConfirmClose, setShowConfirmClose] = useState(false);
   
+  const currentStepRef = useRef(1);
   const [currentStep, setCurrentStep] = useState(1);
   const totalSteps = 5;
+
+  const handleAttemptClose = () => {
+    if (isDirty) setShowConfirmClose(true);
+    else onClose();
+  };
+
+  // Focus trap & Escape key
+  const modalRef = useRef(null);
+  useEffect(() => {
+    if (!modalRef.current) return;
+    
+    const focusable = modalRef.current.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    
+    const handleKey = (e) => {
+      if (e.key === 'Escape') {
+        handleAttemptClose();
+        return;
+      }
+      if (e.key === 'Tab') {
+        if (e.shiftKey) {
+          if (document.activeElement === first || document.activeElement === modalRef.current) {
+            last?.focus();
+            e.preventDefault();
+          }
+        } else {
+          if (document.activeElement === last) {
+            first?.focus();
+            e.preventDefault();
+          }
+        }
+      }
+    };
+    
+    document.addEventListener('keydown', handleKey);
+    modalRef.current.focus();
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [isDirty]);
 
   const handleNext = () => {
     setError('');
     
     // Validation
     if (currentStep === 1) {
-      if (!serviceType) return setError('Please select a service type.');
+      if (!serviceType) {
+        document.getElementById('serviceTypeSelect')?.focus();
+        return setError('Please select a service type.');
+      }
     } else if (currentStep === 2) {
       // Validate dynamic Applicant fields
       for (const field of formConfig.applicant_fields.filter(f => f.enabled)) {
         if (field.required && !app[field.id]) {
+          document.getElementById(field.id)?.focus();
           return setError(`Please fill the required field: ${field.label}`);
         }
       }
@@ -185,6 +233,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
       // Validate dynamic Land fields
       for (const field of formConfig.land_fields.filter(f => f.enabled)) {
         if (field.required && !loc[field.id]) {
+          document.getElementById(field.id)?.focus();
           return setError(`Please fill the required field: ${field.label}`);
         }
       }
@@ -206,35 +255,40 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     setCurrentStep(p => Math.max(p - 1, 1));
   };
 
-  const handleFetchGPS = () => {
-    if (!navigator.geolocation) {
-      return setError('Geolocation is not supported by your browser.');
-    }
+  const handleFetchGPS = async () => {
     setLoading(true);
-    navigator.geolocation.getCurrentPosition(async (position) => {
-      try {
-        const { latitude, longitude } = position.coords;
-        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
-        const data = await res.json();
-        const addr = data.address || {};
-        
-        const district = addr.state_district || addr.county || '';
-        const mandal = addr.suburb || addr.city_district || addr.town || '';
-        const village = addr.village || addr.city || addr.town || '';
-
-        if (district) { setLoc('district', district); setLoc('land_district', district); }
-        if (mandal) { setLoc('mandal', mandal); setLoc('land_mandal', mandal); }
-        if (village) { setLoc('village', village); setLoc('land_village', village); }
-        setError('');
-      } catch (err) {
-        setError('Failed to fetch address from GPS.');
-      } finally {
-        setLoading(false);
+    setError('');
+    try {
+      let perm = await Geolocation.checkPermissions();
+      if (perm.location !== 'granted') {
+        perm = await Geolocation.requestPermissions();
+        if (perm.location !== 'granted') {
+          setError('Please allow location access in your app settings to use this feature.');
+          setLoading(false);
+          return;
+        }
       }
-    }, () => {
+
+      const position = await Geolocation.getCurrentPosition({ enableHighAccuracy: true });
+      const { latitude, longitude } = position.coords;
+      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
+      const data = await res.json();
+      const addr = data.address || {};
+      
+      const district = addr.state_district || addr.county || '';
+      const mandal = addr.suburb || addr.city_district || addr.town || '';
+      const village = addr.village || addr.city || addr.town || '';
+
+      if (district) { setLoc('district', district); setLoc('land_district', district); }
+      if (mandal) { setLoc('mandal', mandal); setLoc('land_mandal', mandal); }
+      if (village) { setLoc('village', village); setLoc('land_village', village); }
+      setError('');
+    } catch (err) {
+      console.error('GPS fetch error:', err);
+      setError('Failed to fetch address from GPS. Make sure location is enabled.');
+    } finally {
       setLoading(false);
-      setError('Please allow location access in your app settings to use this feature.');
-    });
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -334,66 +388,87 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
 
   const renderDynamicInput = (field, state, setState) => {
     const val = state[field.id] || '';
-    const onChange = (e) => setState(field.id, e.target.value);
+    const onChange = (e) => {
+      setState(field.id, e.target.value);
+      setIsDirty(true);
+    };
+    
+    const isInvalid = field.required && !val;
     
     if (field.type === 'textarea') {
-      return <textarea value={val} onChange={onChange} className={`${inputCls} resize-none`} rows={2} placeholder={field.label} />;
-    } else if (field.type === 'select') {
+      return <textarea id={field.id} aria-invalid={isInvalid} aria-required={field.required} value={val} onChange={onChange} className={`${inputCls} resize-none`} rows={2} placeholder={field.label} />;
+    } else if (field.type === 'select' || field.id === 'gender' || field.id === 'relationship' || field.label?.toLowerCase().includes('relationship')) {
+      let options = field.options || [];
+      if (options.length === 0) {
+         if (field.id === 'gender') {
+            options = ['Male', 'Female', 'Others'];
+         } else if (field.id === 'relationship' || field.label?.toLowerCase().includes('relationship')) {
+            options = ['Son of', 'Care of', 'Daughter of', 'Wife of', 'Husband of'];
+         }
+      }
       return (
-        <select value={val} onChange={onChange} className={inputCls}>
+        <select id={field.id} aria-invalid={isInvalid} aria-required={field.required} value={val} onChange={onChange} className={inputCls}>
           <option value="">Select...</option>
-          {/* Mock options for select, since we don't have option config yet */}
-          <option value="Male">Male</option>
-          <option value="Female">Female</option>
+          {options.map(opt => (
+            <option key={opt} value={opt}>{opt}</option>
+          ))}
         </select>
       );
     }
-    return <input type={field.type} value={val} onChange={onChange} className={inputCls} placeholder={field.label} />;
+    return <input id={field.id} aria-invalid={isInvalid} aria-required={field.required} type={field.type} value={val} onChange={onChange} className={inputCls} placeholder={field.label} />;
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto" onClick={onClose}>
-      <div className="w-full max-w-3xl bg-surface border border-border rounded-2xl shadow-2xl flex flex-col max-h-[94vh]" onClick={e => e.stopPropagation()}>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto" onClick={handleAttemptClose}>
+      <div 
+        ref={modalRef} 
+        role="dialog" 
+        aria-modal="true" 
+        tabIndex="-1" 
+        aria-labelledby="service-modal-title"
+        className="w-full max-w-3xl bg-surface border border-border rounded-2xl shadow-2xl flex flex-col max-h-[94vh]" 
+        onClick={e => e.stopPropagation()}
+      >
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-border flex-shrink-0 bg-muted/30">
           <div>
-            <h3 className="font-bold text-foreground text-lg" style={{ fontFamily: "'Sora', sans-serif" }}>Book a Service / సేవను బుక్ చేయండి</h3>
+            <h3 id="service-modal-title" className="font-bold text-foreground text-lg" style={{ fontFamily: "'Sora', sans-serif" }}>Book a Service / సేవను బుక్ చేయండి</h3>
             <p className="text-muted-foreground text-xs mt-0.5">Fields marked <span className="text-red-500 font-bold">*</span> are required</p>
           </div>
-          <button onClick={onClose} className="w-8 h-8 flex items-center justify-center text-muted-foreground hover:bg-muted rounded-lg transition-colors">
-            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+          <button onClick={handleAttemptClose} aria-label="Close modal" className="w-11 h-11 flex items-center justify-center text-muted-foreground hover:bg-muted rounded-lg transition-colors">
+            <svg aria-hidden="true" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
           </button>
         </div>
 
         {success ? (
           <div className="flex flex-col items-center py-20 gap-4">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 border border-emerald-200 flex items-center justify-center">
-              <svg className="w-8 h-8 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
+            <div className="w-16 h-16 rounded-full bg-active/20 border border-emerald-200 flex items-center justify-center">
+              <svg className="w-8 h-8 text-active" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" /></svg>
             </div>
             <div className="text-center">
               <p className="text-slate-900 font-bold text-lg">Request Submitted!</p>
-              <p className="text-slate-500 text-sm mt-1">మీ అభ్యర్థన పంపబడింది · Admin will contact you soon.</p>
+              <p className="text-muted-foreground text-sm mt-1">మీ అభ్యర్థన పంపబడింది · Admin will contact you soon.</p>
             </div>
           </div>
         ) : (
           <>
-            <div className="px-6 py-4 bg-slate-50 border-b border-slate-100 flex-shrink-0 hidden sm:block">
+            <div className="px-6 py-4 bg-muted border-b border-border/50 flex-shrink-0 hidden sm:block">
               <div className="flex items-center justify-between relative">
                 <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-1 bg-slate-200 rounded-full"></div>
-                <div className="absolute left-0 top-1/2 -translate-y-1/2 h-1 bg-amber-400 rounded-full transition-all duration-300" style={{ width: `${((currentStep - 1) / (totalSteps - 1)) * 100}%` }}></div>
+                <div className="absolute left-0 top-1/2 -translate-y-1/2 h-1 bg-inactive rounded-full transition-all duration-300" style={{ width: `${((currentStep - 1) / (totalSteps - 1)) * 100}%` }}></div>
                 {[1, 2, 3, 4, 5].map(step => (
-                  <div key={step} className={`relative z-10 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${currentStep >= step ? 'bg-amber-400 text-white shadow-md' : 'bg-white border-2 border-slate-200 text-slate-400'}`}>
+                  <div key={step} className={`relative z-10 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${currentStep >= step ? 'bg-inactive text-white shadow-md' : 'bg-white border-2 border-border text-muted-foreground/80'}`}>
                     {step}
                   </div>
                 ))}
               </div>
-              <div className="flex justify-between mt-2 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                <span className={currentStep >= 1 ? 'text-amber-500' : ''}>Service</span>
-                <span className={currentStep >= 2 ? 'text-amber-500' : ''}>Applicant</span>
-                <span className={currentStep >= 3 ? 'text-amber-500' : ''}>Land</span>
-                <span className={currentStep >= 4 ? 'text-amber-500' : ''}>Files</span>
-                <span className={currentStep >= 5 ? 'text-amber-500' : ''}>Preview</span>
+              <div className="flex justify-between mt-2 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+                <span className={currentStep >= 1 ? 'text-inactive' : ''}>Service</span>
+                <span className={currentStep >= 2 ? 'text-inactive' : ''}>Applicant</span>
+                <span className={currentStep >= 3 ? 'text-inactive' : ''}>Land</span>
+                <span className={currentStep >= 4 ? 'text-inactive' : ''}>Files</span>
+                <span className={currentStep >= 5 ? 'text-inactive' : ''}>Preview</span>
               </div>
             </div>
 
@@ -404,7 +479,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                 <div className={currentStep === 1 ? 'block space-y-7' : 'hidden'}>
                   <div className="space-y-4">
                     <div className="flex items-center gap-2 mb-1">
-                      <span className="w-6 h-6 rounded-full bg-amber-400 text-white text-xs font-bold flex items-center justify-center">1</span>
+                      <span className="w-6 h-6 rounded-full bg-inactive text-white text-xs font-bold flex items-center justify-center">1</span>
                       <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider">Service Details</h4>
                     </div>
                     <Field label={<>Service Type / సేవ రకం <span className="text-red-500">*</span></>}>
@@ -425,7 +500,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                 <div className={currentStep === 2 ? 'block space-y-7' : 'hidden'}>
                   <div className="space-y-4">
                     <div className="flex items-center gap-2 mb-1">
-                      <span className="w-6 h-6 rounded-full bg-amber-400 text-white text-xs font-bold flex items-center justify-center">2</span>
+                      <span className="w-6 h-6 rounded-full bg-inactive text-white text-xs font-bold flex items-center justify-center">2</span>
                       <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider">Applicant Details</h4>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -443,11 +518,11 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                   <div className="space-y-4">
                     <div className="flex items-center justify-between mb-1">
                       <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-full bg-amber-400 text-white text-xs font-bold flex items-center justify-center">3</span>
+                        <span className="w-6 h-6 rounded-full bg-inactive text-white text-xs font-bold flex items-center justify-center">3</span>
                         <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider">Land Details</h4>
                       </div>
                       <div className="flex gap-2">
-                        <button type="button" onClick={handleFetchGPS} className="flex items-center gap-1.5 text-xs font-bold text-slate-600 bg-slate-100 px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg hover:bg-slate-200 transition-colors">
+                        <button type="button" onClick={handleFetchGPS} className="flex items-center gap-1.5 text-xs font-bold text-slate-600 bg-muted px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg hover:bg-slate-200 transition-colors">
                           <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
                           <span className="hidden sm:inline">My Location</span>
                         </button>
@@ -466,29 +541,29 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                     </div>
 
                     {/* Boundaries */}
-                    <div className="pt-4 border-t border-slate-100">
+                    <div className="pt-4 border-t border-border/50">
                       <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider mb-3 px-1">Land Boundaries / భూమి హద్దులు (Optional)</h4>
 
                       {/* Desktop Table View */}
-                      <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-xl">
+                      <div className="hidden md:block overflow-x-auto border border-border rounded-xl">
                         <table className="w-full text-sm min-w-[540px]">
-                          <thead className="bg-slate-50 border-b border-slate-200">
+                          <thead className="bg-muted border-b border-border">
                             <tr>
                               {['Direction / దిశ', 'Survey No', 'LPM Number', 'Name / పేరు', 'Address / చిరునామా', 'Measurements'].map(h => (
-                                <th key={h} className="p-3 text-left text-[10px] font-bold text-slate-500 uppercase border-r border-slate-200 last:border-0">{h}</th>
+                                <th key={h} className="p-3 text-left text-[10px] font-bold text-muted-foreground uppercase border-r border-border last:border-0">{h}</th>
                               ))}
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-200">
                             {DIR_KEYS.map((dk, i) => (
-                              <tr key={dk} className="hover:bg-amber-50/30 transition-colors">
-                                <td className="p-3 font-bold text-slate-700 bg-slate-50 border-r border-slate-200 whitespace-nowrap text-xs">{DIR_LABELS[i]}</td>
+                              <tr key={dk} className="hover:bg-inactive/10/30 transition-colors">
+                                <td className="p-3 font-bold text-slate-700 bg-muted border-r border-border whitespace-nowrap text-xs">{DIR_LABELS[i]}</td>
                                 {['survey_no', 'lpm_number', 'name', 'address', 'measurement'].map(col => (
-                                  <td key={col} className="p-0 border-r border-slate-200 last:border-0">
+                                  <td key={col} className="p-0 border-r border-border last:border-0">
                                     <input type="text"
                                       value={loc[`boundary_${dk}_${col}`] || ''}
                                       onChange={e => setLoc(`boundary_${dk}_${col}`, e.target.value)}
-                                      className="w-full p-2.5 text-sm border-none focus:ring-1 focus:ring-amber-400 focus:outline-none bg-transparent min-w-[90px]"
+                                      className="w-full p-2.5 text-sm border-none focus:ring-1 focus:ring-inactive focus:outline-none bg-transparent min-w-[90px]"
                                     />
                                   </td>
                                 ))}
@@ -501,19 +576,19 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                       {/* Mobile Card View */}
                       <div className="md:hidden space-y-4">
                         {DIR_KEYS.map((dk, i) => (
-                          <div key={dk} className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                            <p className="font-bold text-slate-700 text-xs uppercase tracking-widest mb-3 pb-2 border-b border-slate-200 flex items-center gap-2">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                          <div key={dk} className="bg-muted border border-border rounded-xl p-4">
+                            <p className="font-bold text-slate-700 text-xs uppercase tracking-widest mb-3 pb-2 border-b border-border flex items-center gap-2">
+                              <span className="w-1.5 h-1.5 rounded-full bg-inactive"></span>
                               {DIR_LABELS[i]}
                             </p>
                             <div className="grid grid-cols-2 gap-3">
                               {['survey_no', 'lpm_number', 'name', 'address', 'measurement'].map(col => (
                                 <div key={col} className={col === 'address' || col === 'measurement' ? 'col-span-2' : ''}>
-                                  <label className="block text-[10px] font-bold text-slate-400 uppercase mb-1">{col.replace('_', ' ')}</label>
+                                  <label className="block text-[10px] font-bold text-muted-foreground/80 uppercase mb-1">{col.replace('_', ' ')}</label>
                                   <input type="text"
                                     value={loc[`boundary_${dk}_${col}`] || ''}
                                     onChange={e => setLoc(`boundary_${dk}_${col}`, e.target.value)}
-                                    className="w-full bg-white border border-slate-200 rounded-lg px-3 py-1.5 text-sm focus:ring-1 focus:ring-amber-400 outline-none"
+                                    className="w-full bg-white border border-border rounded-lg px-3 py-1.5 text-sm focus:ring-1 focus:ring-inactive outline-none"
                                     placeholder={col.replace('_', ' ')}
                                   />
                                 </div>
@@ -530,7 +605,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                 <div className={currentStep === 4 ? 'block space-y-7' : 'hidden'}>
                   <div className="space-y-4">
                     <div className="flex items-center gap-2 mb-1">
-                      <span className="w-6 h-6 rounded-full bg-amber-400 text-white text-xs font-bold flex items-center justify-center">4</span>
+                      <span className="w-6 h-6 rounded-full bg-inactive text-white text-xs font-bold flex items-center justify-center">4</span>
                       <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider">Supporting Documents</h4>
                     </div>
                     
@@ -543,16 +618,16 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                         const accept = rule.accepts || rule.accept || '*';
                         const uploadedFiles = categoryFiles[ruleId] || [];
                         return (
-                          <div key={ruleId} className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-white border border-slate-200 rounded-xl shadow-sm gap-3">
+                          <div key={ruleId} className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-white border border-border rounded-xl shadow-sm gap-3">
                             <div className="flex flex-col gap-1 pr-4">
                               <span className="text-sm font-bold text-slate-800 leading-tight">{rule.label} {rule.required && <span className="text-red-500">*</span>}</span>
-                              <span className="text-[10px] text-slate-400 font-medium">Accepts: {accept}</span>
+                              <span className="text-[10px] text-muted-foreground/80 font-medium">Accepts: {accept}</span>
                             </div>
                             <div className="shrink-0 w-full sm:w-auto">
                               {uploadedFiles.length > 0 ? (
                                 <div className="flex flex-col gap-2">
                                   {uploadedFiles.map((f, i) => (
-                                    <div key={i} className="flex items-center justify-between gap-2 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-100">
+                                    <div key={i} className="flex items-center justify-between gap-2 bg-muted px-3 py-1.5 rounded-lg border border-border/50">
                                       <span className="text-xs font-medium text-slate-600 truncate max-w-[150px]">{f.name}</span>
                                       <button type="button" onClick={() => {
                                         setCategoryFiles(prev => {
@@ -561,7 +636,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                                           if (updated[ruleId].length === 0) delete updated[ruleId];
                                           return updated;
                                         });
-                                      }} className="text-slate-400 hover:text-red-600 shrink-0"><svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg></button>
+                                      }} className="text-muted-foreground/80 hover:text-red-600 shrink-0"><svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg></button>
                                     </div>
                                   ))}
                                   <button type="button" onClick={() => openFilePicker(ruleId, accept, true)}
@@ -571,7 +646,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                                 </div>
                               ) : (
                                 <button type="button" onClick={() => openFilePicker(ruleId, accept, false)}
-                                  className="cursor-pointer px-4 py-2 bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 rounded-lg text-xs font-bold w-full sm:w-auto flex items-center justify-center gap-2 shadow-sm">
+                                  className="cursor-pointer px-4 py-2 bg-muted border border-border text-slate-700 hover:bg-muted rounded-lg text-xs font-bold w-full sm:w-auto flex items-center justify-center gap-2 shadow-sm">
                                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
                                   Upload
                                 </button>
@@ -579,7 +654,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                             </div>
                           </div>
                         );
-                      }) || <div className="text-sm text-slate-500 italic p-4 bg-slate-50 rounded-xl">No specific documents required for this service.</div>}
+                      }) || <div className="text-sm text-muted-foreground italic p-4 bg-muted rounded-xl">No specific documents required for this service.</div>}
                     </div>
                   </div>
                 </div>
@@ -587,38 +662,38 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                 {/* STEP 5: PREVIEW */}
                 <div className={currentStep === 5 ? 'block space-y-6' : 'hidden'}>
                   <div className="flex items-center gap-2 mb-1">
-                    <span className="w-6 h-6 rounded-full bg-emerald-500 text-white text-xs font-bold flex items-center justify-center">5</span>
+                    <span className="w-6 h-6 rounded-full bg-active text-white text-xs font-bold flex items-center justify-center">5</span>
                     <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider">Preview & Confirm</h4>
                   </div>
                   
-                  <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-4">
+                  <div className="bg-muted rounded-xl p-4 border border-border space-y-4">
                     {/* Summary Blocks */}
                     <div>
-                      <h5 className="text-xs font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200 pb-1 mb-2">Service Details</h5>
+                      <h5 className="text-xs font-bold text-muted-foreground uppercase tracking-wider border-b border-border pb-1 mb-2">Service Details</h5>
                       <p className="text-sm font-semibold text-slate-800">{services.find(s => s.id === serviceType)?.label}</p>
                       {message && <p className="text-xs text-slate-600 mt-1 italic">Note: {message}</p>}
                     </div>
 
                     <div>
-                      <h5 className="text-xs font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200 pb-1 mb-2">Applicant Details</h5>
+                      <h5 className="text-xs font-bold text-muted-foreground uppercase tracking-wider border-b border-border pb-1 mb-2">Applicant Details</h5>
                       <div className="grid grid-cols-2 gap-2 text-sm">
                         {formConfig.applicant_fields.filter(f => f.enabled && app[f.id]).map(f => (
-                          <div key={f.id}><span className="text-slate-400 text-[10px] block uppercase">{f.label}</span><span className="font-semibold text-slate-700">{app[f.id]}</span></div>
+                          <div key={f.id}><span className="text-muted-foreground/80 text-[10px] block uppercase">{f.label}</span><span className="font-semibold text-slate-700">{app[f.id]}</span></div>
                         ))}
                       </div>
                     </div>
 
                     <div>
-                      <h5 className="text-xs font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200 pb-1 mb-2">Land Details</h5>
+                      <h5 className="text-xs font-bold text-muted-foreground uppercase tracking-wider border-b border-border pb-1 mb-2">Land Details</h5>
                       <div className="grid grid-cols-2 gap-2 text-sm">
                         {formConfig.land_fields.filter(f => f.enabled && loc[f.id]).map(f => (
-                          <div key={f.id}><span className="text-slate-400 text-[10px] block uppercase">{f.label}</span><span className="font-semibold text-slate-700">{loc[f.id]}</span></div>
+                          <div key={f.id}><span className="text-muted-foreground/80 text-[10px] block uppercase">{f.label}</span><span className="font-semibold text-slate-700">{loc[f.id]}</span></div>
                         ))}
                       </div>
                     </div>
 
                     <div>
-                      <h5 className="text-xs font-bold text-slate-500 uppercase tracking-wider border-b border-slate-200 pb-1 mb-2">Documents ({Object.values(categoryFiles).flat().length})</h5>
+                      <h5 className="text-xs font-bold text-muted-foreground uppercase tracking-wider border-b border-border pb-1 mb-2">Documents ({Object.values(categoryFiles).flat().length})</h5>
                       <ul className="text-xs text-slate-600 list-disc list-inside">
                         {Object.values(categoryFiles).flat().map((f, i) => (
                           <li key={i} className="truncate">{f.name}</li>
@@ -644,28 +719,46 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                   </div>
 
                   {/* Payment Warning Box */}
-                  <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl shadow-sm">
-                    <div className="flex items-start gap-3">
-                      <svg className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                      </svg>
-                      <div className="flex-1">
-                        <h4 className="text-sm font-bold text-emerald-900 flex justify-between items-center border-b border-emerald-200/50 pb-2 mb-2">
-                          <span>Token Amount / టోకెన్ మొత్తం</span>
-                          <span className="text-lg text-emerald-600 bg-white px-2 py-0.5 rounded-lg border border-emerald-100 shadow-sm">
-                            ₹{paymentConfig.use_global_token_amount ? (paymentConfig.global_token_amount || formConfig.token_amount || 500) : (services.find(s => s.id === serviceType)?.tokenAmount || formConfig.token_amount || 500)}
-                          </span>
-                        </h4>
-                        <div className="flex justify-between items-center text-sm font-bold text-slate-800 mt-2 mb-2">
-                          <span>Final Payable Amount:</span>
-                          <span>₹{paymentConfig.use_global_token_amount ? (paymentConfig.global_token_amount || formConfig.token_amount || 500) : (services.find(s => s.id === serviceType)?.tokenAmount || formConfig.token_amount || 500)}</span>
+                  {!isAdmin ? (
+                    <div className="p-4 bg-active/10 border border-emerald-200 rounded-xl shadow-sm">
+                      <div className="flex items-start gap-3">
+                        <svg className="w-5 h-5 text-active shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        <div className="flex-1">
+                          <h4 className="text-sm font-bold text-emerald-900 flex justify-between items-center border-b border-emerald-200/50 pb-2 mb-2">
+                            <span>Token Amount / టోకెన్ మొత్తం</span>
+                            <span className="text-lg text-emerald-600 bg-white px-2 py-0.5 rounded-lg border border-emerald-100 shadow-sm">
+                              ₹{paymentConfig.use_global_token_amount ? (paymentConfig.global_token_amount || formConfig.token_amount || 500) : (services.find(s => s.id === serviceType)?.tokenAmount || formConfig.token_amount || 500)}
+                            </span>
+                          </h4>
+                          <div className="flex justify-between items-center text-sm font-bold text-slate-800 mt-2 mb-2">
+                            <span>Final Payable Amount:</span>
+                            <span>₹{paymentConfig.use_global_token_amount ? (paymentConfig.global_token_amount || formConfig.token_amount || 500) : (services.find(s => s.id === serviceType)?.tokenAmount || formConfig.token_amount || 500)}</span>
+                          </div>
+                          <p className="text-xs text-emerald-800 leading-relaxed font-medium">
+                            Slot changing is only available <strong>two times</strong>. If you attempt to change your slot more than two times, your request will be <strong>automatically cancelled</strong> and your token amount <strong>will not be refunded</strong>.
+                          </p>
                         </div>
-                        <p className="text-xs text-emerald-800 leading-relaxed font-medium">
-                          Slot changing is only available <strong>two times</strong>. If you attempt to change your slot more than two times, your request will be <strong>automatically cancelled</strong> and your token amount <strong>will not be refunded</strong>.
-                        </p>
                       </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl shadow-sm">
+                      <div className="flex items-start gap-3">
+                        <svg className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                        <div className="flex-1">
+                          <h4 className="text-sm font-bold text-amber-900 border-b border-amber-200/50 pb-2 mb-2">
+                            Admin Submission
+                          </h4>
+                          <p className="text-xs text-amber-800 leading-relaxed font-medium">
+                            You are submitting this request on behalf of the client. <strong>No payment will be collected now.</strong> The request will be saved and visible to the client when they log in to their account.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
               </form>
@@ -682,13 +775,13 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
               
               <div className="flex gap-3 justify-between items-center">
                 <button type="button" onClick={currentStep === 1 ? onClose : handleBack}
-                  className="px-4 py-2 sm:px-5 sm:py-2.5 bg-slate-100 text-slate-700 rounded-xl text-sm font-bold hover:bg-slate-200 transition-all active:scale-95">
+                  className="px-4 py-2 sm:px-5 sm:py-2.5 bg-muted text-slate-700 rounded-xl text-sm font-bold hover:bg-slate-200 transition-all active:scale-95">
                   {currentStep === 1 ? 'Cancel' : 'Back'}
                 </button>
                 <div className="flex gap-2">
                   {currentStep < totalSteps ? (
                     <button type="button" onClick={handleNext}
-                      className="px-6 py-2 sm:px-8 sm:py-2.5 bg-amber-400 text-white font-bold rounded-xl text-sm hover:bg-amber-500 transition-all shadow-sm active:scale-95">
+                      className="px-6 py-2 sm:px-8 sm:py-2.5 bg-inactive text-white font-bold rounded-xl text-sm hover:bg-inactive/100 transition-all shadow-sm active:scale-95">
                       Next Step
                     </button>
                   ) : (
@@ -696,7 +789,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                       className="px-6 py-2 sm:px-8 sm:py-2.5 bg-primary text-primary-foreground font-bold rounded-xl text-sm disabled:opacity-50 flex items-center gap-2 hover:bg-primary/90 transition-all shadow-sm active:scale-95">
                       {loading
                         ? <><svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg><span className="hidden sm:inline">Processing...</span></>
-                        : <>Proceed with Payment</>}
+                        : (isAdmin ? <>Submit Request</> : <>Proceed with Payment</>)}
                     </button>
                   )}
                 </div>
@@ -723,6 +816,20 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         if (v) { setLoc('village', v); setLoc('land_village', v); }
         setShowMap(false);
       }} />}
+
+      <ConfirmModal
+        open={showConfirmClose}
+        onClose={() => setShowConfirmClose(false)}
+        onConfirm={() => {
+          setShowConfirmClose(false);
+          onClose();
+        }}
+        title="Discard Changes?"
+        message="You have unsaved changes. Are you sure you want to discard them?"
+        confirmLabel="Discard"
+        cancelLabel="Cancel"
+        variant="danger"
+      />
     </div>
   );
 }

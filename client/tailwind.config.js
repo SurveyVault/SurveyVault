@@ -24,6 +24,7 @@ export default {
         progress: "#3b82f6", // Blue
         inactive: "#f59e0b", // Amber
         blocked: "#ef4444",  // Red
+        foreground: "#0f172a", // Slate 900
         background: "#F7F8FA", // Very subtle off-white for light mode matching Figma
         surface: "#FFFFFF", // Clean white for cards
         border: "rgba(15, 23, 42, 0.08)", // Extremely subtle borders

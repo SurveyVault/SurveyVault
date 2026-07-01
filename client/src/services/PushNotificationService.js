@@ -1,6 +1,6 @@
 import { PushNotifications } from '@capacitor/push-notifications';
 import { Capacitor } from '@capacitor/core';
-import { doc, updateDoc, arrayUnion } from 'firebase/firestore';
+import { doc, setDoc, arrayUnion } from 'firebase/firestore';
 import { db } from './firebase';
 
 /**
@@ -68,11 +68,11 @@ class PushNotificationService {
   async saveTokenToFirestore(userId, token) {
     try {
       const userRef = doc(db, 'users', userId);
-      await updateDoc(userRef, {
+      await setDoc(userRef, {
         fcmTokens: arrayUnion(token),
         lastUsedToken: token,
         updatedAt: new Date().toISOString()
-      });
+      }, { merge: true });
       console.log('[Push] Token saved to Firestore.');
     } catch (e) {
       console.error('[Push] Failed to save token:', e);

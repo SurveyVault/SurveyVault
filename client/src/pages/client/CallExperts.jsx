@@ -73,6 +73,29 @@ export default function CallExperts() {
     return () => unsub();
   }, []);
 
+  const [hasBooking, setHasBooking] = useState(false);
+  const [loadingBooking, setLoadingBooking] = useState(true);
+
+  useEffect(() => {
+    if (!user?.uid) {
+      setLoadingBooking(false);
+      return;
+    }
+    const q = query(
+      collection(db, 'service_requests'),
+      where('client_id', '==', user.uid),
+      where('service_type', '==', 'call_experts')
+    );
+    const unsub = onSnapshot(q, (snap) => {
+      setHasBooking(!snap.empty);
+      setLoadingBooking(false);
+    }, (err) => {
+      console.error("Failed to check booking status:", err);
+      setLoadingBooking(false);
+    });
+    return () => unsub();
+  }, [user]);
+
   const handleSave = async () => {
     setIsSaving(true);
     try {
@@ -217,9 +240,19 @@ export default function CallExperts() {
         <h2 className="text-xl font-bold text-slate-900 font-sora mb-1">Our On-Field Specialists</h2>
         <p className="text-slate-500 text-xs mb-6 font-medium">Direct contacts of our site engineers, graph experts, and surveyors available for support.</p>
 
-        {loadingContacts ? (
+        {loadingContacts || loadingBooking ? (
           <div className="text-center py-8 text-slate-500 flex items-center justify-center gap-2">
             <span className="animate-spin text-lg">↻</span> Loading team...
+          </div>
+        ) : !hasBooking && !isAdminView ? (
+          <div className="text-center py-10 bg-slate-50 border border-slate-200 border-dashed rounded-2xl">
+            <div className="w-12 h-12 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center mx-auto mb-3">
+              <ShieldCheck className="w-6 h-6" />
+            </div>
+            <h3 className="font-bold text-slate-800 text-sm mb-1">Exclusive Content</h3>
+            <p className="text-slate-500 text-xs font-medium max-w-sm mx-auto">
+              Please complete your consultation booking and payment to unlock direct contact details of our on-field specialists.
+            </p>
           </div>
         ) : contacts.length === 0 ? (
           <div className="text-center py-8 bg-slate-50 border border-slate-150 border-dashed rounded-2xl text-slate-400 text-xs font-semibold">

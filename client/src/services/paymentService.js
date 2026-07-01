@@ -11,8 +11,29 @@ export const loadCashfreeScript = () => {
     }
     const script = document.createElement('script');
     script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
+    
+    let isHandled = false;
+    const timeout = setTimeout(() => {
+      if (!isHandled) {
+        isHandled = true;
+        resolve(false);
+      }
+    }, 10000); // 10s timeout
+
+    script.onload = () => {
+      if (!isHandled) {
+        isHandled = true;
+        clearTimeout(timeout);
+        resolve(true);
+      }
+    };
+    script.onerror = () => {
+      if (!isHandled) {
+        isHandled = true;
+        clearTimeout(timeout);
+        resolve(false);
+      }
+    };
     document.body.appendChild(script);
   });
 };

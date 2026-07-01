@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react';
-import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../../services/firebase';
 import { useNavigate } from 'react-router-dom';
-import { ClipboardList, Search, ChevronRight, MapPin, User, FileText } from 'lucide-react';
+import { ClipboardList, Search, ChevronRight, MapPin, User, FileText, CheckCircle2, Clock } from 'lucide-react';
 import { resolveTimestamp } from '../../utils/helpers';
 
 export default function SubAdminDashboard() {
   const [requests, setRequests] = useState([]);
+  const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const navigate = useNavigate();
@@ -15,16 +16,37 @@ export default function SubAdminDashboard() {
     const user = auth.currentUser;
     if (!user) return;
 
-    // Query requests where assigned_subadmin_id == user.uid
-    const q = query(
-      collection(db, 'service_requests'),
-      where('assigned_subadmin_id', '==', user.uid)
-    );
+    let unsub = () => {};
 
-    const unsub = onSnapshot(q, (snap) => {
-      const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      data.sort((a, b) => resolveTimestamp(b) - resolveTimestamp(a));
-      setRequests(data);
+    getDoc(doc(db, 'users', user.uid)).then(d => {
+      if (d.exists()) {
+        const profileData = d.data();
+        setProfile(profileData);
+
+        // Subadmins might have been assigned tasks before they logged in for the first time
+        // In that case, the task was assigned to their temp ID (phone_XXXXXXXXXX)
+        const possibleIds = [user.uid];
+        if (profileData.phone) possibleIds.push(`phone_${profileData.phone}`);
+
+        const q = query(
+          collection(db, 'service_requests'),
+          where('assigned_subadmin_id', 'in', possibleIds)
+        );
+
+        unsub = onSnapshot(q, (snap) => {
+          const data = snap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() }));
+          data.sort((a, b) => resolveTimestamp(b) - resolveTimestamp(a));
+          setRequests(data);
+          setLoading(false);
+        }, (err) => {
+          console.error("Dashboard snap error:", err);
+          setLoading(false);
+        });
+      } else {
+        setLoading(false);
+      }
+    }).catch(err => {
+      console.error(err);
       setLoading(false);
     });
 
@@ -36,12 +58,19 @@ export default function SubAdminDashboard() {
     (r.id || '').toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const completedCount = requests.filter(r => r.status === 'completed' || r.status === 'converted').length;
+  const pendingCount = requests.filter(r => r.status === 'pending' || !r.status).length;
+
   return (
     <div className="p-4 md:p-8 space-y-6 max-w-6xl mx-auto">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-800" style={{ fontFamily: "'Sora', sans-serif" }}>Assigned Requests</h1>
-          <p className="text-slate-500 text-sm mt-1">Manage and upload documents for your assigned service requests.</p>
+          <h1 className="text-2xl font-bold text-slate-800" style={{ fontFamily: "'Sora', sans-serif" }}>
+            Welcome, {profile?.name || 'Sub-Admin'}
+          </h1>
+          <p className="text-slate-500 text-sm mt-1">
+            {profile?.phone ? `Phone: ${profile.phone}` : 'Manage and upload documents for your assigned service requests.'}
+          </p>
         </div>
         
         <div className="relative">
@@ -56,12 +85,24 @@ export default function SubAdminDashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
         <div className="bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-2xl p-6 text-white shadow-md relative overflow-hidden">
           <div className="absolute -right-4 -top-4 w-24 h-24 bg-white/10 rounded-full blur-xl"></div>
           <ClipboardList size={24} className="mb-4 text-indigo-100" />
           <p className="text-sm font-bold text-indigo-100 uppercase tracking-wider mb-1">Total Assigned</p>
           <p className="text-4xl font-black">{requests.length}</p>
+        </div>
+        <div className="bg-gradient-to-br from-emerald-500 to-emerald-600 rounded-2xl p-6 text-white shadow-md relative overflow-hidden">
+          <div className="absolute -right-4 -top-4 w-24 h-24 bg-white/10 rounded-full blur-xl"></div>
+          <CheckCircle2 size={24} className="mb-4 text-emerald-100" />
+          <p className="text-sm font-bold text-emerald-100 uppercase tracking-wider mb-1">Completed</p>
+          <p className="text-4xl font-black">{completedCount}</p>
+        </div>
+        <div className="bg-gradient-to-br from-amber-500 to-amber-600 rounded-2xl p-6 text-white shadow-md relative overflow-hidden">
+          <div className="absolute -right-4 -top-4 w-24 h-24 bg-white/10 rounded-full blur-xl"></div>
+          <Clock size={24} className="mb-4 text-amber-100" />
+          <p className="text-sm font-bold text-amber-100 uppercase tracking-wider mb-1">Pending</p>
+          <p className="text-4xl font-black">{pendingCount}</p>
         </div>
       </div>
 

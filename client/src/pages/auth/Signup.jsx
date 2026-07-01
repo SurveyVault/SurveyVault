@@ -409,6 +409,13 @@ export default function Signup() {
         </div>
       </div>
 
+      {/* Legal Links */}
+      <div className="relative z-10 flex flex-wrap justify-center gap-4 mt-8 text-xs text-slate-500 font-medium">
+        <Link to="/privacy-policy" className="hover:text-amber-500 transition-colors">Privacy Policy</Link>
+        <Link to="/terms" className="hover:text-amber-500 transition-colors">Terms & Conditions</Link>
+        <Link to="/delete-account" className="hover:text-amber-500 transition-colors">Delete Account</Link>
+      </div>
+
       {/* Biometric Modal */}
       {showBioModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">

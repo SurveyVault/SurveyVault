@@ -23,6 +23,8 @@ export default function Modal({
   className = "",
 }) {
   const overlayRef = useRef(null);
+  const modalRef = useRef(null);
+  const previouslyFocusedElement = useRef(null);
 
   // Lock body scroll
   useEffect(() => {
@@ -43,6 +45,43 @@ export default function Modal({
     return () => document.removeEventListener("keydown", handleKey);
   }, [handleKey]);
 
+  // Focus trap
+  useEffect(() => {
+    if (!open || !modalRef.current) return;
+    
+    previouslyFocusedElement.current = document.activeElement;
+    
+    const focusableElements = modalRef.current.querySelectorAll(
+      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+    );
+    const firstElement = focusableElements[0];
+    const lastElement = focusableElements[focusableElements.length - 1];
+
+    const handleTab = (e) => {
+      if (e.key !== 'Tab') return;
+      
+      if (e.shiftKey) {
+        if (document.activeElement === firstElement || document.activeElement === modalRef.current) {
+          lastElement?.focus();
+          e.preventDefault();
+        }
+      } else {
+        if (document.activeElement === lastElement) {
+          firstElement?.focus();
+          e.preventDefault();
+        }
+      }
+    };
+
+    document.addEventListener('keydown', handleTab);
+    modalRef.current.focus();
+
+    return () => {
+      document.removeEventListener('keydown', handleTab);
+      previouslyFocusedElement.current?.focus();
+    };
+  }, [open]);
+
   const handleBackdropClick = (e) => {
     if (closeOnBackdrop && e.target === overlayRef.current) onClose?.();
   };
@@ -57,9 +96,12 @@ export default function Modal({
       style={{ backgroundColor: "rgba(15,23,42,0.5)", backdropFilter: "blur(4px)" }}
     >
       <div
+        ref={modalRef}
         role="dialog"
         aria-modal="true"
+        tabIndex="-1"
         aria-labelledby={title ? "modal-title" : undefined}
+        aria-describedby={subtitle ? "modal-subtitle" : undefined}
         className={`
           relative w-full bg-surface
           rounded-t-3xl sm:rounded-2xl
@@ -92,16 +134,16 @@ export default function Modal({
                 </h2>
               )}
               {subtitle && (
-                <p className="text-sm font-medium text-muted-foreground mt-0.5">{subtitle}</p>
+                <p id="modal-subtitle" className="text-sm font-medium text-muted-foreground mt-0.5">{subtitle}</p>
               )}
             </div>
             {showCloseButton && (
               <button
                 onClick={onClose}
-                className="w-8 h-8 rounded-xl bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground active:scale-90 flex items-center justify-center flex-shrink-0 transition-all duration-150"
+                className="w-11 h-11 rounded-xl bg-muted hover:bg-muted/80 text-muted-foreground hover:text-foreground active:scale-90 flex items-center justify-center flex-shrink-0 transition-all duration-150"
                 aria-label="Close modal"
               >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg aria-hidden="true" className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12"/>
                 </svg>
               </button>
