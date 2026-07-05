@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-const ADMIN_PHONE = import.meta.env.VITE_ADMIN_PHONE || '9999999999';
+const ADMIN_PHONE = import.meta.env.VITE_ADMIN_PHONE || '9494466849';
 
 export default function AdminProfileModal({ onClose }) {
   return (

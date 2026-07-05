@@ -81,6 +81,7 @@ export default function AdminPayments() {
 
   const stats = useMemo(() => ({
     totalCollected: invoices.reduce((s, inv) => s + Number(inv.advance_paid || 0), 0),
+    totalDiscounted: invoices.reduce((s, inv) => s + Number(inv.wallet_discount || 0), 0),
     totalBilled: invoices.reduce((s, inv) => s + Number(inv.total_amount || 0), 0),
     outstanding: invoices.reduce((s, inv) => s + Number(inv.balance_due || 0), 0),
   }), [invoices]);
@@ -172,7 +173,7 @@ export default function AdminPayments() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-emerald-500 text-white p-4 rounded-3xl shadow-lg shadow-emerald-500/10">
           <p className="text-[9px] font-black uppercase tracking-[0.2em] opacity-80 mb-1">Total Collected</p>
           <p className="text-xl font-black font-sora">₹{stats.totalCollected.toLocaleString('en-IN')}</p>
@@ -181,7 +182,11 @@ export default function AdminPayments() {
           <p className="text-[9px] font-black uppercase tracking-[0.2em] opacity-80 mb-1">Total Billed</p>
           <p className="text-xl font-black font-sora">₹{stats.totalBilled.toLocaleString('en-IN')}</p>
         </div>
-        <div className="bg-slate-900 text-white p-4 rounded-3xl col-span-2 md:col-span-1 shadow-lg shadow-slate-900/10">
+        <div className="bg-purple-600 text-white p-4 rounded-3xl shadow-lg shadow-purple-600/10">
+          <p className="text-[9px] font-black uppercase tracking-[0.2em] opacity-80 mb-1">Total Discounts</p>
+          <p className="text-xl font-black font-sora text-purple-100">₹{stats.totalDiscounted.toLocaleString('en-IN')}</p>
+        </div>
+        <div className="bg-slate-900 text-white p-4 rounded-3xl shadow-lg shadow-slate-900/10">
           <p className="text-[9px] font-black uppercase tracking-[0.2em] opacity-80 mb-1">Outstanding</p>
           <p className="text-xl font-black font-sora text-amber-400">₹{stats.outstanding.toLocaleString('en-IN')}</p>
         </div>
@@ -204,7 +209,7 @@ export default function AdminPayments() {
           <select value={invFilterStatus} onChange={e => setInvFilterStatus(e.target.value)} className="bg-white border border-slate-200 rounded-2xl px-4 py-3 text-xs font-black uppercase outline-none shadow-sm cursor-pointer">
             <option value="all">All Status</option>
             <option value="paid">Paid</option>
-            <option value="unpaid">Unpaid</option>
+            <option value="pending">Pending</option>
             <option value="partial">Partial</option>
           </select>
         )}

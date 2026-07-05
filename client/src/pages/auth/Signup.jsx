@@ -294,20 +294,20 @@ export default function Signup() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 py-10 relative overflow-hidden" style={{ fontFamily: "'DM Sans', sans-serif" }}>
+    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 py-10 relative overflow-x-hidden overflow-y-auto" style={{ fontFamily: "'DM Sans', sans-serif" }}>
       <div className="absolute inset-0 pointer-events-none z-0">
         <img src="/images/login_natural_bg.png" alt="" className="w-full h-full object-cover opacity-50" />
         <div className="absolute inset-0 bg-gradient-to-t from-slate-50 via-slate-50/60 to-transparent" />
       </div>
 
       <div className="relative w-full max-w-sm z-10">
-        <div className="flex items-center justify-center gap-3 mb-8">
-          <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
-            <MapIcon className="w-5 h-5 text-white" />
-          </div>
-          <div>
-            <span className="text-xl font-bold text-slate-900 tracking-tight block font-sora">SURVEY<span className="text-amber-500">VAULT</span></span>
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Enterprise Portal</span>
+        <div className="flex items-center justify-center gap-3.5 mb-8">
+          <img src="/logo.png" alt="SurveyVault Logo" className="w-12 h-12 object-contain drop-shadow-sm" />
+          <div className="flex flex-col justify-center text-left">
+            <span className="text-2xl font-extrabold text-slate-900 tracking-tight block font-sora leading-none">
+              Survey<span className="text-amber-500">Vault</span>
+            </span>
+            <span className="text-[9px] font-bold text-slate-500 uppercase tracking-widest mt-1.5">Powered by Bharat Land Surveyors</span>
           </div>
         </div>
 
@@ -316,6 +316,16 @@ export default function Signup() {
 
           {step === 1 && (
             <>
+              {/* Login / Signup Tabs */}
+              <div className="flex bg-slate-100 p-1 rounded-xl mb-6 shadow-inner">
+                <Link to="/login" className="flex-1 text-center py-2.5 rounded-lg text-slate-500 font-bold hover:text-slate-700 hover:bg-slate-200/50 transition-colors text-sm">
+                  Login
+                </Link>
+                <Link to="/signup" className="flex-1 text-center py-2.5 rounded-lg bg-white shadow-sm font-bold text-slate-900 text-sm">
+                  Sign Up
+                </Link>
+              </div>
+
               <div className="mb-6">
                 <h1 className="text-2xl font-bold text-slate-900 mb-1" style={{ fontFamily: "'Sora', sans-serif" }}>Create Account</h1>
                 <p className="text-slate-500 text-sm">Sign up with Google or your mobile number</p>
@@ -372,6 +382,10 @@ export default function Signup() {
                   {loading ? 'Sending OTP...' : 'Send Verification Code →'}
                 </button>
               </form>
+
+              <div className="mt-6 text-center text-sm text-slate-600 font-medium">
+                Already have an account? <Link to="/login" className="text-amber-500 font-bold hover:underline">Login here</Link>
+              </div>
             </>
           )}
 
@@ -409,11 +423,16 @@ export default function Signup() {
         </div>
       </div>
 
-      {/* Legal Links */}
-      <div className="relative z-10 flex flex-wrap justify-center gap-4 mt-8 text-xs text-slate-500 font-medium">
-        <Link to="/privacy-policy" className="hover:text-amber-500 transition-colors">Privacy Policy</Link>
-        <Link to="/terms" className="hover:text-amber-500 transition-colors">Terms & Conditions</Link>
-        <Link to="/delete-account" className="hover:text-amber-500 transition-colors">Delete Account</Link>
+      {/* Footer Links */}
+      <div className="relative z-10 flex flex-col items-center mt-10 gap-4 mb-4">
+        <div className="flex flex-wrap justify-center gap-4 text-xs text-slate-400 font-medium">
+          <Link to="/privacy-policy" className="hover:text-amber-500 transition-colors">Privacy Policy</Link>
+          <Link to="/terms" className="hover:text-amber-500 transition-colors">Terms & Conditions</Link>
+          <Link to="/delete-account" className="hover:text-amber-500 transition-colors">Delete Account</Link>
+        </div>
+        <div className="text-[10px] sm:text-xs text-slate-400 mt-2">
+          Designed & developed by <a href="https://virtechnologies.in" target="_blank" rel="noopener noreferrer" className="font-semibold text-slate-500 hover:text-amber-500 transition-colors">VIR Technologies</a>
+        </div>
       </div>
 
       {/* Biometric Modal */}

@@ -67,6 +67,7 @@ export default function Requests() {
 
   const FILTERS = ['all', ...requestStatuses.map(s => s.id)];
   const filtered = requests.filter((r) => {
+    if (r.service_type === 'call_experts' || r.serviceType === 'call_experts') return false;
     if (filter !== 'all' && r.status !== filter) return false;
     if (fromDate && resolveTimestamp(r) < new Date(fromDate).getTime()) return false;
     if (toDate && resolveTimestamp(r) > new Date(toDate).setHours(23,59,59,999)) return false;

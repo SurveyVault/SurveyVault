@@ -51,13 +51,11 @@ export default function Landing() {
         style={{ paddingTop: 'max(env(safe-area-inset-top), 0.5rem)' }}
       >
         <div className="max-w-7xl mx-auto px-2 sm:px-6 min-h-[3.5rem] flex items-center justify-between py-2 gap-0">
-          <div className="flex items-center gap-1 min-w-0">
-            <div className="w-7 h-7 sm:w-10 sm:h-10 bg-primary rounded-lg sm:rounded-xl flex items-center justify-center shadow-sm shrink-0">
-              <MapIcon className="w-3.5 h-3.5 sm:w-5 sm:h-5 text-white" />
-            </div>
-            <div className="flex flex-col min-w-0 overflow-hidden">
-              <span className="text-[8.5px] sm:text-sm font-bold text-primary font-sora leading-tight truncate uppercase">SurveyVault</span>
-              <span className="text-[6px] sm:text-[10px] font-semibold text-slate-500 uppercase tracking-widest leading-none truncate">Enterprise</span>
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <img src="/logo.png" alt="SurveyVault Logo" className="w-8 h-8 sm:w-11 sm:h-11 object-contain shrink-0 drop-shadow-sm" />
+            <div className="flex flex-col min-w-0 overflow-hidden justify-center">
+              <span className="text-[11px] sm:text-base font-extrabold text-primary font-sora leading-tight truncate tracking-tight">SurveyVault</span>
+              <span className="text-[7px] sm:text-[9.5px] font-semibold text-slate-500 tracking-widest leading-none truncate mt-0.5">POWERED BY BHARAT LAND SURVEYORS</span>
             </div>
           </div>
           <div className="flex items-center gap-1 sm:gap-4 shrink-0">
@@ -233,6 +231,11 @@ export default function Landing() {
 
       {/* Footer */}
       <Footer />
+
+      {/* Footer Branding */}
+      <div className="fixed bottom-2 left-2 text-[10px] sm:text-xs text-slate-500 z-50 opacity-80 hover:opacity-100 transition-opacity bg-white/70 p-1.5 rounded backdrop-blur-sm pointer-events-auto border border-slate-200/50 shadow-sm">
+        Designed & developed by <a href="https://virtechnologies.in" target="_blank" rel="noopener noreferrer" className="font-semibold text-slate-700 hover:text-amber-500 transition-colors">VIR Technologies</a>
+      </div>
 
       {/* Admin Profile Modal */}
       {showAdminModal && (

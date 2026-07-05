@@ -73,7 +73,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
 
   // Derived Project Totals from all invoices
   const totalInvoiced = invoices.reduce((sum, inv) => sum + (inv.total_amount || 0), 0);
-  const totalPaid = invoices.reduce((sum, inv) => sum + (inv.advance_paid || inv.paid_amount || 0), 0);
+  const totalPaid = invoices.reduce((sum, inv) => sum + (inv.advance_paid || inv.paid_amount || 0) + (inv.wallet_discount || 0), 0);
   const remainingBalance = totalInvoiced - totalPaid;
   const progressPercent = totalInvoiced > 0 ? Math.min(Math.round((totalPaid / totalInvoiced) * 100), 100) : 0;
 

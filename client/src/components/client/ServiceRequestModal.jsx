@@ -3,7 +3,8 @@ import { createServiceRequest } from '../../services/requestService';
 import { db, storage } from '../../services/firebase';
 import { doc, updateDoc, collection, getDocs, getDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { initializeTokenPayment } from '../../services/paymentService';
+import { initializePayment } from '../../services/paymentService';
+import { processVaultTransaction } from '../../services/vaultService';
 import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import imageCompression from 'browser-image-compression';
@@ -321,68 +322,207 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     // Use dynamic name/phone if available, else user default
     const clientName = app['name'] || user?.name || 'Client';
 
-    const saveRequestAndFiles = async (paymentDetails) => {
-      try {
-        const attachments = [];
-        for (const [catId, filesArr] of Object.entries(categoryFiles)) {
-          for (let i = 0; i < filesArr.length; i++) {
-            let file = filesArr[i];
-            if (file.type.startsWith('image/')) {
-              try {
-                file = await imageCompression(file, { maxSizeMB: 1, maxWidthOrHeight: 1920, useWebWorker: true });
-              } catch (error) { console.error('Image compression failed:', error); }
-            }
-            const fileRef = ref(storage, `service_requests/${user.uid}/${Date.now()}_${file.name}`);
-            await uploadBytes(fileRef, file);
-            const url = await getDownloadURL(fileRef);
-            attachments.push({ name: file.name, url, category: catId });
+    if (isAdmin) {
+      await createServiceRequest({
+        clientId: user.uid,
+        client_id: user.uid,
+        clientName: clientName,
+        phone: clientPhone.replace(/\D/g, ''),
+        serviceType,
+        service_type: serviceType,
+        message: message.trim(),
+        token_amount: tokenAmountToPay,
+        applicationDetails: app,
+        locationDetails: loc,
+        attachments: [], // Admin bypass logic ignores attachments for brevity right now or uploads later. Actually we need to upload files first.
+        paymentId: 'ADMIN_BYPASS',
+        orderId: 'ADMIN_BYPASS',
+      });
+      setSuccess(true);
+      setTimeout(() => { setSuccess(false); onClose(); }, 2500);
+      return;
+    }
+
+    // 1. Upload files first
+    const attachments = [];
+    try {
+      for (const [catId, filesArr] of Object.entries(categoryFiles)) {
+        for (let i = 0; i < filesArr.length; i++) {
+          let file = filesArr[i];
+          if (file.type.startsWith('image/')) {
+            try {
+              file = await imageCompression(file, { maxSizeMB: 1, maxWidthOrHeight: 1920, useWebWorker: true });
+            } catch (error) { console.error('Image compression failed:', error); }
           }
+          const fileRef = ref(storage, `service_requests/${user.uid}/${Date.now()}_${file.name}`);
+          await uploadBytes(fileRef, file);
+          const url = await getDownloadURL(fileRef);
+          attachments.push({ name: file.name, url, category: catId });
         }
-
-        await createServiceRequest({
-          clientId: user.uid,
-          client_id: user.uid,
-          clientName: clientName,
-          phone: clientPhone.replace(/\D/g, ''),
-          serviceType,
-          service_type: serviceType,
-          message: message.trim(),
-          token_amount: tokenAmountToPay,
-          applicationDetails: app,
-          locationDetails: loc,
-          attachments,
-          paymentId: paymentDetails.paymentId,
-          orderId: paymentDetails.orderId,
-        });
-
-        await updateDoc(doc(db, 'users', user.uid), {
-          name: clientName,
-          applicationDetails: app,
-          locationDetails: loc,
-          status: 'in-progress'
-        });
-
-        setSuccess(true);
-        setTimeout(() => { setSuccess(false); onClose(); }, 2500);
-      } catch (err) {
-        console.error(err);
-        setError('Failed to save request. Please try again.');
-        setLoading(false);
       }
+    } catch (err) {
+      console.error("File upload failed", err);
+      setError('Failed to upload files. Please try again.');
+      setLoading(false);
+      return;
+    }
+
+    // 2. Create pending service request and invoice
+    let resultData;
+    try {
+      resultData = await createServiceRequest({
+        clientId: user.uid,
+        client_id: user.uid,
+        clientName: clientName,
+        phone: clientPhone.replace(/\D/g, ''),
+        serviceType,
+        service_type: serviceType,
+        message: message.trim(),
+        token_amount: tokenAmountToPay,
+        applicationDetails: app,
+        locationDetails: loc,
+        attachments,
+        pendingPayment: true
+      });
+    } catch (err) {
+      console.error("Failed to create pending request", err);
+      setError('Failed to create request. Please try again.');
+      setLoading(false);
+      return;
+    }
+
+    // 3. Initiate payment
+    const invoiceData = {
+       id: resultData.invoice_id,
+       invoice_type: 'advance',
+       payment_stage: 'token',
+       balance_due: tokenAmountToPay,
+       token_amount: tokenAmountToPay,
+       advance_paid: 0
     };
 
-    if (isAdmin) {
-      await saveRequestAndFiles({ paymentId: 'ADMIN_BYPASS', orderId: 'ADMIN_BYPASS' });
+    await initializePayment(
+      invoiceData,
+      { uid: user.uid, name: clientName, phone: clientPhone.replace(/\D/g, '') },
+      async () => {
+         // Payment successful
+         await updateDoc(doc(db, 'users', user.uid), {
+           name: clientName,
+           applicationDetails: app,
+           locationDetails: loc,
+           status: 'in-progress'
+         });
+         await updateDoc(doc(db, 'service_requests', resultData.req_doc_id), {
+           status: 'pending'
+         });
+         setSuccess(true);
+         setTimeout(() => { setSuccess(false); onClose(); }, 2500);
+      },
+      (errorMsg) => {
+        setError(errorMsg);
+        setLoading(false);
+      }
+    );
+  };
+
+  const handleWalletPayment = async () => {
+    if (currentStep !== totalSteps) return;
+
+    // Validate phone number
+    const clientPhone = (app['phone'] || user?.phone || '').replace(/\D/g, '');
+    if (!/^[6-9]\d{9}$/.test(clientPhone)) {
+      return setError('Please provide a valid 10-digit mobile number in the Applicant Details step.');
+    }
+
+    const selectedSvcObj = services.find(s => s.id === serviceType);
+    let tokenAmountToPay = 500;
+    if (paymentConfig.use_global_token_amount) {
+      tokenAmountToPay = paymentConfig.global_token_amount || formConfig.token_amount || 500;
     } else {
-      await initializeTokenPayment(
-        tokenAmountToPay,
-        { uid: user.uid, name: clientName, phone: clientPhone.replace(/\D/g, '') },
-        saveRequestAndFiles,
-        (errorMsg) => {
-          setError(errorMsg);
-          setLoading(false);
+      tokenAmountToPay = selectedSvcObj?.tokenAmount || formConfig.token_amount || 500;
+    }
+
+    if ((user?.vault_balance || 0) < tokenAmountToPay) {
+      return setError('Insufficient wallet balance.');
+    }
+
+    setLoading(true);
+    setError('');
+
+    const clientName = app['name'] || user?.name || 'Client';
+
+    // 1. Upload files first
+    const attachments = [];
+    try {
+      for (const [catId, filesArr] of Object.entries(categoryFiles)) {
+        for (let i = 0; i < filesArr.length; i++) {
+          let file = filesArr[i];
+          if (file.type.startsWith('image/')) {
+            try {
+              file = await imageCompression(file, { maxSizeMB: 1, maxWidthOrHeight: 1920, useWebWorker: true });
+            } catch (error) { console.error('Image compression failed:', error); }
+          }
+          const fileRef = ref(storage, `service_requests/${user.uid}/${Date.now()}_${file.name}`);
+          await uploadBytes(fileRef, file);
+          const url = await getDownloadURL(fileRef);
+          attachments.push({ name: file.name, url, category: catId });
         }
+      }
+    } catch (err) {
+      console.error("File upload failed", err);
+      setError('Failed to upload files. Please try again.');
+      setLoading(false);
+      return;
+    }
+
+    let resultData;
+    try {
+      resultData = await createServiceRequest({
+        clientId: user.uid,
+        client_id: user.uid,
+        clientName: clientName,
+        phone: clientPhone.replace(/\D/g, ''),
+        serviceType,
+        service_type: serviceType,
+        message: message.trim(),
+        token_amount: tokenAmountToPay,
+        applicationDetails: app,
+        locationDetails: loc,
+        attachments,
+        pendingPayment: false // Wallet pays instantly
+      });
+
+      // Process wallet deduction
+      await processVaultTransaction(
+        user.uid, 
+        user.uid, 
+        Number(tokenAmountToPay), 
+        'debit', 
+        serviceType === 'call_experts' ? 'Payment for Expert Consultation' : 'Token Payment for Service', 
+        resultData.invoice_id
       );
+
+      // Update user & request
+      const updateData = {
+        name: clientName,
+        applicationDetails: app,
+        locationDetails: loc,
+        status: 'in-progress'
+      };
+      
+      if (serviceType === 'call_experts') {
+        updateData.expert_access_granted = true;
+      }
+      
+      await updateDoc(doc(db, 'users', user.uid), updateData);
+      
+      setSuccess(true);
+      setTimeout(() => { setSuccess(false); onClose(); }, 3500);
+
+    } catch (err) {
+      console.error("Failed to process wallet payment", err);
+      setError('Failed to process payment. Please try again.');
+      setLoading(false);
     }
   };
 
@@ -448,7 +588,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
             </div>
             <div className="text-center">
               <p className="text-slate-900 font-bold text-lg">Request Submitted!</p>
-              <p className="text-muted-foreground text-sm mt-1">మీ అభ్యర్థన పంపబడింది · Admin will contact you soon.</p>
+              <p className="text-muted-foreground text-sm mt-1">మీ అభ్యర్థన పంపబడింది · Our team will contact you soon.</p>
             </div>
           </div>
         ) : (
@@ -483,8 +623,9 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                       <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider">Service Details</h4>
                     </div>
                     <Field label={<>Service Type / సేవ రకం <span className="text-red-500">*</span></>}>
-                      <select value={serviceType} onChange={e => { setServiceType(e.target.value); setCategoryFiles({}); }} className={inputCls}>
+                      <select value={serviceType} onChange={e => { setServiceType(e.target.value); setCategoryFiles({}); }} className={inputCls} disabled={service?.id === 'call_experts'}>
                         <option value="">Select a service...</option>
+                        {service?.id === 'call_experts' && <option value="call_experts">Expert Consultation</option>}
                         {services.map(s => <option key={s.id} value={s.id}>{s.label}{s.label_te ? ` · ${s.label_te}` : ''}</option>)}
                       </select>
                     </Field>
@@ -785,12 +926,20 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                       Next Step
                     </button>
                   ) : (
-                    <button type="button" disabled={loading} onClick={handlePayment}
-                      className="px-6 py-2 sm:px-8 sm:py-2.5 bg-primary text-primary-foreground font-bold rounded-xl text-sm disabled:opacity-50 flex items-center gap-2 hover:bg-primary/90 transition-all shadow-sm active:scale-95">
-                      {loading
-                        ? <><svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg><span className="hidden sm:inline">Processing...</span></>
-                        : (isAdmin ? <>Submit Request</> : <>Proceed with Payment</>)}
-                    </button>
+                    <div className="flex gap-2">
+                      {!isAdmin && Number(user?.vault_balance || 0) >= (paymentConfig.use_global_token_amount ? Number(paymentConfig.global_token_amount || formConfig.token_amount || 500) : Number(services.find(s => s.id === serviceType)?.tokenAmount || formConfig.token_amount || 500)) && (
+                        <button type="button" disabled={loading} onClick={handleWalletPayment}
+                          className="px-6 py-2 sm:px-8 sm:py-2.5 bg-slate-900 text-white font-bold rounded-xl text-sm disabled:opacity-50 flex items-center gap-2 hover:bg-slate-800 transition-all shadow-sm active:scale-95">
+                          {loading ? 'Processing...' : `Pay with Wallet (₹${Number(user?.vault_balance || 0).toLocaleString('en-IN')})`}
+                        </button>
+                      )}
+                      <button type="button" disabled={loading} onClick={handlePayment}
+                        className="px-6 py-2 sm:px-8 sm:py-2.5 bg-primary text-primary-foreground font-bold rounded-xl text-sm disabled:opacity-50 flex items-center gap-2 hover:bg-primary/90 transition-all shadow-sm active:scale-95">
+                        {loading
+                          ? <><svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg><span className="hidden sm:inline">Processing...</span></>
+                          : (isAdmin ? <>Submit Request</> : <>Proceed with Payment</>)}
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>

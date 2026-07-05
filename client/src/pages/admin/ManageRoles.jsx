@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
-import { db } from '../../services/firebase';
+import { db, functions } from '../../services/firebase';
 import { collection, query, onSnapshot, doc, updateDoc, deleteDoc } from 'firebase/firestore';
-import { Users, Plus, Shield, Search, Trash2, Edit2, Upload, Loader2 } from 'lucide-react';
+import { httpsCallable } from 'firebase/functions';
+import { Users, Plus, Shield, Search, Trash2, Edit2, Upload, Loader2, AlertTriangle, X } from 'lucide-react';
 import { adminCreateSubAdmin } from '../../services/authService';
 import { bulkCreateSubAdminsViaExcel } from '../../services/adminService';
 import * as XLSX from 'xlsx';
@@ -15,6 +16,10 @@ export default function ManageRoles() {
   const [showModal, setShowModal] = useState(false);
   const [creating, setCreating] = useState(false);
   const [newSubAdmin, setNewSubAdmin] = useState({ name: '', phone: '' });
+
+  // Delete Modal State
+  const [userToDelete, setUserToDelete] = useState(null);
+  const [deletingUser, setDeletingUser] = useState(false);
 
   // Excel Upload
   const fileInputRef = useRef(null);
@@ -95,15 +100,18 @@ export default function ManageRoles() {
     }
   };
 
-  const handleDelete = async (user) => {
-    if (!window.confirm(`Delete sub-admin ${user.name}? This action cannot be undone.`)) return;
+  const handleDelete = async (deleteProfile) => {
+    if (!userToDelete) return;
+    setDeletingUser(true);
     try {
-      await deleteDoc(doc(db, 'users', user.id));
-      if (user.phone) {
-        await deleteDoc(doc(db, 'auth_users', user.phone));
-      }
+      const deleteUserFn = httpsCallable(functions, 'deleteUserData');
+      await deleteUserFn({ uid: userToDelete.id, deleteProfile });
+      alert(deleteProfile ? 'Profile completely deleted.' : 'User data wiped successfully.');
     } catch (err) {
-      alert('Failed to delete sub-admin');
+      alert('Failed to delete: ' + err.message);
+    } finally {
+      setDeletingUser(false);
+      setUserToDelete(null);
     }
   };
 
@@ -199,7 +207,7 @@ export default function ManageRoles() {
                     <option value="subadmin">Sub-Admin</option>
                     <option value="admin">Admin</option>
                   </select>
-                  <button onClick={() => handleDelete(u)} className="text-slate-400 hover:text-red-500 p-1 bg-white rounded-md border border-slate-200 shadow-sm">
+                  <button onClick={() => setUserToDelete(u)} className="text-slate-400 hover:text-red-500 p-1 bg-white rounded-md border border-slate-200 shadow-sm">
                     <Trash2 size={16} />
                   </button>
                 </div>
@@ -269,6 +277,41 @@ export default function ManageRoles() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete User Modal */}
+      {userToDelete && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md flex flex-col overflow-hidden">
+            <div className="p-5 border-b border-red-100 bg-red-50 flex justify-between items-center">
+              <h3 className="font-bold text-red-900 flex items-center gap-2"><Trash2 size={18} /> Danger Zone</h3>
+              <button onClick={() => !deletingUser && setUserToDelete(null)} className="text-red-400 hover:text-red-600">
+                <X size={20} />
+              </button>
+            </div>
+            <div className="p-6">
+              <p className="text-sm font-semibold text-slate-800 mb-2">How would you like to delete <strong>{userToDelete.name}</strong>?</p>
+              <p className="text-xs text-slate-500 mb-6">Wiping data removes their history but keeps the account. Deleting the entire profile permanently removes everything, including their ability to log in.</p>
+              
+              <div className="flex flex-col gap-3">
+                <button 
+                  onClick={() => handleDelete(false)}
+                  disabled={deletingUser}
+                  className="w-full py-2.5 bg-white border border-red-200 text-red-700 font-bold rounded-xl hover:bg-red-50 transition-colors disabled:opacity-50"
+                >
+                  {deletingUser ? 'Processing...' : 'Wipe Data Only'}
+                </button>
+                <button 
+                  onClick={() => handleDelete(true)}
+                  disabled={deletingUser}
+                  className="w-full py-2.5 bg-red-600 text-white font-bold rounded-xl hover:bg-red-700 transition-colors disabled:opacity-50"
+                >
+                  {deletingUser ? 'Processing...' : 'Delete Entire Profile'}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

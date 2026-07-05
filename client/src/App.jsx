@@ -15,7 +15,7 @@ function App() {
   const [isLocked, setIsLocked] = useState(() => {
     const svUser = localStorage.getItem('sv_user');
     if (!svUser) return false;
-    
+
     // Check if unlocked recently (30 min grace period on web reloads)
     const lastUnlocked = sessionStorage.getItem('sv_last_unlocked');
     if (lastUnlocked && (Date.now() - parseInt(lastUnlocked, 10) < 30 * 60 * 1000)) {
@@ -53,7 +53,7 @@ function App() {
 
     // 3. Handle App Lock on Resume with Grace Period
     let backgroundTime = 0;
-    const LOCK_THRESHOLD_MS = 30000; // 30 seconds grace period
+    const LOCK_THRESHOLD_MS = 120000; // 120 seconds grace period
 
     const handleAppStateChange = async ({ isActive }) => {
       if (!isActive) {

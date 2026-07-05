@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { db, storage } from '../../services/firebase';
+import { db, storage, functions } from '../../services/firebase';
 import { doc, getDoc, updateDoc, collection, query, where, onSnapshot, deleteDoc, serverTimestamp, addDoc, getDocs } from 'firebase/firestore';
 import { ref, deleteObject, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { getAuth } from 'firebase/auth';
+import { httpsCallable } from 'firebase/functions';
 import { 
   ArrowLeft, Save, FileText, Download, Eye, Trash2, 
   ChevronDown, ChevronRight, CheckCircle, Clock, 
@@ -59,6 +60,35 @@ export default function ClientProfile({ isSubAdmin = false }) {
   const [selectedSubAdmin, setSelectedSubAdmin] = useState('');
   const [assigning, setAssigning] = useState(false);
   const [showModal, setShowModal] = useState(false);
+
+  const [deleting, setDeleting] = useState(false);
+  const [deletingProfile, setDeletingProfile] = useState(false);
+
+  const handleDeleteUser = async (deleteProfile) => {
+    const action = deleteProfile ? "delete this entire profile and all associated data" : "wipe all data for this user but keep the profile";
+    if (!window.confirm(`WARNING: Are you sure you want to ${action}? This action cannot be undone.`)) return;
+
+    if (deleteProfile) setDeletingProfile(true);
+    else setDeleting(true);
+
+    try {
+      const deleteUserFn = httpsCallable(functions, 'deleteUserData');
+      await deleteUserFn({ uid: id, deleteProfile });
+      
+      alert(deleteProfile ? 'Profile completely deleted.' : 'User data wiped successfully.');
+      if (deleteProfile) {
+        navigate('/admin/clients');
+      } else {
+        window.location.reload();
+      }
+    } catch (err) {
+      console.error(err);
+      alert('Failed to delete: ' + err.message);
+    } finally {
+      if (deleteProfile) setDeletingProfile(false);
+      else setDeleting(false);
+    }
+  };
 
   useEffect(() => {
     const fetchClient = async () => {
@@ -404,6 +434,29 @@ export default function ClientProfile({ isSubAdmin = false }) {
                     <Button onClick={() => handleUpdateProfile(status)} loading={saving} className="w-full sm:w-auto h-11 shrink-0 rounded-xl">
                       <Save size={16} className="mr-2" /> Save Status
                     </Button>
+                  </div>
+                  
+                  <div className="p-5 border-t border-border flex items-center justify-between">
+                    <div>
+                      <h4 className="text-sm font-bold text-foreground">Call Experts Access</h4>
+                      <p className="text-xs text-muted-foreground mt-0.5">Allow this client to view on-field specialists' contacts.</p>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input 
+                        type="checkbox" 
+                        className="sr-only peer" 
+                        checked={client.expert_access_granted || false}
+                        onChange={async (e) => {
+                          const val = e.target.checked;
+                          setClient(prev => ({ ...prev, expert_access_granted: val }));
+                          await updateDoc(doc(db, 'users', id), { expert_access_granted: val });
+                        }}
+                      />
+                      <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                    </label>
+                  </div>
+
+                  <div className="p-5 border-t border-border flex flex-col sm:flex-row gap-4 items-center">
                     {!isSubAdmin && client.role !== 'admin' && (
                       <Button onClick={async () => {
                         if(window.confirm('Are you sure you want to make this user an Admin?')) {
@@ -419,6 +472,33 @@ export default function ClientProfile({ isSubAdmin = false }) {
                         <ShieldAlert size={16} className="mr-2" /> Make Admin
                       </Button>
                     )}
+                  </div>
+                </div>
+              )}
+
+              {!isSubAdmin && (
+                <div className="bg-red-50/50 rounded-2xl shadow-sm border border-red-100 overflow-hidden mb-6">
+                  <div className="p-5 border-b border-red-100 bg-red-50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                    <div>
+                      <h3 className="font-bold text-red-900 flex items-center gap-2"><Trash2 size={18} /> Danger Zone</h3>
+                      <p className="text-xs text-red-700 mt-1 font-medium">Permanent deletion actions. These cannot be undone.</p>
+                    </div>
+                  </div>
+                  <div className="p-5 flex flex-col sm:flex-row gap-4">
+                    <Button 
+                      onClick={() => handleDeleteUser(false)} 
+                      loading={deleting} 
+                      className="bg-white hover:bg-red-50 text-red-700 border border-red-200 shadow-sm"
+                    >
+                      Wipe Data Only
+                    </Button>
+                    <Button 
+                      onClick={() => handleDeleteUser(true)} 
+                      loading={deletingProfile} 
+                      className="bg-red-600 hover:bg-red-700 text-white shadow-sm"
+                    >
+                      Delete Entire Profile
+                    </Button>
                   </div>
                 </div>
               )}
@@ -580,8 +660,8 @@ export default function ClientProfile({ isSubAdmin = false }) {
                 <div className="p-5 border-b border-border bg-muted/30">
                   <h3 className="font-bold text-foreground">Transaction Audit Ledger</h3>
                 </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
+                <div className="overflow-x-auto pb-4 no-scrollbar">
+                  <table className="w-full text-left border-collapse min-w-[600px]">
                     <thead>
                       <tr className="bg-muted/30 border-b border-border text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
                         <th className="p-4">Txn ID / Date</th>

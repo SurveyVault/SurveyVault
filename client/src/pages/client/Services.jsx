@@ -78,7 +78,7 @@ export default function Services() {
               <div className="relative h-40 w-full overflow-hidden bg-muted">
                 <div 
                   className="absolute inset-0 bg-cover bg-center transition-transform duration-700 group-hover:scale-105"
-                  style={{ backgroundImage: `url(${svc.image || 'https://images.unsplash.com/photo-1541888081622-5a24cb4af262?auto=format&fit=crop&w=800&q=80'})` }}
+                  style={{ backgroundImage: `url('${svc.image || 'https://images.unsplash.com/photo-1541888081622-5a24cb4af262?auto=format&fit=crop&w=800&q=80'}')` }}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-900/80 via-slate-900/20 to-transparent" />
                 <div className="absolute bottom-4 left-4 w-12 h-12 rounded-xl bg-surface/90 backdrop-blur-sm border border-white/20 flex items-center justify-center text-2xl shadow-lg transform group-hover:scale-110 group-hover:-rotate-3 transition-all duration-300">

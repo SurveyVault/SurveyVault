@@ -10,51 +10,51 @@ import { motion, AnimatePresence } from 'framer-motion';
 const DETAILS = {
   topographical_survey: { 
     desc: 'Detailed mapping of terrain and existing features.',
-    features: ['Contour generation', '3D terrain model', 'Spot levels', 'Drainage pattern analysis', 'CAD output'], duration: '5–12 days', price: 'Starting ₹10,000', image: 'https://images.unsplash.com/photo-1524661135-423995f22d0b?auto=format&fit=crop&w=800&q=80' 
+    features: ['Contour generation', '3D terrain model', 'Spot levels', 'Drainage pattern analysis', 'CAD output'], duration: '5–12 days', price: 'Starting ₹10,000', image: '/images/services/Topologicalsurvey.jpg' 
   },
   building_survey: { 
     desc: 'Comprehensive survey for building construction and layout.',
-    features: ['Site planning', 'Foundation layout', 'Structural supervision', 'Progress reporting', 'Completion certificate'], duration: 'Project-based', price: 'Custom quote', image: 'https://images.unsplash.com/photo-1541888081622-5a24cb4af262?auto=format&fit=crop&w=800&q=80' 
+    features: ['Site planning', 'Foundation layout', 'Structural supervision', 'Progress reporting', 'Completion certificate'], duration: 'Project-based', price: 'Custom quote', image: '/images/services/Building Survey.jpg' 
   },
   boundary: { 
     desc: 'Accurate marking of property boundaries and legal limits.',
-    features: ['Physical stone marking', 'Coordinate recording', 'Legal boundary report', 'Neighbour coordination', 'Photographic evidence'], duration: '1–3 days', price: 'Starting ₹3,000', image: 'https://images.unsplash.com/photo-1516156008625-3a9d6067faa5?auto=format&fit=crop&w=800&q=80' 
+    features: ['Physical stone marking', 'Coordinate recording', 'Legal boundary report', 'Neighbour coordination', 'Photographic evidence'], duration: '1–3 days', price: 'Starting ₹3,000', image: '/images/services/Boundary.jpg' 
   },
   road_survey: { 
     desc: 'Specialized survey for road alignment and gradient.',
-    features: ['Centerline alignment', 'Cross-section levels', 'Gradient calculation', 'L-section profile', 'AutoCAD drawings'], duration: '5–10 days', price: 'Starting ₹8,000', image: 'https://images.unsplash.com/photo-1518314916381-77a37c2a49ae?auto=format&fit=crop&w=800&q=80' 
+    features: ['Centerline alignment', 'Cross-section levels', 'Gradient calculation', 'L-section profile', 'AutoCAD drawings'], duration: '5–10 days', price: 'Starting ₹8,000', image: '/images/services/Road Survey.jpg' 
   },
   layout_marking: { 
     desc: 'Marking of plots and roads for new layouts.',
-    features: ['Plot division', 'Road network marking', 'Park & amenities marking', 'Pegging', 'Approval drawings'], duration: '3-7 days', price: 'Starting ₹6,000', image: 'https://images.unsplash.com/photo-1590486803833-1c5dc8ddd4c8?auto=format&fit=crop&w=800&q=80' 
+    features: ['Plot division', 'Road network marking', 'Park & amenities marking', 'Pegging', 'Approval drawings'], duration: '3-7 days', price: 'Starting ₹6,000', image: '/images/services/Layout Marking (NHSH).jpg' 
   },
   canal_survey: { 
     desc: 'Surveying for canal alignment and water flow.',
-    features: ['Catchment area mapping', 'Flow analysis', 'Alignment mapping', 'Cross drainage works', 'L-section levels'], duration: '4–8 days', price: 'Starting ₹6,000', image: 'https://images.unsplash.com/photo-1468421870903-4df1664ac249?auto=format&fit=crop&w=800&q=80' 
+    features: ['Catchment area mapping', 'Flow analysis', 'Alignment mapping', 'Cross drainage works', 'L-section levels'], duration: '4–8 days', price: 'Starting ₹6,000', image: '/images/services/Canal Survey.jpg' 
   },
   levelling: { 
     desc: 'Determination of elevation differences across a site.',
-    features: ['Grid levelling', 'Earthwork volume', 'Cut & fill calculation', 'Platform levelling', 'Contour generation'], duration: '2-5 days', price: 'Starting ₹4,000', image: 'https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=800&q=80' 
+    features: ['Grid levelling', 'Earthwork volume', 'Cut & fill calculation', 'Platform levelling', 'Contour generation'], duration: '2-5 days', price: 'Starting ₹4,000', image: '/images/services/Levelling.jpg' 
   },
   contour_survey: { 
     desc: 'Detailed mapping of land surface elevations.',
-    features: ['Contour mapping', 'Slope analysis', 'Drainage planning', 'Digital Elevation Model', 'CAD drawings'], duration: '3-6 days', price: 'Starting ₹5,000', image: 'https://images.unsplash.com/photo-1621245084967-427f2c253b4c?auto=format&fit=crop&w=800&q=80' 
+    features: ['Contour mapping', 'Slope analysis', 'Drainage planning', 'Digital Elevation Model', 'CAD drawings'], duration: '3-6 days', price: 'Starting ₹5,000', image: '/images/services/Contour Survey.jpg' 
   },
   setting_out_work: { 
     desc: 'Transferring design plans to the actual ground.',
-    features: ['Column marking', 'Trench layout', 'Pile coordinate setting', 'Grid line establishment', 'Verification'], duration: '1-4 days', price: 'Starting ₹3,000', image: 'https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=800&q=80' 
+    features: ['Column marking', 'Trench layout', 'Pile coordinate setting', 'Grid line establishment', 'Verification'], duration: '1-4 days', price: 'Starting ₹3,000', image: '/images/services/Setting Out Work.jpg' 
   },
   railway_survey: { 
     desc: 'Specialized surveying for railway track alignment.',
-    features: ['Route alignment', 'Curve setting', 'Gradient analysis', 'Bridge/culvert mapping', 'Track levelling'], duration: '10-30 days', price: 'Custom quote', image: 'https://images.unsplash.com/photo-1474487548417-781cb71495f3?auto=format&fit=crop&w=800&q=80' 
+    features: ['Route alignment', 'Curve setting', 'Gradient analysis', 'Bridge/culvert mapping', 'Track levelling'], duration: '10-30 days', price: 'Custom quote', image: '/images/services/Railway Survey.jpg' 
   },
   mining_survey: { 
     desc: 'Survey operations for surface and underground mining.',
-    features: ['Stockpile volume', 'Pit boundary marking', 'Bench profiling', 'Lease boundary', 'Topographical update'], duration: '7-15 days', price: 'Custom quote', image: 'https://images.unsplash.com/photo-1578328819058-b69f3a3b0f6b?auto=format&fit=crop&w=800&q=80' 
+    features: ['Stockpile volume', 'Pit boundary marking', 'Bench profiling', 'Lease boundary', 'Topographical update'], duration: '7-15 days', price: 'Custom quote', image: '/images/services/Mining Survey.jpg' 
   },
   column_marking: { 
     desc: 'Precise marking of building columns on site.',
-    features: ['Total station marking', 'Center line establishment', 'Grid pegging', 'Diagonal check', 'Handover report'], duration: '1-2 days', price: 'Starting ₹2,500', image: 'https://images.unsplash.com/photo-1503387762-592deb58ef4e?auto=format&fit=crop&w=800&q=80' 
+    features: ['Total station marking', 'Center line establishment', 'Grid pegging', 'Diagonal check', 'Handover report'], duration: '1-2 days', price: 'Starting ₹2,500', image: '/images/services/Column Marking.jpg' 
   }
 };
 

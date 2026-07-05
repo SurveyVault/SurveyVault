@@ -12,6 +12,7 @@ import RecoverAccount from '../pages/auth/RecoverAccount';
 import VerifyEmailLink from '../pages/auth/VerifyEmailLink';
 import Landing from '../pages/public/Landing';
 import ContactUs from '../pages/public/ContactUs';
+import PaymentStatus from '../pages/public/PaymentStatus';
 import DeleteAccount from '../pages/public/DeleteAccount';
 import PrivacyPolicy from '../pages/public/PrivacyPolicy';
 import RefundPolicy from '../pages/public/RefundPolicy';
@@ -94,7 +95,8 @@ function ProtectedRoute({ children, requiredRole }) {
   if (requiredRole && state.role !== requiredRole) {
     if (state.role === 'admin') return <Navigate to="/admin/dashboard" replace />;
     if (state.role === 'subadmin') return <Navigate to="/subadmin/dashboard" replace />;
-    return <Navigate to="/client/dashboard" replace />;
+    import('../services/authService').then(({ logoutUser }) => logoutUser().catch(() => {}));
+    return <Navigate to="/login" replace />;
   }
   return children;
 }
@@ -111,6 +113,7 @@ export default function AppRoutes() {
           <Route path="/verify-email-link" element={<VerifyEmailLink />} />
           <Route path="/verify-otp" element={<OTPVerify />} />
           <Route path="/invoice/:id" element={<InvoicePrint />} />
+          <Route path="/payment-status" element={<PaymentStatus />} />
           <Route path="/pay/:id" element={<PayInvoice />} />
 
           {/* Client routes */}

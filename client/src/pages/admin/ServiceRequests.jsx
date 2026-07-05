@@ -68,6 +68,17 @@ export default function AdminServiceRequests() {
     }
   };
 
+  const handleDeleteRequest = async (requestId) => {
+    if (!window.confirm("Are you sure you want to delete this request? This action cannot be undone.")) return;
+    try {
+      await deleteDoc(doc(db, 'service_requests', requestId));
+      setSelectedRequest(null);
+    } catch (err) {
+      console.error(err);
+      alert("Failed to delete request");
+    }
+  };
+
   useEffect(() => {
     if (selectedRequest) {
       setAdminNotes(selectedRequest.admin_notes || '');
@@ -116,7 +127,7 @@ export default function AdminServiceRequests() {
   }, []);
 
   const processedRequests = React.useMemo(() => {
-    let res = [...requests];
+    let res = [...requests].filter(r => r.service_type !== 'call_experts' && r.serviceType !== 'call_experts');
     if (filterStatus !== 'all') res = res.filter(r => (r.status || 'pending') === filterStatus);
     if (searchTerm) {
       const term = searchTerm.toLowerCase();
@@ -350,9 +361,10 @@ export default function AdminServiceRequests() {
                        </div>
                     </div>
                 </div>
-                <div className="p-4 border-t border-slate-100 bg-slate-50 flex gap-3">
+                <div className="p-4 border-t border-slate-100 bg-slate-50 flex flex-wrap sm:flex-nowrap gap-3">
                    <a href={`tel:+91${selectedRequest.phone}`} className="flex-1 bg-primary text-white font-black py-3 rounded-xl text-center uppercase text-[10px] tracking-widest shadow-lg">Call Client</a>
-                   <button onClick={() => setSelectedRequest(null)} className="px-6 py-3 bg-white border border-slate-200 text-slate-500 font-bold rounded-xl text-[10px] uppercase tracking-widest">Close</button>
+                   <button onClick={() => handleDeleteRequest(selectedRequest.id)} className="px-6 py-3 bg-red-50 text-red-600 hover:bg-red-100 font-bold rounded-xl text-[10px] uppercase tracking-widest transition-colors">Delete</button>
+                   <button onClick={() => setSelectedRequest(null)} className="px-6 py-3 bg-white border border-slate-200 text-slate-500 hover:bg-slate-50 font-bold rounded-xl text-[10px] uppercase tracking-widest transition-colors">Close</button>
                 </div>
              </div>
           </div>

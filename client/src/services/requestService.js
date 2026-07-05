@@ -8,7 +8,7 @@ export const createServiceRequest = async ({
   clientId, clientName, client_id, phone,
   serviceType, service_type, message, token_amount,
   applicationDetails, locationDetails, attachments,
-  paymentId, orderId
+  paymentId, orderId, pendingPayment = false
 }) => {
   const actualClientId = client_id || clientId;
   const actualServiceType = service_type || serviceType;
@@ -30,6 +30,8 @@ export const createServiceRequest = async ({
     return `SV-${year}-${String(newCount).padStart(6, '0')}`;
   });
 
+  const isExpert = actualServiceType === 'call_experts';
+
   // 1. Create the Service Request
   const reqRef = await addDoc(collection(db, 'service_requests'), {
     request_id,
@@ -41,33 +43,33 @@ export const createServiceRequest = async ({
     service_type: actualServiceType,
     serviceType: actualServiceType,
     message: message || '',
-    token_amount: actualToken,
+    token_amount: Number(actualToken),
     applicationDetails: applicationDetails || null,
     locationDetails: locationDetails || null,
     attachments: attachments || [],
     paymentId: paymentId || '',
     orderId: orderId || '',
-    status: 'pending',
+    status: pendingPayment ? 'pending_payment' : 'pending',
     created_at: serverTimestamp(),
   });
 
-  // 2. Create the Paid Invoice for Token
-  await addDoc(collection(db, 'invoices'), {
+  // 2. Create the Invoice for Token
+  const invRef = await addDoc(collection(db, 'invoices'), {
     request_id,
     client_id: actualClientId,
     client_name: clientName,
     client_phone: phone,
     invoice_type: 'advance',
     payment_stage: 'token',
-    token_amount: actualToken,
-    total_amount: actualToken,
-    advance_paid: actualToken,
-    paid_amount: actualToken,
-    balance_due: 0,
-    payment_status: 'paid',
-    status: 'paid',
-    notes: 'Token paid during service request',
-    items: [{ description: 'Token Advance for ' + actualServiceType, qty: 1, rate: actualToken }],
+    token_amount: Number(actualToken),
+    total_amount: Number(actualToken),
+    advance_paid: pendingPayment ? 0 : Number(actualToken),
+    paid_amount: pendingPayment ? 0 : Number(actualToken),
+    balance_due: pendingPayment ? Number(actualToken) : 0,
+    payment_status: pendingPayment ? 'pending' : 'paid',
+    status: pendingPayment ? 'partial' : 'paid',
+    notes: isExpert ? 'Payment for Expert Consultation' : 'Token paid during service request',
+    items: [{ description: isExpert ? 'Expert Consultation Fee' : 'Token Advance for ' + actualServiceType, qty: 1, rate: Number(actualToken) }],
     created_at: serverTimestamp(),
   });
 
@@ -101,8 +103,10 @@ export const createServiceRequest = async ({
     const promises = adminSnap.docs.map(adminDoc => 
       addDoc(collection(db, 'notifications'), {
         userId: adminDoc.id,
-        title: 'New Service Request & Payment',
-        message: `${clientName} requested ${actualServiceType} (ID: ${request_id}) and paid ₹${actualToken} token.`,
+        title: isExpert ? 'New Expert Consultation Booking' : 'New Service Request & Payment',
+        message: isExpert
+          ? `${clientName} booked an Expert Consultation and paid ₹${actualToken}.`
+          : `${clientName} requested ${actualServiceType} (ID: ${request_id}) and paid ₹${actualToken} token.`,
         read: false,
         createdAt: serverTimestamp()
       })
@@ -111,6 +115,8 @@ export const createServiceRequest = async ({
   } catch (err) {
     console.error("Failed to notify admins:", err);
   }
+
+  return { request_id, invoice_id: invRef.id, req_doc_id: reqRef.id };
 };
 
 

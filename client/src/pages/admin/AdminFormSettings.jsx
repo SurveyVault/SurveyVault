@@ -66,12 +66,69 @@ export default function AdminFormSettings() {
     try {
       await setDoc(doc(db, 'settings', 'service_request_form'), globalConfig);
       await setDoc(doc(db, 'settings', 'payment'), paymentConfig);
+      // Let's ensure we also save statuses if they weren't saved inline, but they are.
       alert('Global configuration saved.');
     } catch (err) {
       alert('Failed to save.');
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleFieldSave = (e) => {
+    e.preventDefault();
+    const { section, isNew, data } = editField;
+    const current = [...globalConfig[section]];
+    if (isNew) {
+      current.push(data);
+    } else {
+      const idx = current.findIndex(x => x.id === data.id);
+      if (idx !== -1) current[idx] = data;
+    }
+    setGlobalConfig({ ...globalConfig, [section]: current.sort((a,b) => a.order - b.order) });
+    setEditField(null);
+  };
+
+  const handleStatusSave = async (e) => {
+    e.preventDefault();
+    const current = [...requestStatuses];
+    let toSave = editStatus;
+    if (editStatus.isNew) {
+      const newId = editStatus.label.toLowerCase().replace(/\s/g, '_');
+      toSave = { ...editStatus, id: newId };
+      delete toSave.isNew;
+      current.push(toSave);
+    } else {
+      delete toSave.isNew;
+      const idx = current.findIndex(x => x.id === editStatus.id);
+      if (idx !== -1) current[idx] = toSave;
+    }
+    const sorted = current.sort((a,b) => a.order - b.order);
+    setRequestStatuses(sorted);
+    setEditStatus(null);
+    try {
+      await setDoc(doc(db, 'settings', 'request_statuses'), { statuses: sorted });
+    } catch(err) { 
+      console.error(err);
+      alert('Failed to save status.'); 
+    }
+  };
+
+  const handleDocRuleSave = async (e) => {
+    e.preventDefault();
+    const current = [...documentRules];
+    const idx = current.findIndex(x => x.id === editDocRule.id);
+    if (idx !== -1) current[idx] = { id: editDocRule.id, rules: editDocRule.rules };
+    else current.push({ id: editDocRule.id, rules: editDocRule.rules });
+    
+    setDocumentRules(current);
+    try {
+      await setDoc(doc(db, 'service_document_rules', editDocRule.id), { rules: editDocRule.rules });
+    } catch(err) { 
+      console.error(err);
+      alert('Failed to save rules.'); 
+    }
+    setEditDocRule(null);
   };
 
   const FieldRow = ({ f, idx, section }) => (
@@ -296,19 +353,32 @@ export default function AdminFormSettings() {
               <form onSubmit={handleDocRuleSave} className="p-6 space-y-6">
                 <div className="space-y-3 max-h-[40vh] overflow-y-auto pr-2 no-scrollbar">
                   {editDocRule.rules.map((r, i) => (
-                    <div key={i} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl relative flex flex-col gap-3">
-                       <button type="button" onClick={() => setEditDocRule({...editDocRule, rules: editDocRule.rules.filter((_, idx)=>idx!==i)})} className="absolute top-2 right-2 text-slate-300 hover:text-red-500"><X size={14}/></button>
-                       <input value={r.label} onChange={e => {
-                         const copy = [...editDocRule.rules]; copy[i].label = e.target.value; setEditDocRule({...editDocRule, rules: copy});
-                       }} placeholder="e.g. Aadhar Card" className="w-full p-2.5 text-xs font-bold border border-slate-200 rounded-xl outline-none" />
-                       <div className="flex items-center justify-between">
-                         <input value={r.accepts} onChange={e => {
-                           const copy = [...editDocRule.rules]; copy[i].accepts = e.target.value; setEditDocRule({...editDocRule, rules: copy});
-                         }} placeholder="image/*, .pdf" className="flex-1 p-2 text-[10px] font-mono border border-slate-200 rounded-lg outline-none mr-3" />
-                         <label className="flex items-center gap-2 text-[10px] font-black uppercase text-slate-500 whitespace-nowrap">
+                    <div key={i} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl relative flex flex-col gap-4">
+                       <button type="button" onClick={() => setEditDocRule({...editDocRule, rules: editDocRule.rules.filter((_, idx)=>idx!==i)})} className="absolute top-3 right-3 p-1 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"><X size={16}/></button>
+                       
+                       <div className="pr-8">
+                         <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Document Name</label>
+                         <input value={r.label} onChange={e => {
+                           const copy = [...editDocRule.rules]; copy[i].label = e.target.value; setEditDocRule({...editDocRule, rules: copy});
+                         }} placeholder="e.g. Aadhar Card" className="w-full p-2.5 text-xs font-bold border border-slate-200 rounded-xl outline-none focus:border-amber-400 bg-white" />
+                       </div>
+
+                       <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+                         <div className="flex-1">
+                           <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Accepted File Types</label>
+                           <select value={r.accepts} onChange={e => {
+                             const copy = [...editDocRule.rules]; copy[i].accepts = e.target.value; setEditDocRule({...editDocRule, rules: copy});
+                           }} className="w-full p-2.5 text-xs font-mono border border-slate-200 rounded-xl outline-none focus:border-amber-400 bg-white">
+                             <option value="*">Any File (*)</option>
+                             <option value="image/*">Images Only</option>
+                             <option value=".pdf">PDFs Only</option>
+                             <option value="image/*,.pdf">Images & PDFs</option>
+                           </select>
+                         </div>
+                         <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer sm:pb-2.5">
                            <input type="checkbox" checked={r.required} onChange={e => {
                               const copy = [...editDocRule.rules]; copy[i].required = e.target.checked; setEditDocRule({...editDocRule, rules: copy});
-                           }} className="w-4 h-4 rounded text-amber-500" /> Mandatory
+                           }} className="w-5 h-5 rounded text-amber-500" /> Mandatory
                          </label>
                        </div>
                     </div>

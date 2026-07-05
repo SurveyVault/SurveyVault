@@ -36,7 +36,8 @@ export function phoneToEmail(phone) {
 export async function hashPIN(phone, pin) {
   const digits = String(phone).replace(/\D/g, '');
   const local  = digits.startsWith('91') && digits.length === 12 ? digits.slice(2) : digits;
-  const buf    = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${local}:${pin}:sv2024`));
+  const salt = import.meta.env.VITE_PIN_SALT || 'sv2024';
+  const buf    = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${local}:${pin}:${salt}`));
   return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
 }
 

@@ -47,7 +47,7 @@ const Clients = () => {
       {/* Filters and Search */}
       <div className="bg-surface border border-border rounded-2xl p-4 shadow-subtle flex flex-col lg:flex-row gap-4 items-center justify-between">
         
-        <div className="flex bg-muted/50 p-1 rounded-xl w-full lg:w-auto overflow-x-auto">
+        <div className="flex bg-muted/50 p-1 rounded-xl w-full lg:w-auto overflow-x-auto no-scrollbar">
           {['All', 'Active', 'In-Progress', 'Inactive', 'Blocked'].map(f => (
             <button
               key={f}

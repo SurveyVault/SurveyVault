@@ -114,15 +114,32 @@ function AppLock({ onUnlock }) {
            <PINKeypad onKey={handlePINKey} disabled={loading} />
         </div>
 
-        <button onClick={async () => {
-          const creds = await BiometricService.authenticate();
-          if (creds) {
-            sessionStorage.setItem('sv_last_unlocked', Date.now().toString());
-            onUnlock();
-          }
-        }} className="flex items-center gap-2 text-primary font-bold text-sm mx-auto">
-          <Fingerprint size={20} /> Use Biometrics
-        </button>
+        <div className="flex flex-col gap-5 pt-2">
+          <button onClick={async () => {
+            const creds = await BiometricService.authenticate();
+            if (creds) {
+              sessionStorage.setItem('sv_last_unlocked', Date.now().toString());
+              onUnlock();
+            }
+          }} className="flex items-center justify-center gap-2 text-primary font-bold text-sm mx-auto hover:text-amber-600 transition-colors">
+            <Fingerprint size={20} /> Use Biometrics
+          </button>
+
+          <button 
+            onClick={() => {
+              import('../../services/firebase').then(({ auth }) => {
+                auth.signOut().then(() => {
+                  localStorage.removeItem('sv_user');
+                  sessionStorage.removeItem('sv_last_unlocked');
+                  window.location.reload();
+                });
+              });
+            }} 
+            className="text-slate-600 hover:text-red-600 text-sm font-bold underline underline-offset-4 transition-colors"
+          >
+            Forgot PIN? (Log out)
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -401,7 +418,7 @@ export default function Login() {
   // ─────────────────────────────────────────────────────────────────────────
   return (
     <div
-      className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 py-10 relative overflow-hidden"
+      className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 py-10 relative overflow-x-hidden overflow-y-auto"
       style={{ fontFamily: "'DM Sans', sans-serif" }}
     >
       {/* Background image */}
@@ -456,21 +473,29 @@ export default function Login() {
 
       <div className="relative w-full max-w-sm z-10">
         {/* Logo */}
-        <div className="flex items-center justify-center gap-3 mb-8">
-          <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
-            <MapIcon className="w-5 h-5 text-white" />
-          </div>
-          <div>
-            <span className="text-xl font-bold text-slate-900 tracking-tight block font-sora">
-              SURVEY<span className="text-amber-500">VAULT</span>
+        <div className="flex items-center justify-center gap-3.5 mb-8">
+          <img src="/logo.png" alt="SurveyVault Logo" className="w-12 h-12 object-contain drop-shadow-sm" />
+          <div className="flex flex-col justify-center text-left">
+            <span className="text-2xl font-extrabold text-slate-900 tracking-tight block font-sora leading-none">
+              Survey<span className="text-amber-500">Vault</span>
             </span>
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Enterprise Portal</span>
+            <span className="text-[9px] font-bold text-slate-500 uppercase tracking-widest mt-1.5">Powered by Bharat Land Surveyors</span>
           </div>
         </div>
 
         {/* ── STEP 1: Phone entry ─────────────────────────────────────────── */}
         {step === 'phone' && (
           <div className="bg-white border border-slate-200 rounded-3xl p-7 shadow-2xl shadow-slate-200/60">
+            {/* Login / Signup Tabs */}
+            <div className="flex bg-slate-100 p-1 rounded-xl mb-6 shadow-inner">
+              <Link to="/login" className="flex-1 text-center py-2.5 rounded-lg bg-white shadow-sm font-bold text-slate-900 text-sm">
+                Login
+              </Link>
+              <Link to="/signup" className="flex-1 text-center py-2.5 rounded-lg text-slate-500 font-bold hover:text-slate-700 hover:bg-slate-200/50 transition-colors text-sm">
+                Sign Up
+              </Link>
+            </div>
+
             <div className="mb-6">
               <h1 className="text-2xl font-bold text-slate-900 mb-1" style={{ fontFamily: "'Sora', sans-serif" }}>
                 Welcome back
@@ -558,13 +583,10 @@ export default function Login() {
                 ) : 'Continue →'}
               </button>
             </form>
-
-            <p className="text-center text-slate-400 text-sm mt-6">
-              New here?{' '}
-              <Link to="/signup" className="text-amber-500 hover:text-amber-400 font-semibold transition-colors">
-                Create account
-              </Link>
-            </p>
+            
+            <div className="mt-6 text-center text-sm text-slate-600 font-medium">
+              Don't have an account? <Link to="/signup" className="text-amber-500 font-bold hover:underline">Create account</Link>
+            </div>
           </div>
         )}
 
@@ -667,11 +689,16 @@ export default function Login() {
         </div>
       </div>
 
-      {/* Legal Links */}
-      <div className="relative z-10 flex flex-wrap justify-center gap-4 mt-8 text-xs text-slate-500 font-medium">
-        <Link to="/privacy-policy" className="hover:text-amber-500 transition-colors">Privacy Policy</Link>
-        <Link to="/terms" className="hover:text-amber-500 transition-colors">Terms & Conditions</Link>
-        <Link to="/delete-account" className="hover:text-amber-500 transition-colors">Delete Account</Link>
+      {/* Footer Links */}
+      <div className="relative z-10 flex flex-col items-center mt-10 gap-4 mb-4">
+        <div className="flex flex-wrap justify-center gap-4 text-xs text-slate-400 font-medium">
+          <Link to="/privacy-policy" className="hover:text-amber-500 transition-colors">Privacy Policy</Link>
+          <Link to="/terms" className="hover:text-amber-500 transition-colors">Terms & Conditions</Link>
+          <Link to="/delete-account" className="hover:text-amber-500 transition-colors">Delete Account</Link>
+        </div>
+        <div className="text-[10px] sm:text-xs text-slate-400 mt-2">
+          Designed & developed by <a href="https://virtechnologies.in" target="_blank" rel="noopener noreferrer" className="font-semibold text-slate-500 hover:text-amber-500 transition-colors">VIR Technologies</a>
+        </div>
       </div>
 
       {/* Admin Profile Modal */}

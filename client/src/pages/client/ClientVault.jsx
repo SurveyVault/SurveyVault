@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useOutletContext, useNavigate } from 'react-router-dom';
-import { CreditCard, ArrowDownRight, ArrowUpRight, History, X, IndianRupee, Search, Filter, TrendingUp, SearchX, CheckCircle2, Banknote, LayoutList } from 'lucide-react';
+import { CreditCard, ArrowDownRight, ArrowUpRight, History, X, IndianRupee, Search, Filter, TrendingUp, SearchX, CheckCircle2, Banknote, LayoutList, ChevronDown } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { initializeVaultPayment } from '../../services/paymentService';
 import { collection, query, where, onSnapshot, doc } from 'firebase/firestore';
 import { db } from '../../services/firebase';
@@ -26,6 +27,9 @@ export default function ClientVault() {
   
   const [walletDiscount, setWalletDiscount] = useState(10);
   const [activeTab, setActiveTab] = useState('invoices'); // 'invoices' or 'wallet'
+  
+  const [expandedTxn, setExpandedTxn] = useState(null);
+  const [expandedInv, setExpandedInv] = useState(null);
 
   // Filters and Sort
   const [searchTerm, setSearchTerm] = useState('');
@@ -369,82 +373,79 @@ export default function ClientVault() {
                <h3 className="text-lg font-bold text-slate-800 mb-2">No matches found</h3>
              </div>
            ) : (
-             <div className="overflow-x-auto">
-               <table className="w-full text-left border-collapse min-w-[1000px]">
-                 <thead>
-                   <tr className="bg-white border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                     <th className="px-6 py-4">Transaction Details</th>
-                     <th className="px-6 py-4">Date & Time</th>
-                     <th className="px-6 py-4">Type</th>
-                     <th className="px-6 py-4 text-right">Amount</th>
-                     <th className="px-6 py-4 text-right">Balance</th>
-                     <th className="px-6 py-4 text-center">Status</th>
-                   </tr>
-                 </thead>
-                 <tbody className="divide-y divide-slate-100">
+             <div className="flex flex-col divide-y divide-slate-100">
                    {filteredTxns.map(tx => {
                      const isCredit = ['Wallet Topup', 'Wallet Credit', 'Wallet Refund'].includes(tx.transaction_type);
                      return (
-                       <tr key={tx.id} className="hover:bg-slate-50 transition-colors group">
-                         <td className="px-6 py-4">
-                           <div className="flex items-center gap-4">
-                             <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${isCredit ? 'bg-emerald-100 text-emerald-600' : 'bg-rose-100 text-rose-600'}`}>
-                               {isCredit ? <ArrowDownRight size={20} /> : <ArrowUpRight size={20} />}
+                       <motion.div layout key={tx.id} className="hover:bg-slate-50 transition-colors group">
+                         <div 
+                           onClick={() => setExpandedTxn(expandedTxn === tx.id ? null : tx.id)}
+                           className="px-4 py-3 sm:px-6 sm:py-4 flex items-center justify-between cursor-pointer"
+                         >
+                           <div className="flex items-center gap-3 sm:gap-4">
+                             <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shrink-0 ${isCredit ? 'bg-emerald-100 text-emerald-600' : 'bg-rose-100 text-rose-600'}`}>
+                               {isCredit ? <ArrowDownRight size={18} /> : <ArrowUpRight size={18} />}
                              </div>
                              <div>
-                               <p className="text-xs font-mono text-slate-500 mb-0.5">#{tx.transaction_id || tx.id}</p>
-                               {tx.invoice_id ? (
-                                 <p className="text-sm font-semibold text-slate-800">Invoice Ref: #{tx.invoice_id.slice(0, 8).toUpperCase()}</p>
-                               ) : (
-                                 <p className="text-sm font-semibold text-slate-800">Wallet Top Up</p>
-                               )}
+                               <p className="text-sm sm:text-base font-bold text-slate-800 font-sora">
+                                 {tx.invoice_id ? `Invoice Ref: #${tx.invoice_id.slice(0, 8).toUpperCase()}` : 'Wallet Top Up'}
+                               </p>
+                               <p className="text-[10px] sm:text-xs text-slate-500 font-medium mt-0.5">
+                                 {new Date(resolveTimestamp(tx)).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })} • {tx.transaction_type}
+                               </p>
                              </div>
                            </div>
-                         </td>
-                         
-                         <td className="px-6 py-4">
-                           <p className="text-sm font-medium text-slate-700">
-                             {new Date(resolveTimestamp(tx)).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
-                           </p>
-                           <p className="text-xs text-slate-500 mt-0.5">
-                             {new Date(resolveTimestamp(tx)).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-                           </p>
-                         </td>
-   
-                         <td className="px-6 py-4">
-                           <span className="text-xs font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
-                             {tx.transaction_type}
-                           </span>
-                         </td>
-   
-                         <td className="px-6 py-4 text-right">
-                           <div className="flex flex-col items-end">
-                             <p className={`text-base font-black ${isCredit ? 'text-emerald-500' : 'text-rose-500'}`}>
-                               {isCredit ? '+' : '-'}₹{(tx.final_amount || tx.original_amount).toLocaleString('en-IN')}
-                             </p>
-                             {tx.discount_amount > 0 && (
-                               <p className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-100 mt-1 flex items-center gap-1 w-fit">
-                                 <CheckCircle2 size={10} /> Saved ₹{tx.discount_amount.toLocaleString('en-IN')}
+                           <div className="flex items-center gap-3 sm:gap-4">
+                             <div className="text-right">
+                               <p className={`text-sm sm:text-base font-black ${isCredit ? 'text-emerald-500' : 'text-rose-500'}`}>
+                                 {isCredit ? '+' : '-'}₹{(tx.final_amount || tx.original_amount).toLocaleString('en-IN')}
                                </p>
-                             )}
+                             </div>
+                             <ChevronDown className={`w-4 h-4 sm:w-5 sm:h-5 text-slate-400 transition-transform duration-300 ${expandedTxn === tx.id ? 'rotate-180 text-slate-800' : ''}`} />
                            </div>
-                         </td>
-   
-                         <td className="px-6 py-4 text-right">
-                           <p className="text-sm font-bold text-slate-800">₹{(tx.balance_after || 0).toLocaleString('en-IN')}</p>
-                         </td>
-   
-                         <td className="px-6 py-4 text-center">
-                           <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded border border-emerald-100 uppercase tracking-wider">
-                             <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full"></span>
-                             {tx.status || 'Completed'}
-                           </span>
-                         </td>
-                       </tr>
+                         </div>
+                         <AnimatePresence>
+                           {expandedTxn === tx.id && (
+                             <motion.div 
+                               initial={{ height: 0, opacity: 0 }}
+                               animate={{ height: 'auto', opacity: 1 }}
+                               exit={{ height: 0, opacity: 0 }}
+                               className="overflow-hidden bg-slate-50/50"
+                             >
+                               <div className="p-4 sm:px-6 pb-5 grid grid-cols-2 gap-4 text-sm border-t border-slate-100/50">
+                                 <div>
+                                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Transaction ID</p>
+                                   <p className="font-mono text-slate-700 font-semibold text-xs">#{tx.transaction_id || tx.id}</p>
+                                 </div>
+                                 <div>
+                                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Date & Time</p>
+                                   <p className="font-medium text-slate-700">{new Date(resolveTimestamp(tx)).toLocaleString('en-IN')}</p>
+                                 </div>
+                                 <div>
+                                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Status</p>
+                                   <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded border border-emerald-100 uppercase tracking-wider">
+                                     <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full"></span>
+                                     {tx.status || 'Completed'}
+                                   </span>
+                                 </div>
+                                 <div>
+                                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Balance After</p>
+                                   <p className="font-bold text-slate-800">₹{(tx.balance_after || 0).toLocaleString('en-IN')}</p>
+                                 </div>
+                                 {tx.discount_amount > 0 && (
+                                   <div className="col-span-2 mt-1">
+                                     <p className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1.5 rounded border border-emerald-100 flex items-center gap-1.5 w-fit">
+                                       <CheckCircle2 size={14} /> Discount Applied: Saved ₹{tx.discount_amount.toLocaleString('en-IN')}
+                                     </p>
+                                   </div>
+                                 )}
+                               </div>
+                             </motion.div>
+                           )}
+                         </AnimatePresence>
+                       </motion.div>
                      );
                    })}
-                 </tbody>
-               </table>
              </div>
            )
         ) : (
@@ -463,57 +464,75 @@ export default function ClientVault() {
               <h3 className="text-lg font-bold text-slate-800 mb-2">No matches found</h3>
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse min-w-[1000px]">
-                <thead>
-                  <tr className="bg-white border-b border-slate-100 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-                    <th className="px-6 py-4">Invoice Ref</th>
-                    <th className="px-6 py-4">Date</th>
-                    <th className="px-6 py-4">Status</th>
-                    <th className="px-6 py-4 text-right">Total Amount</th>
-                    <th className="px-6 py-4 text-right">Amount Paid</th>
-                    <th className="px-6 py-4 text-center">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
+            <div className="flex flex-col divide-y divide-slate-100">
                   {filteredInvoices.map(inv => {
                     const isPaid = inv.balance_due === 0;
                     return (
-                      <tr key={inv.id} className="hover:bg-slate-50 transition-colors group">
-                        <td className="px-6 py-4">
-                          <p className="text-sm font-semibold text-slate-800">#{inv.id.slice(0, 8).toUpperCase()}</p>
-                          <p className="text-[10px] text-slate-500 mt-1 uppercase tracking-wider">{inv.service_type || 'Project'}</p>
-                        </td>
-                        <td className="px-6 py-4">
-                          <p className="text-sm font-medium text-slate-700">
-                            {inv.created_at?.toDate ? inv.created_at.toDate().toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : ''}
-                          </p>
-                        </td>
-                        <td className="px-6 py-4">
-                           <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded border uppercase tracking-wider ${
-                             isPaid ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-amber-50 text-amber-600 border-amber-100'
-                           }`}>
-                             <span className={`w-1.5 h-1.5 rounded-full ${isPaid ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
-                             {inv.status || 'Pending'}
-                           </span>
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                          <p className="text-sm font-bold text-slate-800">{fmtINR(inv.total_amount)}</p>
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                          <p className={`text-sm font-bold ${isPaid ? 'text-emerald-600' : 'text-slate-800'}`}>{fmtINR(inv.advance_paid || 0)}</p>
-                          {inv.balance_due > 0 && <p className="text-[10px] text-amber-600 mt-0.5 font-bold">Due: {fmtINR(inv.balance_due)}</p>}
-                        </td>
-                        <td className="px-6 py-4 text-center">
-                           <button onClick={() => navigate('/client/invoice')} className="text-blue-600 hover:text-blue-700 font-bold text-xs bg-blue-50 px-3 py-1.5 rounded-lg border border-blue-100">
-                             View Details
-                           </button>
-                        </td>
-                      </tr>
+                      <motion.div layout key={inv.id} className="hover:bg-slate-50 transition-colors group">
+                        <div 
+                          onClick={() => setExpandedInv(expandedInv === inv.id ? null : inv.id)}
+                          className="px-4 py-3 sm:px-6 sm:py-4 flex items-center justify-between cursor-pointer"
+                        >
+                          <div className="flex items-center gap-3 sm:gap-4">
+                            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full flex items-center justify-center shrink-0 bg-blue-100 text-blue-600">
+                              <Banknote size={18} />
+                            </div>
+                            <div>
+                              <p className="text-sm sm:text-base font-bold text-slate-800 font-sora">
+                                #{inv.id.slice(0, 8).toUpperCase()}
+                              </p>
+                              <p className="text-[10px] sm:text-xs text-slate-500 font-medium mt-0.5">
+                                {inv.created_at?.toDate ? inv.created_at.toDate().toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }) : ''} • {inv.service_type || 'Project'}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3 sm:gap-4">
+                            <div className="text-right">
+                              <p className="text-sm sm:text-base font-black text-slate-800">{fmtINR(inv.total_amount)}</p>
+                            </div>
+                            <ChevronDown className={`w-4 h-4 sm:w-5 sm:h-5 text-slate-400 transition-transform duration-300 ${expandedInv === inv.id ? 'rotate-180 text-slate-800' : ''}`} />
+                          </div>
+                        </div>
+                        <AnimatePresence>
+                          {expandedInv === inv.id && (
+                            <motion.div 
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: 'auto', opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              className="overflow-hidden bg-slate-50/50"
+                            >
+                              <div className="p-4 sm:px-6 pb-5 grid grid-cols-2 gap-4 text-sm border-t border-slate-100/50">
+                                <div>
+                                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Status</p>
+                                  <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-1 rounded border uppercase tracking-wider ${
+                                    isPaid ? 'bg-emerald-50 text-emerald-600 border-emerald-100' : 'bg-amber-50 text-amber-600 border-amber-100'
+                                  }`}>
+                                    <span className={`w-1.5 h-1.5 rounded-full ${isPaid ? 'bg-emerald-500' : 'bg-amber-500'}`}></span>
+                                    {inv.status || 'Pending'}
+                                  </span>
+                                </div>
+                                <div>
+                                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Amount Paid</p>
+                                  <p className={`font-bold ${isPaid ? 'text-emerald-600' : 'text-slate-800'}`}>{fmtINR(inv.advance_paid || 0)}</p>
+                                </div>
+                                {inv.balance_due > 0 && (
+                                  <div>
+                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Balance Due</p>
+                                    <p className="font-bold text-amber-600">{fmtINR(inv.balance_due)}</p>
+                                  </div>
+                                )}
+                                <div className="col-span-2 mt-2">
+                                  <button onClick={() => navigate('/client/invoice')} className="text-blue-600 hover:text-blue-700 font-bold text-xs bg-blue-50 hover:bg-blue-100 px-4 py-2 rounded-lg border border-blue-200 transition-colors flex items-center justify-center w-full sm:w-max">
+                                    View Full Invoice
+                                  </button>
+                                </div>
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </motion.div>
                     );
                   })}
-                </tbody>
-              </table>
             </div>
           )
         )}

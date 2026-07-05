@@ -244,7 +244,7 @@ export default function CallExperts() {
           <div className="text-center py-8 text-slate-500 flex items-center justify-center gap-2">
             <span className="animate-spin text-lg">↻</span> Loading team...
           </div>
-        ) : !hasBooking && !isAdminView ? (
+        ) : !user?.expert_access_granted && !isAdminView ? (
           <div className="text-center py-10 bg-slate-50 border border-slate-200 border-dashed rounded-2xl">
             <div className="w-12 h-12 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center mx-auto mb-3">
               <ShieldCheck className="w-6 h-6" />
