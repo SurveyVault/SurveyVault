@@ -64,36 +64,38 @@ export async function processGoogleUser(user) {
           console.warn("Could not read old user doc during migration.", e);
         }
 
-        authLog('Found pre-registered profile:', oldUid, 'Migrating to new Google UID:', user.uid);
+        if (userData) {
+          authLog('Found pre-registered profile:', oldUid, 'Migrating to new Google UID:', user.uid);
 
-        const migratedData = {
-          ...(userData || {}),
-          uid: user.uid,
-          id: user.uid,
-          pending_auth_claim: false,
-        };
+          const migratedData = {
+            ...userData,
+            uid: user.uid,
+            id: user.uid,
+            pending_auth_claim: false,
+          };
 
-        // Create new doc with correct Google UID
-        await setDoc(userRef, migratedData);
+          // Create new doc with correct Google UID
+          await setDoc(userRef, migratedData);
 
-        // Update auth_users mapping
-        await setDoc(doc(db, 'auth_users', user.email), {
-          email: user.email,
-          uid: user.uid,
-          role: userData?.role || 'client',
-          status: userData?.status || 'active'
-        });
+          // Update auth_users mapping
+          await setDoc(doc(db, 'auth_users', user.email), {
+            email: user.email,
+            uid: user.uid,
+            role: userData?.role || 'client',
+            status: userData?.status || 'active'
+          });
 
-        // Also try to update auth_users for their phone if it exists
-        if (userData?.phone) {
-          try {
-            await updateDoc(doc(db, 'auth_users', userData.phone), { uid: user.uid });
-          } catch(e) {
-            console.warn("Could not update auth_users for phone", e);
+          // Also try to update auth_users for their phone if it exists
+          if (userData?.phone) {
+            try {
+              await updateDoc(doc(db, 'auth_users', userData.phone), { uid: user.uid });
+            } catch(e) {
+              console.warn("Could not update auth_users for phone", e);
+            }
           }
-        }
 
-        return { ...migratedData, isNewUser: false };
+          return { ...migratedData, isNewUser: false };
+        }
       }
 
       // If no pre-registered email found, create completely new profile
@@ -130,14 +132,15 @@ export async function processGoogleUser(user) {
       return { ...profileData, isNewUser: true };
     } else {
       authLog('Existing user signed in with Google:', user.email);
+      const data = userSnap.data() || {};
       await setDoc(doc(db, 'auth_users', user.email), {
         email: user.email,
         uid: user.uid,
-        role: userSnap.data().role,
-        status: userSnap.data().status
+        role: data.role || 'client',
+        status: data.status || 'active'
       }, { merge: true });
 
-      return { ...userSnap.data(), id: user.uid, isNewUser: false };
+      return { ...data, id: user.uid, isNewUser: false };
     }
   } catch (error) {
     authError('Process Google User Error:', error.message);

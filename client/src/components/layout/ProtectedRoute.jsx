@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { PageLoader } from "../common/Loader";
@@ -56,9 +55,8 @@ export default function ProtectedRoute({
   requiredRole,        // "admin" | "client" | undefined (any authenticated)
   allowedStatuses,     // string[] — e.g. ["active","in-progress"] — undefined = all
 }) {
-  const { user, userProfile, loading } = useAuth();
+  const { user, loading } = useAuth();
   const location = useLocation();
-  const redirected = useRef(false);
 
   // Still resolving auth state
   if (loading) {
@@ -70,21 +68,16 @@ export default function ProtectedRoute({
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  // Profile not yet loaded (edge case — show loader briefly)
-  if (!userProfile) {
-    return <PageLoader message="Loading profile…" />;
-  }
-
   // ── Role check ──────────────────────────────────────────────────────────────
-  if (requiredRole && userProfile.role !== requiredRole) {
+  if (requiredRole && user.role !== requiredRole) {
     // Wrong role → redirect to their own home
-    const home = userProfile.role === "admin" ? "/admin/dashboard" : "/client/dashboard";
+    const home = user.role === "admin" ? "/admin/dashboard" : "/client/dashboard";
     return <Navigate to={home} replace />;
   }
 
   // ── Status checks (client only) ─────────────────────────────────────────────
-  if (userProfile.role === "client") {
-    if (userProfile.status === "blocked") {
+  if (user.role === "client") {
+    if (user.status === "blocked") {
       return <AccessDenied reason="blocked" />;
     }
 
@@ -92,16 +85,11 @@ export default function ProtectedRoute({
     if (
       allowedStatuses &&
       allowedStatuses.length > 0 &&
-      !allowedStatuses.includes(userProfile.status)
+      !allowedStatuses.includes(user.status)
     ) {
       return <AccessDenied reason="inactive" />;
     }
   }
-
-  // ── Admin secret route guard ─────────────────────────────────────────────────
-  // Admin routes are prefixed /admin — non-admins caught by role check above.
-  // Extra: admins trying to access /admin must have come via the hidden route.
-  // No further checks needed; role check handles it.
 
   return children;
 }

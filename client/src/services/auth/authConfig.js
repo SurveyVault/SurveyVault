@@ -12,7 +12,7 @@ const IS_DEV = import.meta.env.VITE_AUTH_DEV_MODE === 'true';
 const IS_LOCALHOST =
   typeof window !== 'undefined' &&
   (window.location.hostname === 'localhost' ||
-   window.location.hostname === '127.0.0.1');
+    window.location.hostname === '127.0.0.1');
 
 export const AUTH_CONFIG = {
   /**

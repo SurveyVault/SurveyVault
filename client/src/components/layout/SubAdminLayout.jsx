@@ -1,9 +1,8 @@
 import { useState, useEffect } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { onAuthStateChanged } from 'firebase/auth';
-import { auth } from '../../services/firebase';
 import { subscribeToNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications } from '../../services/notificationService';
 import { logoutUser } from '../../services/authService';
+import useAuth from '../../hooks/useAuth';
 import { useSidebar } from '../../contexts/SidebarContext';
 import { Bell, CheckCheck, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -24,6 +23,7 @@ const NAV = [
 export default function SubAdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuth();
   const { isCollapsed, toggleCollapse, isMobileOpen, closeMobile, toggleMobile } = useSidebar();
 
   const [notifications, setNotifications] = useState([]);
@@ -31,18 +31,13 @@ export default function SubAdminLayout() {
 
   useEffect(() => {
     let unsubNotifs;
-    const unsubAuth = onAuthStateChanged(auth, (user) => {
-      if (user) {
-        unsubNotifs = subscribeToNotifications(user.uid, setNotifications);
-      } else {
-        if (unsubNotifs) unsubNotifs();
-      }
-    });
+    if (user?.uid) {
+      unsubNotifs = subscribeToNotifications(user.uid, setNotifications);
+    }
     return () => {
-      unsubAuth();
       if (unsubNotifs) unsubNotifs();
     };
-  }, []);
+  }, [user?.uid]);
 
   const unreadCount = notifications.filter(n => !n.read).length;
 

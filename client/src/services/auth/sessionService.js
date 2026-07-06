@@ -139,13 +139,16 @@ export async function getUserData(uid) {
  * @returns {Object|null} Firestore user data or null
  */
 export async function getUserDataByAuthUser(firebaseUser) {
+  console.log(`[TRACE] getUserDataByAuthUser: uid=${firebaseUser?.uid || 'null'}`);
   if (!firebaseUser) return null;
 
   // 1. Primary lookup by UID (fast path — covers 99% of cases)
   const docRef  = doc(db, 'users', firebaseUser.uid);
   const docSnap = await getDoc(docRef);
   if (docSnap.exists()) {
-    return { ...docSnap.data(), uid: firebaseUser.uid, id: firebaseUser.uid };
+    console.log(`[TRACE] getUserDataByAuthUser: Primary lookup success for ${firebaseUser.uid}`);
+    const data = docSnap.data();
+    return { ...data, role: data.role || 'client', uid: firebaseUser.uid, id: firebaseUser.uid };
   }
 
   // 2. Fallback: look up via auth_users for UID migration
@@ -203,14 +206,28 @@ export async function getUserDataByAuthUser(firebaseUser) {
  * @param {string} phone - 10-digit phone number
  * @returns {{ exists: boolean, status: string, userData: Object }}
  */
-export async function validatePhoneExists(phone) {
-  const authUserDoc = await getDoc(doc(db, 'auth_users', phone));
-  
-  if (!authUserDoc.exists()) {
-    throw new Error('No account found with this phone number. Please sign up first.');
-  }
+export async function validatePhoneExists(identifier) {
+  let authUserDoc;
+  let authData;
 
-  const authData = authUserDoc.data();
+  if (identifier.includes('@')) {
+    // Lookup by email
+    const { query, collection, where, getDocs } = await import('firebase/firestore');
+    const q = query(collection(db, 'auth_users'), where('email', '==', identifier));
+    const querySnapshot = await getDocs(q);
+    
+    if (querySnapshot.empty) {
+      throw new Error('No account found with this email. Please sign up first.');
+    }
+    authData = querySnapshot.docs[0].data();
+  } else {
+    // Lookup by phone (document ID)
+    authUserDoc = await getDoc(doc(db, 'auth_users', identifier));
+    if (!authUserDoc.exists()) {
+      throw new Error('No account found with this phone number. Please sign up first.');
+    }
+    authData = authUserDoc.data();
+  }
 
   // Blocked accounts: prevent login
   if (authData.status === 'blocked') {

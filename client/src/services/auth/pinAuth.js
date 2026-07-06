@@ -87,7 +87,13 @@ export async function signInWithPIN(identifier, pin) {
       const q = query(collection(db, 'auth_users'), where('email', '==', identifier));
       const querySnapshot = await getDocs(q);
       if (!querySnapshot.empty) {
-        phone = querySnapshot.docs[0].data().phone;
+        const uid = querySnapshot.docs[0].data().uid;
+        const userDoc = await getDoc(doc(db, 'users', uid));
+        if (userDoc.exists() && userDoc.data().phone) {
+          phone = userDoc.data().phone;
+        } else {
+          throw new Error('Account setup incomplete. No phone number attached to this email.');
+        }
       } else {
         throw new Error('No account found with this email.');
       }

@@ -104,7 +104,10 @@ export default function Navbar({ pendingRequests = 0, onMenuToggle, sidebarOpen 
   const pageTitle = PAGE_TITLES[location.pathname] || Object.entries(PAGE_TITLES).find(([k]) => location.pathname.startsWith(k))?.[1] || "BHARAT LAND SURVEYORS";
 
   return (
-    <header className="sticky top-0 left-0 right-0 z-40 h-16 bg-background/80 backdrop-blur-md border-b border-border shadow-subtle">
+    <header
+      className="sticky top-0 left-0 right-0 z-40 bg-background/80 backdrop-blur-md border-b border-border shadow-subtle transition-all"
+      style={{ paddingTop: 'max(env(safe-area-inset-top), 3rem)', paddingBottom: '0.75rem' }}
+    >
       <div className="h-full flex items-center justify-between px-4 sm:px-6">
 
         {/* Left — hamburger + title */}

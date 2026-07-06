@@ -33,7 +33,7 @@ export default function Landing() {
   if (loading || isAuthenticated) return null;
 
   return (
-    <div className="min-h-screen bg-background text-primary font-sans overflow-x-hidden isolate">
+    <div className="relative w-full max-w-[100vw] min-h-screen bg-background text-primary font-sans overflow-x-hidden isolate">
       
       {/* Topographic Background */}
       <div className="absolute inset-x-0 top-0 h-[900px] pointer-events-none -z-10">
@@ -50,7 +50,7 @@ export default function Landing() {
         className="fixed top-0 left-0 right-0 z-50 bg-background/80 backdrop-blur-xl border-b border-border/50 transition-all"
         style={{ paddingTop: 'max(env(safe-area-inset-top), 0.5rem)' }}
       >
-        <div className="max-w-7xl mx-auto px-2 sm:px-6 min-h-[3.5rem] flex items-center justify-between py-2 gap-0">
+        <div className="w-full px-4 sm:px-8 lg:px-12 xl:px-16 min-h-[3.5rem] flex items-center justify-between py-2 gap-0">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <img src="/logo.png" alt="SurveyVault Logo" className="w-8 h-8 sm:w-11 sm:h-11 object-contain shrink-0 drop-shadow-sm" />
             <div className="flex flex-col min-w-0 overflow-hidden justify-center">

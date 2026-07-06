@@ -129,5 +129,8 @@ export const subscribeToClientRequests = (clientId, callback) => {
   return onSnapshot(q, (snap) => {
     const requests = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     callback(requests);
+  }, (err) => {
+    console.error(`[RequestService] Subscription error for client ${clientId}:`, err);
+    callback([]);
   });
 };

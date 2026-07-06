@@ -1,9 +1,8 @@
 import { useState, useEffect } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation } from 'react-router-dom';
-import { onAuthStateChanged } from 'firebase/auth';
-import { auth } from '../../services/firebase';
 import { subscribeToNotifications, markNotificationRead, markAllNotificationsRead, deleteAllNotifications } from '../../services/notificationService';
 import { logoutUser } from '../../services/authService';
+import useAuth from '../../hooks/useAuth';
 import { useSidebar } from '../../contexts/SidebarContext';
 import {
   LayoutDashboard, Users, ClipboardList, CreditCard, Tag, 
@@ -32,6 +31,7 @@ const NAV = [
 export default function AdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user } = useAuth();
   const { isCollapsed, toggleCollapse, isMobileOpen, closeMobile, toggleMobile } = useSidebar();
 
   const [notifications, setNotifications] = useState([]);
@@ -39,18 +39,13 @@ export default function AdminLayout() {
 
   useEffect(() => {
     let unsubNotifs;
-    const unsubAuth = onAuthStateChanged(auth, (user) => {
-      if (user) {
-        unsubNotifs = subscribeToNotifications(user.uid, setNotifications);
-      } else {
-        if (unsubNotifs) unsubNotifs();
-      }
-    });
+    if (user?.uid) {
+      unsubNotifs = subscribeToNotifications(user.uid, setNotifications);
+    }
     return () => {
-      unsubAuth();
       if (unsubNotifs) unsubNotifs();
     };
-  }, []);
+  }, [user?.uid]);
 
   const unreadCount = notifications.filter(n => !n.read).length;
 
@@ -169,7 +164,7 @@ export default function AdminLayout() {
         {/* Sticky Header */}
         <header 
           className="sticky top-0 z-30 bg-surface/95 backdrop-blur-md shadow-sm border-b border-border px-4 md:px-6 flex items-center justify-between transition-all"
-          style={{ paddingTop: 'max(env(safe-area-inset-top), 0.75rem)', paddingBottom: '0.75rem', minHeight: '4rem' }}
+          style={{ paddingTop: 'max(env(safe-area-inset-top), 3rem)', paddingBottom: '1rem', minHeight: '4.5rem' }}
         >
           <div className="flex items-center gap-3 md:gap-4">
             <button onClick={toggleMobile} className="lg:hidden p-2 -ml-2 text-muted-foreground hover:bg-muted hover:text-foreground rounded-full active:scale-95 transition-all flex items-center justify-center">

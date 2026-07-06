@@ -10,5 +10,8 @@ export const subscribeToClientInvoices = (clientId, callback) => {
   return onSnapshot(q, (snap) => {
     const invoices = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
     callback(invoices);
+  }, (err) => {
+    console.error(`[InvoiceService] Subscription error for client ${clientId}:`, err);
+    callback([]); // Return empty array on error to prevent UI hanging
   });
 };

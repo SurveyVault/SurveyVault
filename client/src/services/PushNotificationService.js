@@ -1,6 +1,6 @@
 import { PushNotifications } from '@capacitor/push-notifications';
 import { Capacitor } from '@capacitor/core';
-import { doc, setDoc, arrayUnion } from 'firebase/firestore';
+import { doc, setDoc, arrayUnion, serverTimestamp } from 'firebase/firestore';
 import { db } from './firebase';
 
 /**
@@ -19,8 +19,16 @@ class PushNotificationService {
       return;
     }
 
+    if (!userId) {
+      console.warn('[Push] Cannot initialize without userId');
+      return;
+    }
+
     try {
-      // 1. Request permissions
+      // 1. Clean up old listeners to prevent duplicates
+      await PushNotifications.removeAllListeners();
+
+      // 2. Request permissions
       let permStatus = await PushNotifications.checkPermissions();
       if (permStatus.receive === 'prompt') {
         permStatus = await PushNotifications.requestPermissions();
@@ -31,32 +39,31 @@ class PushNotificationService {
         return;
       }
 
-      // 2. Register with FCM
+      // 3. Register with FCM
       await PushNotifications.register();
 
-      // 3. Listen for registration success (provides the token)
+      // 4. Listen for registration success (provides the token)
       PushNotifications.addListener('registration', async (token) => {
-        console.log('[Push] Token:', token.value);
+        console.log('[Push] Token registration success:', token.value);
         await this.saveTokenToFirestore(userId, token.value);
       });
 
-      // 4. Listen for registration errors
+      // 5. Listen for registration errors
       PushNotifications.addListener('registrationError', (error) => {
         console.error('[Push] Registration error:', error.error);
       });
 
-      // 5. Listen for incoming notifications (while app is in foreground)
+      // 6. Listen for incoming notifications (while app is in foreground)
       PushNotifications.addListener('pushNotificationReceived', (notification) => {
-        console.log('[Push] Received:', notification);
-        // You could trigger a local alert or update UI here
+        console.log('[Push] Notification received in foreground:', notification);
       });
 
-      // 6. Listen for notification actions (user tapped on notification)
+      // 7. Listen for notification actions (user tapped on notification)
       PushNotifications.addListener('pushNotificationActionPerformed', (notification) => {
-        console.log('[Push] Action performed:', notification);
-        // Navigate to a specific page if needed
+        console.log('[Push] Action performed on notification:', notification);
       });
 
+      console.log('[Push] Service initialized for user:', userId);
     } catch (e) {
       console.error('[Push] Initialization failed:', e);
     }
@@ -71,7 +78,7 @@ class PushNotificationService {
       await setDoc(userRef, {
         fcmTokens: arrayUnion(token),
         lastUsedToken: token,
-        updatedAt: new Date().toISOString()
+        updated_at: serverTimestamp()
       }, { merge: true });
       console.log('[Push] Token saved to Firestore.');
     } catch (e) {

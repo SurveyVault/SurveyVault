@@ -14,13 +14,16 @@ import { db } from './firebase';
  * @returns {Function} Unsubscribe function
  */
 export const subscribeToUser = (uid, callback) => {
+  console.log(`[TRACE] subscribeToUser: uid=${uid}`);
   const ref = doc(db, 'users', uid);
 
   const unsubscribe = onSnapshot(
     ref,
     (snap) => {
+      console.log(`[TRACE] subscribeToUser: Snapshot received for ${uid}, exists=${snap.exists()}`);
       if (snap.exists()) {
-        callback({ uid: snap.id, ...snap.data() });
+        const data = snap.data();
+        callback({ uid: snap.id, ...data, role: data.role || 'client' });
       }
     },
     (error) => {

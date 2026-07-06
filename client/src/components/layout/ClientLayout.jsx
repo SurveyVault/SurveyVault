@@ -1,10 +1,7 @@
 import { useState, useEffect } from 'react';
 import { NavLink, useNavigate, Outlet, useLocation } from 'react-router-dom';
-import { onAuthStateChanged } from 'firebase/auth';
 import { collection, query, where, onSnapshot, updateDoc, doc, writeBatch } from 'firebase/firestore';
-import { auth, db } from '../../services/firebase';
-import { subscribeToUser } from '../../services/userService';
-import { logoutUser } from '../../services/authService';
+import { db } from '../../services/firebase';
 import { getStatusConfig } from '../../utils/helpers';
 import { useSidebar } from '../../contexts/SidebarContext';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -15,6 +12,7 @@ import {
   ArrowLeft
 } from 'lucide-react';
 import UpdateBanner from './UpdateBanner';
+import useAuth from '../../hooks/useAuth';
 
 const NAV = [
   { to: '/client/dashboard',  label: 'Dashboard',  labelTe: 'డాష్‌బోర్డ్',  icon: <LayoutDashboard strokeWidth={2} className="w-5 h-5" /> },
@@ -30,32 +28,39 @@ const NAV = [
 ];
 
 export default function ClientLayout() {
+  console.log('[TRACE] ClientLayout: Rendering');
   const navigate = useNavigate();
   const location = useLocation();
-  const [user, setUser] = useState(null);
-  
+  const { user, logout } = useAuth();
+  console.log(`[TRACE] ClientLayout: user=${user?.uid || 'null'}`);
+
   const { isCollapsed, toggleCollapse, isMobileOpen, closeMobile, toggleMobile } = useSidebar();
 
   const [notifications, setNotifications] = useState([]);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
 
   useEffect(() => {
-    let unsubUser;
-    let unsubNotifs;
-    const unsubAuth = onAuthStateChanged(auth, (firebaseUser) => {
-      if (!firebaseUser) { navigate('/login', { replace: true }); return; }
-      unsubUser = subscribeToUser(firebaseUser.uid, setUser);
-      
-      const q = query(collection(db, 'notifications'), where('userId', '==', firebaseUser.uid));
+    let unsubNotifs = () => {};
+    let active = true;
+    if (user?.uid) {
+      const q = query(collection(db, 'notifications'), where('userId', '==', user.uid));
       unsubNotifs = onSnapshot(q, (snap) => {
+        if (!active) return;
         const notifs = snap.docs
           .map(d => ({ id: d.id, ...d.data() }))
           .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
         setNotifications(notifs);
+      }, (err) => {
+        if (!active) return;
+        console.error("[ClientLayout] Notifications subscription error:", err);
+        setNotifications([]);
       });
-    });
-    return () => { unsubAuth(); unsubUser?.(); unsubNotifs?.(); };
-  }, [navigate]);
+    }
+    return () => {
+      active = false;
+      unsubNotifs();
+    };
+  }, [user?.uid]);
 
   const markAsRead = async (id) => {
     try { await updateDoc(doc(db, 'notifications', id), { read: true }); } catch (e) { console.error(e); }
@@ -84,8 +89,15 @@ export default function ClientLayout() {
   const unreadCount = notifications.filter(n => !n.read).length;
 
   const handleLogout = async () => {
-    await logoutUser();
-    navigate('/login', { replace: true });
+    console.log('[TRACE] ClientLayout: handleLogout clicked');
+    try {
+      await logout();
+      navigate('/login', { replace: true });
+    } catch (e) {
+      console.error('[ClientLayout] Logout failed:', e);
+      // Force navigation anyway
+      navigate('/login', { replace: true });
+    }
   };
 
 
@@ -109,6 +121,7 @@ export default function ClientLayout() {
 
   return (
     <div className="min-h-screen bg-background flex font-sans">
+      {console.log('[TRACE] ClientLayout: Rendering UI structure')}
       {/* ── Sidebar (Desktop + Mobile Drawer) ── */}
       {/* Mobile Backdrop */}
       {isMobileOpen && (
@@ -226,7 +239,7 @@ export default function ClientLayout() {
         {/* Sticky Header */}
         <header 
           className="sticky top-0 z-30 bg-surface/95 backdrop-blur-md shadow-sm border-b border-border px-4 md:px-6 flex items-center justify-between transition-all"
-          style={{ paddingTop: 'max(env(safe-area-inset-top), 0.75rem)', paddingBottom: '0.75rem', minHeight: '4rem' }}
+          style={{ paddingTop: 'max(env(safe-area-inset-top), 3rem)', paddingBottom: '1rem', minHeight: '4.5rem' }}
         >
           <div className="flex items-center gap-3 md:gap-4">
             <button onClick={toggleMobile} className="lg:hidden p-2 -ml-2 text-muted-foreground hover:bg-muted hover:text-foreground rounded-full active:scale-95 transition-all flex items-center justify-center">

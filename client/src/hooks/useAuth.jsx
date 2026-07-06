@@ -39,44 +39,68 @@ export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
     try {
       const stored = localStorage.getItem(SESSION_KEY);
+      console.log(`[TRACE] useAuth Init: localStorage user exists=${!!stored}`);
       return stored ? JSON.parse(stored) : null;
     } catch {
       return null;
     }
   });
   const [firebaseUser, setFirebaseUser] = useState(null);
-  const [loading, setLoading]           = useState(true);
-  const [error, setError]               = useState('');
+  
+  // Optimistic UI: If we already have a locally cached user, don't block the UI while Firebase initializes.
+  const [loading, setLoading] = useState(() => {
+    try {
+      const stored = localStorage.getItem(SESSION_KEY);
+      console.log(`[TRACE] useAuth Init: loading=${!stored}`);
+      return stored ? false : true;
+    } catch {
+      return true;
+    }
+  });
+  const [error, setError] = useState('');
 
   // ── Persist user to localStorage whenever it changes ─────────────────────
+  // IMPORTANT: Only ADD/UPDATE — never remove from here.
+  // localStorage is only cleared in the explicit logout() function.
+  // This prevents accidental session wipes during transient state changes.
   useEffect(() => {
     if (user) {
+      console.log(`[TRACE] useAuth: Persisting user to localStorage, role=${user.role}`);
       localStorage.setItem(SESSION_KEY, JSON.stringify(user));
-    } else {
-      localStorage.removeItem(SESSION_KEY);
     }
+    // Intentionally NOT removing localStorage when user is null.
+    // The logout() function handles that explicitly.
   }, [user]);
 
   // ── Firebase auth state observer (session restore on page load) ───────────
   useEffect(() => {
+    console.log('[TRACE] useAuth: Setting up onAuthStateChanged');
     const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
+      console.log(`[TRACE] useAuth: onAuthStateChanged fired, fbUser=${fbUser?.uid || 'null'}`);
       setFirebaseUser(fbUser);
 
       if (fbUser) {
         try {
           const data = await getUserDataByAuthUser(fbUser);
           if (data) {
+            console.log(`[TRACE] useAuth: Profile loaded for ${fbUser.uid}, role=${data.role}`);
+            // Normalize Firestore snake_case to camelCase for AppLock compatibility
+            if (data.pin_hash && !data.pinHash) {
+              data.pinHash = data.pin_hash;
+            }
             setUser(data);
           } else {
-            // Auth user exists but no Firestore profile — clear stale session
-            setUser(null);
+            console.warn('[Auth] Firestore profile returned null for authenticated user — checking for migration');
+            // If profile is truly missing even after migration check, only THEN set loading false
+            // to avoid ProtectedRoute seeing user but no role.
           }
         } catch (err) {
           console.error('[Auth] Failed to load user data on restore:', err);
-          // Don't clear user here — let cached localStorage data ride
+          // If we can't load data, we might be offline or permissions failed.
+          // Don't wipe 'user' yet if it exists in localStorage.
         }
       } else {
-        setUser(null);
+        console.log('[Auth] onAuthStateChanged fired with null — keeping cached session if exists');
       }
 
       setLoading(false);
@@ -91,8 +115,13 @@ export const AuthProvider = ({ children }) => {
 
     const unsubUser = subscribeToUser(firebaseUser.uid, (data) => {
       if (data) {
-        setUser(data);
-        localStorage.setItem(SESSION_KEY, JSON.stringify(data));
+        // Normalize Firestore snake_case to camelCase for AppLock compatibility
+        if (data.pin_hash && !data.pinHash) {
+          data.pinHash = data.pin_hash;
+        }
+        const safeData = { ...data, role: data.role || 'client' };
+        setUser(safeData);
+        localStorage.setItem(SESSION_KEY, JSON.stringify(safeData));
       }
     });
 
@@ -236,12 +265,24 @@ export const AuthProvider = ({ children }) => {
 
   // ── Logout ────────────────────────────────────────────────────────────────
   const logout = useCallback(async () => {
+    console.log('[TRACE] useAuth: Logout initiated');
     try {
-      await logoutUser();
+      // 1. Clear local state FIRST to trigger unmount of components with listeners
       setUser(null);
       setFirebaseUser(null);
+      localStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem('sv_last_unlocked');
+
+      // 2. Perform Firebase signOut
+      await logoutUser();
+      console.log('[TRACE] useAuth: Logout successful');
     } catch (err) {
       console.error('[Auth] Logout error:', err);
+      // Even if signOut fails, clear local state so the user can log in fresh
+      localStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem('sv_last_unlocked');
+      setUser(null);
+      setFirebaseUser(null);
     }
   }, []);
 

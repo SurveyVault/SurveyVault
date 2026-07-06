@@ -175,6 +175,10 @@ export default function Profile() {
   const [linkingGoogle, setLinkingGoogle] = useState(false);
   const [biometricAvailable, setBiometricAvailable] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [appLockEnabled, setAppLockEnabled] = useState(() => {
+    const val = localStorage.getItem('applock_enabled');
+    return val !== 'false'; // Default to true unless explicitly disabled
+  });
   const [showBioSetup, setShowBioSetup] = useState(false);
   const [setupPin, setSetupPin] = useState('');
   const [setupError, setSetupError] = useState('');
@@ -418,6 +422,31 @@ export default function Profile() {
                   />
                 </div>
               ))}
+              {/* AppLock PIN Toggle */}
+              <div className="pt-4 border-t border-border flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-bold text-foreground flex items-center gap-2">
+                    <span className="w-4 h-4 text-primary bg-primary/10 rounded flex items-center justify-center text-[10px]">#</span>
+                    AppLock PIN
+                  </p>
+                  <p className="text-[10px] font-medium text-muted-foreground mt-0.5 tracking-wider">
+                    Require PIN after 5 minutes of inactivity
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const newVal = !appLockEnabled;
+                    setAppLockEnabled(newVal);
+                    localStorage.setItem('applock_enabled', newVal ? 'true' : 'false');
+                    showToast('success', newVal ? 'AppLock PIN enabled.' : 'AppLock PIN disabled.');
+                  }}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${appLockEnabled ? 'bg-primary' : 'bg-muted'}`}
+                >
+                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${appLockEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
+                </button>
+              </div>
+
               {/* Biometric Toggle */}
               {biometricAvailable && (
                 <div className="pt-4 border-t border-border flex items-center justify-between">

@@ -17,11 +17,18 @@ import { RecaptchaVerifier } from 'firebase/auth';
 import { auth } from '../firebase';
 import { AUTH_CONFIG, authLog, authWarn, authError } from './authConfig';
 
-// ── Module-level singleton state ───────────────────────────────────────────
-let _verifier   = null;   // The RecaptchaVerifier instance
-let _widgetId   = null;   // grecaptcha widget ID returned by render()
-let _isRendered = false;  // Has render() completed successfully?
-let _resetCount = 0;      // Hard-reset counter (prevents infinite loops)
+// ── Module-level singleton state (Attached to window for Vite HMR survival) ──
+let _verifier   = window.__sv_verifier || null;
+let _widgetId   = window.__sv_widgetId || null;
+let _isRendered = window.__sv_isRendered || false;
+let _resetCount = window.__sv_resetCount || 0;
+
+function updateState(v, w, r, c) {
+  _verifier = window.__sv_verifier = v;
+  _widgetId = window.__sv_widgetId = w;
+  _isRendered = window.__sv_isRendered = r;
+  _resetCount = window.__sv_resetCount = c;
+}
 
 // Firebase returns this sentinel widgetId when appVerificationDisabledForTesting = true
 const MOCK_WIDGET_ID = 1000000000000;
@@ -74,10 +81,7 @@ export function hardReset() {
   if (_verifier) {
     try { _verifier.clear(); } catch (_) { /* already cleared or not renderable */ }
   }
-  _verifier   = null;
-  _widgetId   = null;
-  _isRendered = false;
-  _resetCount++;
+  updateState(null, null, false, _resetCount + 1);
 }
 
 /**
@@ -138,17 +142,21 @@ async function initVerifier() {
   }
 
   const containerId = container.id || AUTH_CONFIG.recaptchaContainerId;
+  
+  // Crucial fix for "reCAPTCHA has already been rendered in this element"
+  // Clear any old iframe injected by a previous render or HMR
+  container.innerHTML = '';
+  
   authLog('Initializing new RecaptchaVerifier on container:', containerId);
 
-  _verifier = new RecaptchaVerifier(auth, containerId, {
+  const newVerifier = new RecaptchaVerifier(auth, containerId, {
     size: 'invisible',
     callback: () => {
       authLog('reCAPTCHA token resolved successfully');
     },
     'expired-callback': () => {
       authWarn('reCAPTCHA token expired — will refresh on next OTP send');
-      _isRendered = false;
-      _widgetId   = null;
+      updateState(_verifier, null, false, _resetCount);
     },
     'error-callback': (err) => {
       authError('reCAPTCHA error callback fired:', err);
@@ -159,21 +167,18 @@ async function initVerifier() {
   });
 
   try {
-    _widgetId   = await _verifier.render();
-    _isRendered = true;
-    _resetCount = 0;
+    const newWidgetId = await newVerifier.render();
+    updateState(newVerifier, newWidgetId, true, 0);
 
-    if (_widgetId === MOCK_WIDGET_ID) {
-      authLog('RecaptchaVerifier rendered (DEV MODE — mock widgetId:', _widgetId, ')');
+    if (newWidgetId === MOCK_WIDGET_ID) {
+      authLog('RecaptchaVerifier rendered (DEV MODE — mock widgetId:', newWidgetId, ')');
     } else {
-      authLog('RecaptchaVerifier rendered (widgetId:', _widgetId, ')');
+      authLog('RecaptchaVerifier rendered (widgetId:', newWidgetId, ')');
     }
   } catch (err) {
     authError('RecaptchaVerifier.render() failed:', err);
-    try { _verifier.clear(); } catch (_) {}
-    _verifier   = null;
-    _isRendered = false;
-    _widgetId   = null;
+    try { newVerifier.clear(); } catch (_) {}
+    updateState(null, null, false, _resetCount);
     throw new Error(
       'Failed to initialize the security check. Please refresh the page and try again.'
     );

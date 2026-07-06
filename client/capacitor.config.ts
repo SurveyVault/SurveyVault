@@ -4,7 +4,6 @@ const config: CapacitorConfig = {
   appId: 'com.thesurveyvault.app',
   appName: 'SurveyVault',
   webDir: 'dist',
-  bundledWebRuntime: false,
   server: {
     androidScheme: 'https',
     cleartext: false
@@ -28,10 +27,13 @@ const config: CapacitorConfig = {
       skipNativeAuth: false,
       providers: ["google.com", "phone"],
     },
+    PushNotifications: {
+      presentationOptions: ["badge", "sound", "alert"],
+    },
   },
   // Ensure Android status bar matches your brand color
   android: {
-    backgroundColor: "#1e40af"
+    backgroundColor: "#af941eff"
   }
 };
 

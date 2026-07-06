@@ -1,8 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { useEffect, useState, lazy, Suspense } from 'react';
-import { onAuthStateChanged } from 'firebase/auth';
-import { auth } from '../services/firebase';
-import { getUserDataByAuthUser } from '../services/authService';
 
 import Signup from '../pages/auth/Signup';
 import Login from '../pages/auth/Login';
@@ -10,6 +7,7 @@ import ForgotPassword from '../pages/auth/ForgotPassword';
 import OTPVerify from '../pages/auth/OTPVerify';
 import RecoverAccount from '../pages/auth/RecoverAccount';
 import VerifyEmailLink from '../pages/auth/VerifyEmailLink';
+import GoogleOnboarding from '../pages/auth/GoogleOnboarding';
 import Landing from '../pages/public/Landing';
 import ContactUs from '../pages/public/ContactUs';
 import PaymentStatus from '../pages/public/PaymentStatus';
@@ -56,11 +54,14 @@ const PageLoader = () => (
   </div>
 );
 
+import useAuth from '../hooks/useAuth';
 import { App as CapacitorApp } from '@capacitor/app';
 
 function ProtectedRoute({ children, requiredRole }) {
-  const [state, setState] = useState({ loading: true, user: null, role: null });
+  const { user, loading, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+
+  console.log(`[TRACE] ProtectedRoute: loading=${loading}, isAuthenticated=${isAuthenticated}, role=${user?.role}`);
 
   useEffect(() => {
     // Android Hardware Back Button Handler
@@ -69,8 +70,6 @@ function ProtectedRoute({ children, requiredRole }) {
       const isRoot = path === '/' || path === '/login' || path === '/client/dashboard' || path === '/admin/dashboard' || path === '/subadmin/dashboard';
       
       if (isRoot) {
-        // We could implement a double tap to exit here. 
-        // For now, if we are at root, we exit the app.
         CapacitorApp.exitApp();
       } else {
         navigate(-1);
@@ -82,22 +81,42 @@ function ProtectedRoute({ children, requiredRole }) {
     };
   }, [navigate]);
 
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
-      if (!firebaseUser) { setState({ loading: false, user: null, role: null }); return; }
-      const userData = await getUserDataByAuthUser(firebaseUser);
-      setState({ loading: false, user: firebaseUser, role: userData?.role || null });
-    });
-    return () => unsub();
-  }, []);
-  if (state.loading) return <PageLoader />;
-  if (!state.user) return <Navigate to="/login" replace />;
-  if (requiredRole && state.role !== requiredRole) {
-    if (state.role === 'admin') return <Navigate to="/admin/dashboard" replace />;
-    if (state.role === 'subadmin') return <Navigate to="/subadmin/dashboard" replace />;
+  if (loading) {
+    console.log('[TRACE] ProtectedRoute: loading=true, rendering PageLoader');
+    return <PageLoader />;
+  }
+
+  if (!isAuthenticated) {
+    console.log('[TRACE] ProtectedRoute: NOT authenticated, redirecting to /login');
+    return <Navigate to="/login" replace />;
+  }
+
+  const role = user?.role;
+  console.log(`[TRACE] ProtectedRoute: Evaluating role "${role}" against required "${requiredRole}"`);
+
+  if (!role) {
+    console.log('[TRACE] ProtectedRoute: User authenticated but role missing (still loading profile). Rendering PageLoader.');
+    return <PageLoader />;
+  }
+
+  if (requiredRole && role !== requiredRole) {
+    console.log(`[TRACE] ProtectedRoute: Role mismatch. Required=${requiredRole}, Actual=${role}`);
+    if (role === 'admin') return <Navigate to="/admin/dashboard" replace />;
+    if (role === 'subadmin') return <Navigate to="/subadmin/dashboard" replace />;
     import('../services/authService').then(({ logoutUser }) => logoutUser().catch(() => {}));
     return <Navigate to="/login" replace />;
   }
+
+  // Intercept new clients who haven't completed onboarding
+  if (role === 'client' && user?.profile_completed === false) {
+    const currentPath = window.location.pathname;
+    if (currentPath !== '/onboarding') {
+      console.log('[TRACE] ProtectedRoute: Profile incomplete, redirecting to /onboarding');
+      return <Navigate to="/onboarding" replace />;
+    }
+  }
+  
+  console.log('[TRACE] ProtectedRoute: Success, rendering children');
   return children;
 }
 
@@ -107,6 +126,7 @@ export default function AppRoutes() {
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/signup" element={<Signup />} />
+          <Route path="/onboarding" element={<GoogleOnboarding />} />
           <Route path="/login" element={<Login />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/recover-account" element={<RecoverAccount />} />

@@ -14,6 +14,7 @@ import { db } from '../../services/firebase';
 import { motion } from 'framer-motion';
 
 export default function Dashboard() {
+  console.log('[TRACE] Dashboard: Rendering');
   const { user } = useOutletContext();
   const navigate = useNavigate();
   const [invoices, setInvoices] = useState([]);
@@ -22,9 +23,19 @@ export default function Dashboard() {
   const [requestStatuses, setRequestStatuses] = useState([]);
 
   useEffect(() => {
+    console.log(`[TRACE] Dashboard Effect: user=${user?.uid || 'null'}`);
     if (!user?.uid) return;
-    const unsubInv = subscribeToClientInvoices(user.uid, setInvoices);
-    const unsubReq = subscribeToClientRequests(user.uid, setRequests);
+
+    let active = true;
+    let unsubInv = () => {};
+    let unsubReq = () => {};
+
+    unsubInv = subscribeToClientInvoices(user.uid, (data) => {
+      if (active) setInvoices(data);
+    });
+    unsubReq = subscribeToClientRequests(user.uid, (data) => {
+      if (active) setRequests(data);
+    });
     
     // Subscribe to recent wallet transactions
     console.log(`[DEBUG] Dashboard: Subscribing to wallet_transactions for user_id: ${user.uid} (Limit 3)`);
@@ -35,27 +46,41 @@ export default function Dashboard() {
       limit(3)
     );
     const unsubTxns = onSnapshot(qTxns, snap => {
+      if (!active) return;
       console.log(`[DEBUG] Dashboard: Snapshot received. Documents fetched: ${snap.docs.length}`);
       setWalletTxns(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, err => {
+      if (!active) return;
+      console.error("[Dashboard] Wallet transactions subscription error:", err);
+      setWalletTxns([]);
     });
 
     const fetchConfig = async () => {
       try {
         const statusDoc = await getDoc(doc(db, 'settings', 'request_statuses'));
-        if (statusDoc.exists() && statusDoc.data().statuses) {
+        if (active && statusDoc.exists() && statusDoc.data().statuses) {
           setRequestStatuses(statusDoc.data().statuses);
         }
       } catch (err) { console.error(err); }
     };
     fetchConfig();
 
-    return () => { unsubInv(); unsubReq(); unsubTxns(); };
+    return () => {
+      active = false;
+      unsubInv();
+      unsubReq();
+      unsubTxns();
+    };
   }, [user?.uid]);
 
-  if (!user) return <DashboardSkeleton />;
+  if (!user) {
+    console.log('[TRACE] Dashboard: No user in outlet context, rendering skeleton');
+    return <DashboardSkeleton />;
+  }
 
+  console.log('[TRACE] Dashboard: Rendering full UI');
   const statusCfg = getStatusConfig(user.status);
-  
+
   const totalInvoiced = invoices.reduce((sum, inv) => sum + (inv.total_amount || 0), 0);
   const totalPaid = invoices.reduce((sum, inv) => sum + (inv.advance_paid || inv.paid_amount || 0), 0);
   const remainingDue = totalInvoiced - totalPaid;

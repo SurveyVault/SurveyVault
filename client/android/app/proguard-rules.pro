@@ -15,6 +15,9 @@
 -keep class com.google.android.gms.auth.** { *; }
 -keep class com.google.firebase.** { *; }
 
+# Facebook (Ignore missing classes if not using Facebook Login)
+-dontwarn com.facebook.**
+
 # If your project uses WebView with JS, uncomment the following
 # and specify the fully qualified class name to the JavaScript interface
 # class:

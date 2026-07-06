@@ -290,7 +290,7 @@ export default function ForgotPassword() {
   return (
     <div
       className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 py-10 relative overflow-hidden"
-      style={{ fontFamily: "'DM Sans', sans-serif" }}
+      style={{ fontFamily: "'DM Sans', sans-serif", paddingTop: 'max(env(safe-area-inset-top), 2.5rem)' }}
     >
       {/* Background */}
       <div className="absolute inset-0 pointer-events-none z-0">

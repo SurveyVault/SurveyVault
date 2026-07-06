@@ -13,9 +13,9 @@
 
 import { useState, useEffect } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
-import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
+import { signInAnonymously } from 'firebase/auth';
 import { doc, setDoc } from 'firebase/firestore';
-import { Shield, Clock, CheckCircle2, Fingerprint, Map as MapIcon, X, Info } from 'lucide-react';
+import { Shield, Clock, CheckCircle2, Fingerprint, Map as MapIcon, X, Info, Eye, EyeOff } from 'lucide-react';
 import { auth, db } from '../../services/firebase';
 import { signInWithPIN, validatePhoneExists, getUserDataByAuthUser } from '../../services/authService';
 import useAuth from '../../hooks/useAuth';
@@ -25,26 +25,29 @@ import { Preferences } from '@capacitor/preferences';
 import { sendWelcomeEmail } from '../../services/emailService';
 
 function AppLock({ onUnlock }) {
+  console.log('[TRACE] AppLock: Mounting');
+  const { user, logout } = useAuth();
   const [pin, setPin] = useState('');
+  const [showPin, setShowPin] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [user, setUser] = useState(null);
 
   useEffect(() => {
-    const svUser = localStorage.getItem('sv_user');
-    if (svUser) setUser(JSON.parse(svUser));
-
     // Try biometric immediately
     const tryBio = async () => {
+      console.log('[TRACE] AppLock: Checking biometrics');
       const enabled = await BiometricService.isEnabled();
       if (enabled) {
         try {
+          console.log('[TRACE] AppLock: Attempting biometric auth');
           const creds = await BiometricService.authenticate();
           if (creds) {
-            sessionStorage.setItem('sv_last_unlocked', Date.now().toString());
+            console.log('[TRACE] AppLock: Biometric auth success');
             onUnlock();
           }
-        } catch (e) {}
+        } catch (e) {
+          console.error('[TRACE] AppLock: Biometric auth error', e);
+        }
       }
     };
     tryBio();
@@ -52,7 +55,6 @@ function AppLock({ onUnlock }) {
 
   useEffect(() => {
     const handleGlobalKey = (e) => {
-      // Don't intercept if user is typing in another input (though AppLock covers everything)
       if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
       
       if (e.key === 'Backspace' || e.key === 'Delete') {
@@ -65,7 +67,7 @@ function AppLock({ onUnlock }) {
     };
     window.addEventListener('keydown', handleGlobalKey);
     return () => window.removeEventListener('keydown', handleGlobalKey);
-  }, [pin, loading]); // Need pin dependency because handlePINKey uses it
+  }, [pin, loading]);
 
   const handlePINKey = (key) => {
     setError('');
@@ -78,17 +80,41 @@ function AppLock({ onUnlock }) {
   };
 
   const verify = async (val) => {
+    if (loading) return;
+    console.log('[TRACE] AppLock verify: PIN length =', val.length);
     setLoading(true);
+    setError('');
+    
     try {
-      // Basic local verification or minimal Firebase check
-      // For speed, we rely on the stored session being valid and just check PIN hash if available
-      // But for total security, we re-auth
-      if (user?.uid) {
-        // Simplified: Since they are already "logged in", we just need to unlock the UI
-        sessionStorage.setItem('sv_last_unlocked', Date.now().toString());
-        onUnlock();
+      // INSTAGRAM-STYLE INSTANT OFFLINE VERIFICATION
+      // We check the PIN instantly and locally without network requests.
+      if (user?.pinHash && user?.phone) {
+        console.log('[TRACE] AppLock verify: Performing offline hash check');
+        // We have the user's PIN hash stored securely from their initial login
+        const { hashPIN } = await import('../../services/authService');
+        const enteredHash = await hashPIN(user.phone, val);
+        
+        if (enteredHash === user.pinHash) {
+          console.log('[TRACE] AppLock verify: Offline check SUCCESS');
+          onUnlock();
+          return;
+        } else {
+          console.log('[TRACE] AppLock verify: Offline check FAIL');
+          setError('Invalid PIN');
+          setPin('');
+          setLoading(false);
+          return;
+        }
       }
+      
+      console.log('[TRACE] AppLock verify: No pinHash/phone found, falling back to instant unlock');
+      // Fallback: If user is logged in but doesn't have a pinHash (e.g., Google Sign-In)
+      // or legacy users before pinHash was added to the profile, we trust the device lock.
+      // They don't have a PIN to verify against anyway.
+      onUnlock();
+      
     } catch (e) {
+      console.error('[TRACE] AppLock verify: Error:', e);
       setError('Invalid PIN');
       setPin('');
     } finally {
@@ -107,8 +133,17 @@ function AppLock({ onUnlock }) {
            <p className="text-slate-500 text-sm">Enter PIN to continue</p>
         </div>
 
-        <PINDots value={pin} />
-        {error && <p className="text-red-500 text-xs font-bold">{error}</p>}
+        <div className="relative flex justify-center">
+          <PINDots value={pin} showPin={showPin} />
+          <button 
+            type="button" 
+            onClick={() => setShowPin(!showPin)}
+            className="absolute -right-6 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-slate-600 transition-colors"
+          >
+            {showPin ? <EyeOff size={20} /> : <Eye size={20} />}
+          </button>
+        </div>
+        {error && <p className="text-red-500 text-xs font-bold -mt-4">{error}</p>}
 
         <div className="pt-4">
            <PINKeypad onKey={handlePINKey} disabled={loading} />
@@ -116,9 +151,10 @@ function AppLock({ onUnlock }) {
 
         <div className="flex flex-col gap-5 pt-2">
           <button onClick={async () => {
+            console.log('[TRACE] AppLock: Biometric button clicked');
             const creds = await BiometricService.authenticate();
             if (creds) {
-              sessionStorage.setItem('sv_last_unlocked', Date.now().toString());
+              console.log('[TRACE] AppLock: Manual biometric auth success');
               onUnlock();
             }
           }} className="flex items-center justify-center gap-2 text-primary font-bold text-sm mx-auto hover:text-amber-600 transition-colors">
@@ -126,14 +162,15 @@ function AppLock({ onUnlock }) {
           </button>
 
           <button 
-            onClick={() => {
-              import('../../services/firebase').then(({ auth }) => {
-                auth.signOut().then(() => {
-                  localStorage.removeItem('sv_user');
-                  sessionStorage.removeItem('sv_last_unlocked');
-                  window.location.reload();
-                });
-              });
+            onClick={async () => {
+              if (logout) {
+                await logout();
+                window.location.reload();
+              } else {
+                localStorage.removeItem('sv_user');
+                sessionStorage.removeItem('sv_last_unlocked');
+                window.location.reload();
+              }
             }} 
             className="text-slate-600 hover:text-red-600 text-sm font-bold underline underline-offset-4 transition-colors"
           >
@@ -180,20 +217,22 @@ function PINKeypad({ onKey, disabled }) {
 }
 
 // ── PIN Dots Display ───────────────────────────────────────────────────────
-function PINDots({ value, maxLen = 4 }) {
+function PINDots({ value, maxLen = 4, showPin = false }) {
   return (
-    <div className="flex items-center justify-center gap-4 my-2">
+    <div className="flex items-center justify-center gap-3 my-2">
       {Array.from({ length: maxLen }).map((_, i) => (
         <div
           key={i}
           className={`
-            w-4 h-4 rounded-full border-2 transition-all duration-200
+            w-12 h-14 flex items-center justify-center rounded-xl border-2 transition-all duration-200 font-bold text-2xl text-slate-800
             ${i < value.length
-              ? 'bg-amber-400 border-amber-400 scale-110'
-              : 'bg-transparent border-slate-300'
+              ? 'border-amber-400 bg-amber-50 shadow-sm scale-105'
+              : 'border-slate-200 bg-transparent'
             }
           `}
-        />
+        >
+          {i < value.length ? (showPin ? value[i] : '•') : ''}
+        </div>
       ))}
     </div>
   );
@@ -222,19 +261,18 @@ export default function Login() {
   const [lastLoggedInUser, setLastLoggedInUser] = useState(null);
 
   // ── Auto-redirect if already logged in ───────────────────────────────────
+  const { isAuthenticated, user: authUser } = useAuth();
+  
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (fbUser) => {
-      if (fbUser) {
-        const userData = await getUserDataByAuthUser(fbUser);
-        if (userData) {
-          navigate(userData.role === 'admin' ? '/admin/dashboard' : '/client/dashboard', { replace: true });
-          return;
-        }
-      }
+    if (isAuthenticated && authUser) {
+      const role = authUser.role;
+      if (role === 'admin') navigate('/admin/dashboard', { replace: true });
+      else if (role === 'subadmin') navigate('/subadmin/dashboard', { replace: true });
+      else navigate('/client/dashboard', { replace: true });
+    } else {
       setCheckingAuth(false);
-    });
-    return () => unsub();
-  }, [navigate]);
+    }
+  }, [isAuthenticated, authUser, navigate]);
 
   // Check biometric availability
   useEffect(() => {
@@ -439,23 +477,8 @@ export default function Login() {
         </div>
       )}
 
-      {/* DGPS Badge */}
-      <div className="absolute top-5 left-4 z-40">
-        <div className="bg-gradient-to-br from-amber-400 to-amber-600 text-slate-900 rounded-2xl p-3 shadow-xl shadow-amber-500/30 transform -rotate-3 hover:rotate-0 transition-transform border-2 border-white max-w-[140px]">
-          <div className="flex items-center justify-center gap-1.5 mb-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-            <p className="font-bold text-[9px] text-slate-800 tracking-widest uppercase" style={{ fontFamily: "'Sora', sans-serif" }}>
-              Available
-            </p>
-          </div>
-          <p className="font-extrabold text-xs text-white text-center leading-snug drop-shadow-sm">
-            DGPS &amp; ETS MACHINES<br />FOR RENT
-          </p>
-        </div>
-      </div>
-
       {/* Admin avatar */}
-      <div className="absolute top-5 right-4 z-40 flex flex-col items-center">
+      <div className="absolute right-4 z-40 flex flex-col items-center" style={{ top: 'max(env(safe-area-inset-top), 3rem)' }}>
         <button
           onClick={() => setShowAdminModal(true)}
           className="w-12 h-12 rounded-full border-2 border-amber-400 p-0.5 hover:scale-105 transition-transform shadow-md bg-white"
