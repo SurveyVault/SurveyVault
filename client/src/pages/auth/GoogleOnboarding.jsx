@@ -138,7 +138,7 @@ export default function GoogleOnboarding() {
     setError('');
     setLoading(true);
     try {
-      await verifyOTP(code);
+      await verifyOTP(code, true);
       setStep(3);
     } catch (err) {
       setError(err.code === 'auth/invalid-verification-code' ? 'Incorrect OTP.' : err.message || 'Verification failed.');

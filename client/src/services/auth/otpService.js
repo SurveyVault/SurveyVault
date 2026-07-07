@@ -9,7 +9,7 @@
  * - Translates Firebase error codes to user-friendly messages
  */
 
-import { signInWithPhoneNumber, PhoneAuthProvider, signInWithCredential } from 'firebase/auth';
+import { signInWithPhoneNumber, PhoneAuthProvider, signInWithCredential, linkWithCredential } from 'firebase/auth';
 import { auth } from '../firebase';
 import { getVerifier, hardReset } from './recaptchaService';
 import { AUTH_CONFIG, authLog, authError } from './authConfig';
@@ -148,9 +148,10 @@ export async function sendOTP(phone, ignoreCooldown = false) {
  * Verify the OTP entered by the user.
  *
  * @param {string} otp - 6-digit OTP string
+ * @param {boolean} isLinking - If true, links the phone credential to the current user instead of signing in
  * @returns {import('firebase/auth').User} Firebase Auth user object
  */
-export async function verifyOTP(otp) {
+export async function verifyOTP(otp, isLinking = false) {
   if (!_confirmationResult && !_nativeVerificationId) {
     throw new Error(
       'No active OTP session. Please go back and request a new OTP.'
@@ -158,20 +159,31 @@ export async function verifyOTP(otp) {
   }
 
   try {
-    authLog('Verifying OTP...');
+    authLog(`Verifying OTP... ${isLinking ? '(Linking)' : '(Sign In)'}`);
+    let userCredential;
     
     if (Capacitor.getPlatform() !== 'web' && _nativeVerificationId) {
       const credential = PhoneAuthProvider.credential(_nativeVerificationId, otp);
-      const userCredential = await signInWithCredential(auth, credential);
+      if (isLinking && auth.currentUser) {
+        userCredential = await linkWithCredential(auth.currentUser, credential);
+      } else {
+        userCredential = await signInWithCredential(auth, credential);
+      }
       _nativeVerificationId = null;
       authLog('Native OTP verified in JS SDK, uid:', userCredential.user.uid);
       return userCredential.user;
     }
 
-    const result = await _confirmationResult.confirm(otp);
+    const credential = PhoneAuthProvider.credential(_confirmationResult.verificationId, otp);
+    if (isLinking && auth.currentUser) {
+      userCredential = await linkWithCredential(auth.currentUser, credential);
+    } else {
+      userCredential = await signInWithCredential(auth, credential);
+    }
+    
     _confirmationResult = null; // Clear session on success
-    authLog('OTP verified, uid:', result.user.uid);
-    return result.user;
+    authLog('OTP verified, uid:', userCredential.user.uid);
+    return userCredential.user;
   } catch (err) {
     authError('verifyOTP error:', err.code, err.message);
 
