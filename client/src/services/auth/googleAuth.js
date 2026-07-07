@@ -140,7 +140,13 @@ export async function processGoogleUser(user) {
         status: data.status || 'active'
       }, { merge: true });
 
-      return { ...data, id: user.uid, isNewUser: false };
+      return { 
+        ...data, 
+        uid: user.uid,
+        id: user.uid, 
+        role: data.role || 'client',
+        isNewUser: false 
+      };
     }
   } catch (error) {
     authError('Process Google User Error:', error.message);

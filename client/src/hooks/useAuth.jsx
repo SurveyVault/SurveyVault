@@ -282,9 +282,19 @@ export const AuthProvider = ({ children }) => {
       localStorage.removeItem(SESSION_KEY);
       sessionStorage.removeItem('sv_last_unlocked');
 
+      // Wait a tiny bit to allow React to process the state update
+      // and unsubscribe any active Firestore listeners before we kill the auth session.
+      // This prevents the "Missing or insufficient permissions" error log.
+      await new Promise(resolve => setTimeout(resolve, 50));
+
       // 2. Perform Firebase signOut
       await logoutUser();
       console.log('[TRACE] useAuth: Logout successful');
+
+      // Force a full page reload to the login screen.
+      // This guarantees the app clears all memory, contexts, and lingering state
+      // preventing issues where the user is bounced back into the dashboard.
+      window.location.href = '/login';
     } catch (err) {
       console.error('[Auth] Logout error:', err);
       // Even if signOut fails, clear local state so the user can log in fresh
@@ -292,6 +302,7 @@ export const AuthProvider = ({ children }) => {
       sessionStorage.removeItem('sv_last_unlocked');
       setUser(null);
       setFirebaseUser(null);
+      window.location.href = '/login';
     }
   }, []);
 

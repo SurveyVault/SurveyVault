@@ -107,11 +107,11 @@ function ProtectedRoute({ children, requiredRole }) {
     return <Navigate to="/login" replace />;
   }
 
-  // Intercept new clients who haven't completed onboarding
-  if (role === 'client' && user?.profile_completed === false) {
+  // Intercept new clients who haven't completed onboarding or are missing critical profile data
+  if (role === 'client' && (user?.profile_completed === false || !user?.phone || !user?.pinHash)) {
     const currentPath = window.location.pathname;
     if (currentPath !== '/onboarding') {
-      console.log('[TRACE] ProtectedRoute: Profile incomplete, redirecting to /onboarding');
+      console.log('[TRACE] ProtectedRoute: Profile incomplete or missing critical data, redirecting to /onboarding');
       return <Navigate to="/onboarding" replace />;
     }
   }

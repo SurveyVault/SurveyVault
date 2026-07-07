@@ -13,11 +13,6 @@ export default function BrandLogo({ className = '', hideSubtitle = false, collap
           <span className="text-[#0f172a]">Survey</span>
           <span className="text-[#f59e0b]">Vault</span>
         </div>
-        {!hideSubtitle && (
-          <span className="text-[0.55rem] font-bold text-slate-500 tracking-[0.08em] mt-0.5 whitespace-nowrap">
-            POWERED BY BHARAT LAND SURVEYORS
-          </span>
-        )}
       </div>
     </div>
   );
