@@ -108,7 +108,8 @@ function ProtectedRoute({ children, requiredRole }) {
   }
 
   // Intercept new clients who haven't completed onboarding or are missing critical profile data
-  if (role === 'client' && (user?.profile_completed === false || !user?.phone || !user?.pinHash)) {
+  const hasPinHash = !!(user?.pinHash || user?.pin_hash);
+  if (role === 'client' && (user?.profile_completed === false || !user?.phone || !hasPinHash)) {
     const currentPath = window.location.pathname;
     if (currentPath !== '/onboarding') {
       console.log('[TRACE] ProtectedRoute: Profile incomplete or missing critical data, redirecting to /onboarding');

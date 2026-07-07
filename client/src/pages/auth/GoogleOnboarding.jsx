@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { sendOTP, verifyOTP, createPINAccount, validatePhoneExists } from '../../services/authService';
+import { sendOTP, verifyOTP, validatePhoneExists, hashPIN } from '../../services/authService';
 import { Shield, Map as MapIcon, Fingerprint } from 'lucide-react';
 import useAuth from '../../hooks/useAuth';
 import BiometricService from '../../services/BiometricService';
@@ -115,6 +115,12 @@ export default function GoogleOnboarding() {
     }
   };
 
+  const handleOtpKeyDown = (index, e) => {
+    if (e.key === 'Backspace' && !otp[index] && index > 0) {
+      otpRefs.current[index - 1]?.focus();
+    }
+  };
+
   const handleOtpChange = (index, value) => {
     if (!/^\d*$/.test(value)) return;
     const updated = [...otp];
@@ -187,11 +193,16 @@ export default function GoogleOnboarding() {
     }
     setLoading(true);
     try {
-      // 1. Create PIN Account
-      const { pinHash } = await createPINAccount(phone, p1, user.email);
+      // For Google-authenticated users, we do NOT call createPINAccount.
+      // createPINAccount tries to create a Firebase Auth email/password account
+      // using the user's real email — but that email already belongs to the
+      // Google Auth provider, causing auth/email-already-in-use then auth/invalid-credential.
+      // Instead, we just hash the PIN and store it directly in Firestore.
+      const pinHash = await hashPIN(phone, p1);
 
-      // 2. Update Firestore profile
-      const userRef = doc(db, 'users', user.id);
+      // Update Firestore profile with phone + PIN hash
+      const userId = user.uid || user.id;
+      const userRef = doc(db, 'users', userId);
       await updateDoc(userRef, {
         phone: phone,
         pin_hash: pinHash,
@@ -199,15 +210,20 @@ export default function GoogleOnboarding() {
         status: 'active'
       });
 
-      // 3. Update auth_users with phone linking
-      await updateDoc(doc(db, 'auth_users', user.email), {
-        status: 'active'
-      });
-      // Try linking phone in auth_users as well (requires a new doc creation or update)
+      // Update auth_users with phone linking
+      try {
+        await updateDoc(doc(db, 'auth_users', user.email), {
+          status: 'active'
+        });
+      } catch (e) {
+        console.warn('[GoogleOnboarding] Could not update auth_users for email:', e);
+      }
+
+      // Link phone in auth_users as well
       const { setDoc } = await import('firebase/firestore');
       await setDoc(doc(db, 'auth_users', phone), {
         email: user.email,
-        uid: user.id,
+        uid: userId,
         role: 'client',
         status: 'active'
       }, { merge: true });
@@ -220,6 +236,7 @@ export default function GoogleOnboarding() {
         finishOnboarding();
       }
     } catch (err) {
+      console.error('[GoogleOnboarding] handleCreateAccount error:', err);
       setError(err.message || 'Failed to complete setup.');
     } finally {
       setLoading(false);
