@@ -129,13 +129,17 @@ function AppContent() {
   }
 
   console.log(`[TRACE] AppContent Render: isLocked=${isLocked}, user=${!!user}`);
+  const hasPin = user && (user.pinHash || user.pin_hash);
+  const isProfileComplete = user && user.profile_completed !== false;
+  const shouldShowLock = isLocked && user && hasPin && isProfileComplete;
+
   return (
     <>
       <ErrorBoundary>
         <AppRoutes />
       </ErrorBoundary>
 
-      {isLocked && user && (
+      {shouldShowLock && (
         <AppLock onUnlock={() => {
           console.log('[TRACE] AppContent: AppLock onUnlock triggered');
           sessionStorage.setItem('sv_last_unlocked', Date.now().toString());

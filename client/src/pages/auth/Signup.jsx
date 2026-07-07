@@ -98,6 +98,17 @@ export default function Signup() {
     return () => clearInterval(timerRef.current);
   }, []);
 
+  // Auto-redirect if already logged in (handles Google Redirect loops)
+  const { isAuthenticated, user: authUser } = useAuth();
+  useEffect(() => {
+    if (isAuthenticated && authUser) {
+      const role = authUser.role;
+      if (role === 'admin') navigate('/admin/dashboard', { replace: true });
+      else if (role === 'subadmin') navigate('/subadmin/dashboard', { replace: true });
+      else navigate('/client/dashboard', { replace: true });
+    }
+  }, [isAuthenticated, authUser, navigate]);
+
   const startResendTimer = () => {
     setResendTimer(60);
     clearInterval(timerRef.current);
