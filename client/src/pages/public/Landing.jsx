@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import useAuth from '../../hooks/useAuth';
 import AdminProfileModal from '../../components/common/AdminProfileModal';
 import Footer from '../../components/common/Footer';
+import BrandLogo from '../../components/common/BrandLogo';
 
 export default function Landing() {
   const [showAdminModal, setShowAdminModal] = useState(false);
@@ -52,11 +53,7 @@ export default function Landing() {
       >
         <div className="w-full px-4 sm:px-8 lg:px-12 xl:px-16 min-h-[3.5rem] flex items-center justify-between py-2 gap-0">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <img src="/logo.png" alt="SurveyVault Logo" className="w-8 h-8 sm:w-11 sm:h-11 object-contain shrink-0 drop-shadow-sm" />
-            <div className="flex flex-col min-w-0 overflow-hidden justify-center">
-              <span className="text-[11px] sm:text-base font-extrabold text-primary font-sora leading-tight truncate tracking-tight">SurveyVault</span>
-              <span className="text-[7px] sm:text-[9.5px] font-semibold text-slate-500 tracking-widest leading-none truncate mt-0.5">POWERED BY BHARAT LAND SURVEYORS</span>
-            </div>
+            <BrandLogo />
           </div>
           <div className="flex items-center gap-1 sm:gap-4 shrink-0">
             <Link to="/login" className="text-[10px] sm:text-sm font-semibold text-slate-600 hover:text-primary hover:bg-slate-100 px-1 sm:px-1.5 py-1.5 rounded-lg transition-all whitespace-nowrap">

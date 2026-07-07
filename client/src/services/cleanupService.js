@@ -1,5 +1,5 @@
 import { collection, query, where, getDocs, writeBatch, doc } from 'firebase/firestore';
-import { db } from './firebase';
+import { db, auth } from './firebase';
 
 /**
  * Cleanup Service
@@ -7,6 +7,8 @@ import { db } from './firebase';
  */
 export async function runInactiveUserCleanup() {
   try {
+    if (!auth.currentUser) return; // Prevent running if user is logged out
+
     const usersRef = collection(db, 'users');
     // Only query users who are 'new'
     const q = query(usersRef, where('status', '==', 'new'));

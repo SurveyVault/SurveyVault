@@ -12,8 +12,8 @@ export default function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8 xl:gap-12 mb-16">
           <div className="lg:col-span-4 xl:col-span-4 md:pr-8">
             <div className="flex items-center gap-3.5 mb-6">
-              <div className="w-10 h-10 bg-slate-800/80 border border-slate-700/50 rounded-xl flex items-center justify-center shadow-lg backdrop-blur-sm">
-                <MapIcon className="w-5 h-5 text-amber-500" />
+              <div className="w-10 h-10 rounded-xl flex items-center justify-center shadow-lg">
+                <img src="/logo.png" alt="Logo" className="w-full h-full object-contain drop-shadow-md rounded-xl" />
               </div>
               <div className="flex flex-col">
                 <span className="text-[15px] font-bold text-white font-sora leading-tight tracking-wide">BHARAT LAND</span>

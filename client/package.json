@@ -26,6 +26,7 @@
     "@capgo/capacitor-native-biometric": "^5.1.1",
     "@google/generative-ai": "^0.24.1",
     "@hello-pangea/dnd": "^18.0.1",
+    "axios": "^1.18.1",
     "browser-image-compression": "^2.0.2",
     "clsx": "^2.1.1",
     "date-fns": "^4.4.0",

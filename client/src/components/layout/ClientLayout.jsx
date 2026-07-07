@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import UpdateBanner from './UpdateBanner';
 import useAuth from '../../hooks/useAuth';
+import BrandLogo from '../common/BrandLogo';
 
 const NAV = [
   { to: '/client/dashboard',  label: 'Dashboard',  labelTe: 'డాష్‌బోర్డ్',  icon: <LayoutDashboard strokeWidth={2} className="w-5 h-5" /> },
@@ -148,13 +149,7 @@ export default function ClientLayout() {
               <X strokeWidth={2.5} className="w-5 h-5" />
             </button>
 
-            <div className={`rounded-xl bg-primary flex items-center justify-center flex-shrink-0 shadow-sm transition-all duration-300 ${isCollapsed ? 'w-10 h-10' : 'w-12 h-12 mb-3'}`}>
-              <MapIcon strokeWidth={2.5} className={`text-primary-foreground transition-all duration-300 ${!isCollapsed ? 'w-6 h-6' : 'w-5 h-5'}`} />
-            </div>
-            <div className={`flex flex-col items-center text-center transition-all duration-200 overflow-hidden ${isCollapsed ? 'opacity-0 h-0 m-0 pointer-events-none' : 'opacity-100 h-auto'}`}>
-              <span className="text-sm font-bold text-foreground tracking-wide leading-tight font-sora">BHARAT LAND</span>
-              <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest mt-0.5">SURVEYORS</span>
-            </div>
+            <BrandLogo collapsed={isCollapsed} hideSubtitle={true} />
           </div>
 
           {/* User info */}

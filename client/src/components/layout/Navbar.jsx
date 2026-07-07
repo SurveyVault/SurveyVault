@@ -122,10 +122,10 @@ export default function Navbar({ pendingRequests = 0, onMenuToggle, sidebarOpen 
 
           <div className="flex items-center gap-3">
             <div
-              className="hidden sm:flex w-8 h-8 rounded-lg bg-primary items-center justify-center shadow-sm cursor-pointer"
+              className="hidden sm:flex w-8 h-8 rounded-lg items-center justify-center cursor-pointer"
               onClick={() => navigate(isAdmin ? "/admin/dashboard" : "/client/dashboard")}
             >
-              <MapIcon strokeWidth={2.5} className="w-4 h-4 text-primary-foreground" />
+              <img src="/logo.png" alt="Logo" className="w-full h-full object-contain drop-shadow-sm rounded-lg" />
             </div>
             <div>
               <h1 className="text-sm font-semibold text-foreground font-sora leading-tight">{pageTitle}</h1>

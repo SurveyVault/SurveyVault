@@ -16,22 +16,20 @@ export default function SplashScreen() {
           <div className="absolute inset-0 bg-primary/20 blur-xl rounded-full" />
           <ShieldCheck className="w-24 h-24 text-primary relative z-10" />
         </div>
-        <motion.h1 
+        <motion.div 
           initial={{ y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ delay: 0.2, duration: 0.5 }}
-          className="text-3xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent mb-2"
+          className="flex flex-col items-center mb-2"
         >
-          SurveyVault
-        </motion.h1>
-        <motion.p
-          initial={{ y: 20, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ delay: 0.3, duration: 0.5 }}
-          className="text-muted-foreground text-sm tracking-widest uppercase"
-        >
-          Secure Platform
-        </motion.p>
+          <div className="text-4xl font-bold font-sora leading-none flex items-center tracking-tight mb-2">
+            <span className="text-[#0f172a]">Survey</span>
+            <span className="text-[#f59e0b]">Vault</span>
+          </div>
+          <span className="text-[0.7rem] font-bold text-slate-500 tracking-[0.08em] uppercase">
+            POWERED BY BHARAT LAND SURVEYORS
+          </span>
+        </motion.div>
       </motion.div>
 
       {/* Loading indicator */}

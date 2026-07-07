@@ -112,9 +112,8 @@ export default function InvoicePrint() {
         <div className="grid grid-cols-12 border-b-2 border-black">
           {/* Left: Logo & Company Address */}
           <div className="col-span-6 border-r-2 border-black p-3 flex gap-4">
-            <div className="w-24 h-24 shrink-0 flex flex-col items-center justify-center border-2 border-dashed border-gray-300 text-gray-400">
-               <span className="font-bold text-lg text-blue-800">BHARAT</span>
-               <span className="text-[6px] tracking-widest text-center mt-1">LAND SURVEYORS</span>
+            <div className="w-24 h-24 shrink-0 flex items-center justify-center">
+               <img src="/logo.png" alt="SurveyVault Logo" className="w-full h-full object-contain drop-shadow-sm" />
             </div>
             <div>
               <h2 className="text-sm font-bold text-black mb-1">BHARAT LAND SURVEYORS</h2>

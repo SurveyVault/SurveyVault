@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
 import { CountBadge } from "../common/Badge";
+import BrandLogo from "../common/BrandLogo";
 import { 
   LayoutDashboard, Users, ClipboardList, CreditCard, Tag, 
   Layers, Folder, FileText, Receipt, User, X, Map as MapIcon
@@ -131,12 +132,7 @@ export default function Sidebar({ open, onClose, pendingRequests = 0 }) {
       >
         {/* Mobile header (logo) */}
         <div className="lg:hidden flex items-center justify-between px-5 py-4 border-b border-border flex-shrink-0 bg-surface">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center shadow-sm">
-              <MapIcon strokeWidth={2.5} className="w-4 h-4 text-primary-foreground" />
-            </div>
-            <span className="text-sm font-semibold text-foreground font-sora">BHARAT LAND SURVEYORS</span>
-          </div>
+          <BrandLogo hideSubtitle={true} className="scale-90 origin-left" />
           <button
             onClick={onClose}
             className="w-8 h-8 rounded-md hover:bg-muted active:scale-95 flex items-center justify-center transition-all text-muted-foreground"

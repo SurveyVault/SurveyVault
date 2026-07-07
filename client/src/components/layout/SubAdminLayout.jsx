@@ -23,7 +23,7 @@ const NAV = [
 export default function SubAdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { isCollapsed, toggleCollapse, isMobileOpen, closeMobile, toggleMobile } = useSidebar();
 
   const [notifications, setNotifications] = useState([]);
@@ -54,8 +54,12 @@ export default function SubAdminLayout() {
   };
 
   const handleLogout = async () => {
-    await logoutUser();
-    navigate('/login', { replace: true });
+    try {
+      await logout();
+      navigate('/login', { replace: true });
+    } catch (error) {
+      console.error(error);
+    }
   };
 
   const SidebarContent = () => (

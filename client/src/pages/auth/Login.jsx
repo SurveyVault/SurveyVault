@@ -22,6 +22,7 @@ import useAuth from '../../hooks/useAuth';
 import AdminProfileModal from '../../components/common/AdminProfileModal';
 import BiometricService from '../../services/BiometricService';
 import { Preferences } from '@capacitor/preferences';
+import BrandLogo from '../../components/common/BrandLogo';
 import { sendWelcomeEmail } from '../../services/emailService';
 
 function AppLock({ onUnlock }) {
@@ -126,11 +127,14 @@ function AppLock({ onUnlock }) {
     <div className="fixed inset-0 z-[9999] bg-white flex flex-col items-center justify-center p-6">
       <div className="w-full max-w-xs space-y-8 text-center">
         <div className="flex flex-col items-center gap-3">
-           <div className="w-16 h-16 rounded-2xl bg-primary flex items-center justify-center shadow-lg shadow-primary/20">
-             <MapIcon className="w-8 h-8 text-white" />
+           <img src="/logo.png" alt="SurveyVault" className="w-16 h-16 object-contain drop-shadow-xl rounded-2xl" />
+           <div className="flex flex-col items-center text-center">
+             <div className="text-2xl font-bold font-sora leading-none flex items-center tracking-tight mb-1">
+               <span className="text-[#0f172a]">Survey</span>
+               <span className="text-[#f59e0b]">Vault</span>
+             </div>
+             <p className="text-slate-500 text-sm">Enter PIN to continue</p>
            </div>
-           <h2 className="text-xl font-bold text-slate-900 font-sora">App Locked</h2>
-           <p className="text-slate-500 text-sm">Enter PIN to continue</p>
         </div>
 
         <div className="relative flex justify-center">
@@ -496,14 +500,8 @@ export default function Login() {
 
       <div className="relative w-full max-w-sm z-10">
         {/* Logo */}
-        <div className="flex items-center justify-center gap-3.5 mb-8">
-          <img src="/logo.png" alt="SurveyVault Logo" className="w-12 h-12 object-contain drop-shadow-sm" />
-          <div className="flex flex-col justify-center text-left">
-            <span className="text-2xl font-extrabold text-slate-900 tracking-tight block font-sora leading-none">
-              Survey<span className="text-amber-500">Vault</span>
-            </span>
-            <span className="text-[9px] font-bold text-slate-500 uppercase tracking-widest mt-1.5">Powered by Bharat Land Surveyors</span>
-          </div>
+        <div className="flex items-center justify-center mb-8">
+          <BrandLogo />
         </div>
 
         {/* ── STEP 1: Phone entry ─────────────────────────────────────────── */}

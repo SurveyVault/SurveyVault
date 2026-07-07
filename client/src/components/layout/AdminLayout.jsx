@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import UpdateBanner from './UpdateBanner';
+import BrandLogo from '../common/BrandLogo';
 
 const NAV = [
   { to: '/admin/dashboard', label: 'Dashboard', icon: <LayoutDashboard strokeWidth={2} className="w-4.5 h-4.5" /> },
@@ -31,7 +32,7 @@ const NAV = [
 export default function AdminLayout() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const { isCollapsed, toggleCollapse, isMobileOpen, closeMobile, toggleMobile } = useSidebar();
 
   const [notifications, setNotifications] = useState([]);
@@ -62,8 +63,12 @@ export default function AdminLayout() {
   };
 
   const handleLogout = async () => {
-    await logoutUser();
-    navigate('/login', { replace: true });
+    try {
+      await logout();
+      navigate('/login', { replace: true });
+    } catch (error) {
+      console.error(error);
+    }
   };
 
   return (
@@ -94,13 +99,7 @@ export default function AdminLayout() {
             </button>
 
             <button onClick={() => { navigate('/admin/dashboard'); closeMobile(); }} className="flex flex-col items-center justify-center overflow-hidden">
-              <div className={`w-10 h-10 rounded-xl bg-primary flex items-center justify-center flex-shrink-0 shadow-sm transition-all duration-300 ${!isCollapsed ? 'mb-3 w-12 h-12' : ''}`}>
-                <MapIcon strokeWidth={2.5} className={`text-primary-foreground transition-all duration-300 ${!isCollapsed ? 'w-6 h-6' : 'w-5 h-5'}`} />
-              </div>
-              <div className={`flex flex-col items-center text-center transition-all duration-200 overflow-hidden ${isCollapsed ? 'opacity-0 h-0 m-0 pointer-events-none' : 'opacity-100 h-auto'}`}>
-                <span className="text-sm font-bold text-foreground tracking-wide leading-tight font-sora">SURVEYVAULT</span>
-                <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest mt-0.5">ENTERPRISE</span>
-              </div>
+              <BrandLogo collapsed={isCollapsed} hideSubtitle={true} />
             </button>
           </div>
 
