@@ -365,7 +365,14 @@ export default function Login() {
 
     setLoading(true);
     try {
-      await validatePhoneExists(identifier);  // Throws if not found or blocked
+      const authData = await validatePhoneExists(identifier);
+      
+      if (!authData.pin_hash) {
+        setError('You signed up with Google. Please click "Continue with Google" above to log in.');
+        setLoading(false);
+        return;
+      }
+      
       setStep('pin');
     } catch (err) {
       setError(err.message);

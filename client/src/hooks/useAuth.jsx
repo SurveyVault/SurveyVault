@@ -28,7 +28,7 @@ import {
   hashPIN,
   signInWithGoogle,
 } from '../services/authService';
-import { sendWelcomeEmail } from '../services/emailService';
+
 
 const SESSION_KEY = 'sv_user';
 const AuthContext = createContext();
@@ -185,7 +185,7 @@ export const AuthProvider = ({ children }) => {
       localStorage.setItem('sv_user', JSON.stringify({ uid: userData.uid, role: userData.role }));
       
       if (userData.isNewUser && userData.email) {
-        sendWelcomeEmail(userData.email, userData.name).catch(console.error);
+
       }
       
       return { success: true, role: userData.role, isNewUser: userData.isNewUser };
@@ -212,7 +212,7 @@ export const AuthProvider = ({ children }) => {
       const userData = await createUserInFirestore(uid, { name, phone, email, pinHash });
 
       if (email) {
-        sendWelcomeEmail(email, name).catch(console.error);
+
       }
 
       setUser({ ...userData, uid });

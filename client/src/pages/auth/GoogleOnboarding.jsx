@@ -5,7 +5,7 @@ import { Shield, Map as MapIcon, Fingerprint } from 'lucide-react';
 import useAuth from '../../hooks/useAuth';
 import BiometricService from '../../services/BiometricService';
 import { Preferences } from '@capacitor/preferences';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, updateDoc, setDoc } from 'firebase/firestore';
 import { db } from '../../services/firebase';
 
 const KEYS = ['1','2','3','4','5','6','7','8','9','','0','⌫'];
@@ -203,12 +203,12 @@ export default function GoogleOnboarding() {
       // Update Firestore profile with phone + PIN hash
       const userId = user.uid || user.id;
       const userRef = doc(db, 'users', userId);
-      await updateDoc(userRef, {
+      await setDoc(userRef, {
         phone: phone,
         pin_hash: pinHash,
         profile_completed: true,
         status: 'active'
-      });
+      }, { merge: true });
 
       // Update auth_users with phone linking
       try {
@@ -220,7 +220,6 @@ export default function GoogleOnboarding() {
       }
 
       // Link phone in auth_users as well
-      const { setDoc } = await import('firebase/firestore');
       await setDoc(doc(db, 'auth_users', phone), {
         email: user.email,
         uid: userId,

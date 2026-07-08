@@ -21,8 +21,9 @@ import {
 import { signOut } from 'firebase/auth';
 import { auth, db } from '../firebase';
 import { authLog, authError } from './authConfig';
+import { Capacitor } from '@capacitor/core';
 
-const ADMIN_PHONE = import.meta.env.VITE_ADMIN_PHONE || '9999999999';
+const ADMIN_PHONE = import.meta.env.VITE_ADMIN_PHONE || '9494466849';
 
 // ── Client ID Generator ────────────────────────────────────────────────────
 export async function generateClientId() {
@@ -373,6 +374,17 @@ export async function adminCreateSubAdmin(name, phone) {
 export async function logoutUser() {
   authLog('Logging out user');
   await signOut(auth);
+  
+  if (Capacitor.getPlatform() !== 'web') {
+    try {
+      const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication');
+      await FirebaseAuthentication.signOut();
+      authLog('Capacitor native FirebaseAuthentication signed out.');
+    } catch (e) {
+      console.warn('Failed to sign out of native Firebase auth:', e);
+    }
+  }
+  
   localStorage.removeItem('sv_user');
   localStorage.removeItem('sv_session');
 }

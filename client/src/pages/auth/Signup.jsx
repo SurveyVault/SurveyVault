@@ -12,7 +12,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { sendOTP, verifyOTP, createPINAccount, createUserInFirestore, validatePhoneExists } from '../../services/authService';
 import { User, Award, Shield, Map as MapIcon, X, Fingerprint, Mail } from 'lucide-react';
 import useAuth from '../../hooks/useAuth';
-import { sendWelcomeEmail } from '../../services/emailService';
+
 import BiometricService from '../../services/BiometricService';
 import { Preferences } from '@capacitor/preferences';
 
@@ -231,7 +231,7 @@ export default function Signup() {
 
     setLoading(true);
     try {
-      const { uid, pinHash } = await createPINAccount(form.phone, pin, form.email.trim().toLowerCase());
+      const { uid, pinHash } = await createPINAccount(form.phone, pin);
       const userData = await createUserInFirestore(uid, {
         name:    form.name.trim(),
         email:   form.email.trim().toLowerCase(),
@@ -240,7 +240,7 @@ export default function Signup() {
       });
 
       // Send Welcome Email
-      sendWelcomeEmail(form.email.trim().toLowerCase(), form.name.trim());
+
 
       localStorage.setItem('sv_user', JSON.stringify({ uid, role: userData.role }));
 

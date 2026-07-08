@@ -44,7 +44,7 @@ const getCashfreeInstance = async () => {
     throw new Error('Cashfree SDK failed to load. Are you online?');
   }
   return window.Cashfree({
-    mode: "sandbox", // Using sandbox mode as per keys provided
+    mode: "production" // Switch from sandbox to production
   });
 };
 

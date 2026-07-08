@@ -119,6 +119,9 @@ export default function ManageRoles() {
     if (!window.confirm(`Change ${user.name}'s role to ${newRole.toUpperCase()}?`)) return;
     try {
       await updateDoc(doc(db, 'users', user.id), { role: newRole });
+      if (user.phone) {
+        await updateDoc(doc(db, 'auth_users', user.phone), { role: newRole });
+      }
     } catch (err) {
       alert('Failed to update role');
     }
