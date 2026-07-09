@@ -375,6 +375,22 @@ export default function Login() {
       
       setStep('pin');
     } catch (err) {
+      // If phone not found in auth_users, check if it belongs to a Google user
+      // whose onboarding didn't fully complete (auth_users doc wasn't created)
+      if (err.message.includes('No account found') && /^\d{10}$/.test(identifier)) {
+        try {
+          const { collection, query, where, getDocs } = await import('firebase/firestore');
+          const q = query(collection(db, 'users'), where('phone', '==', identifier));
+          const snap = await getDocs(q);
+          if (!snap.empty) {
+            setError('This phone number is linked to a Google account. Please click "Continue with Google" above to log in.');
+            setLoading(false);
+            return;
+          }
+        } catch (innerErr) {
+          console.warn('[Login] Fallback users query failed:', innerErr);
+        }
+      }
       setError(err.message);
     } finally {
       setLoading(false);

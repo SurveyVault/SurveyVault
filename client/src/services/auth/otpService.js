@@ -165,7 +165,17 @@ export async function verifyOTP(otp, isLinking = false) {
     if (Capacitor.getPlatform() !== 'web' && _nativeVerificationId) {
       const credential = PhoneAuthProvider.credential(_nativeVerificationId, otp);
       if (isLinking && auth.currentUser) {
-        userCredential = await linkWithCredential(auth.currentUser, credential);
+        try {
+          userCredential = await linkWithCredential(auth.currentUser, credential);
+        } catch (linkErr) {
+          if (linkErr.code === 'auth/provider-already-linked') {
+            // Phone provider already linked from a previous attempt — just sign in with the credential
+            authLog('Phone already linked to this account, falling back to signInWithCredential');
+            userCredential = await signInWithCredential(auth, credential);
+          } else {
+            throw linkErr;
+          }
+        }
       } else {
         userCredential = await signInWithCredential(auth, credential);
       }
@@ -176,7 +186,17 @@ export async function verifyOTP(otp, isLinking = false) {
 
     const credential = PhoneAuthProvider.credential(_confirmationResult.verificationId, otp);
     if (isLinking && auth.currentUser) {
-      userCredential = await linkWithCredential(auth.currentUser, credential);
+      try {
+        userCredential = await linkWithCredential(auth.currentUser, credential);
+      } catch (linkErr) {
+        if (linkErr.code === 'auth/provider-already-linked') {
+          // Phone provider already linked from a previous attempt — just sign in with the credential
+          authLog('Phone already linked to this account, falling back to signInWithCredential');
+          userCredential = await signInWithCredential(auth, credential);
+        } else {
+          throw linkErr;
+        }
+      }
     } else {
       userCredential = await signInWithCredential(auth, credential);
     }

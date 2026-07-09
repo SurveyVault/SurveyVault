@@ -94,9 +94,14 @@ export default function GoogleOnboarding() {
     setLoading(true);
     try {
       try {
-        await validatePhoneExists(phone);
-        setLoading(false);
-        return setError('An account with this phone number already exists.');
+        const existingAuth = await validatePhoneExists(phone);
+        // If the phone is already linked to THIS user (retry scenario), allow it
+        const currentUid = user.uid || user.id;
+        if (existingAuth.uid !== currentUid) {
+          setLoading(false);
+          return setError('An account with this phone number already exists.');
+        }
+        // Same user retrying — proceed to send OTP
       } catch (err) {
         if (!err.message.includes('No account found')) {
           setLoading(false);
