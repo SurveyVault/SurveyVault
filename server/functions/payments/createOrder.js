@@ -114,6 +114,7 @@ exports.createOrder = async (data, context) => {
     return {
       order_id: result.order_id,
       payment_session_id: result.payment_session_id,
+      environment: isProd ? 'production' : 'sandbox',
       invoiceData: invoiceData ? { ...invoiceData } : null // Send safe data back if needed
     };
   } catch (error) {
