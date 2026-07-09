@@ -46,11 +46,15 @@ exports.updateInvoiceStatus = async (data, context) => {
     const inv = invoiceDoc.data();
     const updatedAdvancePaid = (inv.advance_paid || 0) + paid;
     const newBalanceDue = Math.max(0, inv.total_amount - updatedAdvancePaid);
+    
+    // Check if this is a token payment invoice (total_amount might be 0)
+    const isTokenInvoice = inv.payment_stage === 'token' || inv.invoice_type === 'advance';
     const invoiceFullyPaid = newBalanceDue <= 0;
     const newInvoiceStatus = invoiceFullyPaid ? 'paid' : (updatedAdvancePaid > 0 ? 'partial' : 'pending');
 
     // Client status: advance payment → in-progress, full payment → active
-    const newClientStatus = invoiceFullyPaid ? 'active' : 'in-progress';
+    // Client becomes active ONLY if the invoice is fully paid AND it's not a token/advance invoice
+    const newClientStatus = (invoiceFullyPaid && !isTokenInvoice) ? 'active' : 'in-progress';
 
     const invoiceUpdate = {
       advance_paid: updatedAdvancePaid,
@@ -73,13 +77,20 @@ exports.updateInvoiceStatus = async (data, context) => {
     });
 
     // Create notification for client
-    const notifMsg = invoiceFullyPaid
-      ? '✅ Full payment confirmed! Your account is now ACTIVE and survey documents are accessible.'
-      : `✅ Payment of ₹${paid.toLocaleString('en-IN')} confirmed. Your request is in-progress.`;
+    let notifTitle = 'Payment Confirmed';
+    let notifMsg = `✅ Payment of ₹${paid.toLocaleString('en-IN')} confirmed.`;
+
+    if (invoiceFullyPaid && !isTokenInvoice) {
+      notifTitle = 'Payment Confirmed – Account Active';
+      notifMsg = '✅ Full payment confirmed! Your account is now ACTIVE and survey documents are accessible.';
+    } else {
+      notifTitle = 'Advance Payment Confirmed';
+      notifMsg = `✅ Payment of ₹${paid.toLocaleString('en-IN')} confirmed. Your request is in-progress.`;
+    }
 
     await db.collection('notifications').add({
       userId: client_id,
-      title: invoiceFullyPaid ? 'Payment Confirmed – Account Active' : 'Payment Confirmed',
+      title: notifTitle,
       message: notifMsg,
       type: 'payment_received',
       read: false,

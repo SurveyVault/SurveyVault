@@ -68,6 +68,9 @@ exports.verifyPayment = async (data, context) => {
     const paid = Number(orderData.order_amount) || Number(amount_paid) || 0;
     const updatedAdvancePaid = (inv.advance_paid || 0) + paid;
     const newBalanceDue = Math.max(0, inv.total_amount - updatedAdvancePaid);
+    
+    // Check if this is a token payment invoice (total_amount might be 0)
+    const isTokenInvoice = inv.payment_stage === 'token' || inv.invoice_type === 'advance';
     const invoiceFullyPaid = newBalanceDue <= 0;
     const newInvoiceStatus = invoiceFullyPaid ? 'paid' : 'partial';
 
@@ -82,7 +85,8 @@ exports.verifyPayment = async (data, context) => {
     };
 
     const finalClientId = client_id || inv.client_id;
-    const newClientStatus = invoiceFullyPaid ? 'active' : 'in-progress';
+    // Client becomes active ONLY if the invoice is fully paid AND it's not a token/advance invoice
+    const newClientStatus = (invoiceFullyPaid && !isTokenInvoice) ? 'active' : 'in-progress';
 
     // Update Invoice
     await invoiceRef.update({
@@ -110,13 +114,20 @@ exports.verifyPayment = async (data, context) => {
       
       await userRef.update(userUpdateData);
 
-      const notifMsg = invoiceFullyPaid
-        ? '✅ Full payment received! Your account is now ACTIVE and survey documents are accessible.'
-        : `✅ Advance payment of ₹${paid.toLocaleString('en-IN')} received. Your request is in-progress.`;
+      let notifTitle = 'Payment Received';
+      let notifMsg = `✅ Payment of ₹${paid.toLocaleString('en-IN')} received.`;
+
+      if (invoiceFullyPaid && !isTokenInvoice) {
+        notifTitle = 'Payment Received – Account Active';
+        notifMsg = '✅ Full payment received! Your account is now ACTIVE and survey documents are accessible.';
+      } else {
+        notifTitle = 'Advance Payment Received';
+        notifMsg = `✅ Advance payment of ₹${paid.toLocaleString('en-IN')} received. Your request is in-progress.`;
+      }
 
       await db.collection('notifications').add({
         userId: finalClientId,
-        title: invoiceFullyPaid ? 'Payment Received – Account Active' : 'Advance Payment Received',
+        title: notifTitle,
         message: notifMsg,
         read: false,
         createdAt: FieldValue.serverTimestamp(),
