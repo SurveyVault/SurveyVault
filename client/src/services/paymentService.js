@@ -38,10 +38,13 @@ export const loadCashfreeScript = () => {
   });
 };
 
-const getCashfreeInstance = async () => {
+const getCashfreeInstance = async (mode = null) => {
   const isLoaded = await loadCashfreeScript();
   if (!isLoaded) {
     throw new Error('Cashfree SDK failed to load. Are you online?');
+  }
+  if (mode) {
+    return window.Cashfree({ mode });
   }
   const appId = import.meta.env.VITE_CASHFREE_APP_ID || "TEST11087924b0c6eb08a25c959a6e1b42978011";
   const isProd = appId && !appId.startsWith("TEST");
@@ -114,8 +117,6 @@ const setupPaymentMonitor = async (verifyPayload, onSuccessCallback, verifyFunct
 export const initializePayment = async (invoice, user, onSuccess, onError) => {
   let monitor = null;
   try {
-    const cashfree = await getCashfreeInstance();
-
     const isAdvance = invoice.invoice_type === 'advance' || invoice.payment_stage === 'token';
     const amountToPay = (isAdvance && (invoice.advance_paid || 0) === 0)
       ? (invoice.token_amount || invoice.balance_due || 0)
@@ -128,6 +129,8 @@ export const initializePayment = async (invoice, user, onSuccess, onError) => {
       client_id: user.uid,
       phone: user.phone || '9999999999'
     });
+
+    const cashfree = await getCashfreeInstance(orderData.environment);
 
     const checkoutOptions = {
       paymentSessionId: orderData.payment_session_id,
@@ -172,8 +175,6 @@ export const initializePayment = async (invoice, user, onSuccess, onError) => {
 export const initializeTokenPayment = async (amount, user, onSuccess, onError) => {
   let monitor = null;
   try {
-    const cashfree = await getCashfreeInstance();
-
     const createOrder = httpsCallable(functions, 'createOrder');
     const { data: orderData } = await createOrder({
       amount: amount,
@@ -181,6 +182,8 @@ export const initializeTokenPayment = async (amount, user, onSuccess, onError) =
       client_id: user.uid,
       phone: user.phone || '9999999999'
     });
+
+    const cashfree = await getCashfreeInstance(orderData.environment);
 
     const checkoutOptions = {
       paymentSessionId: orderData.payment_session_id,
@@ -231,8 +234,6 @@ export const initializeTokenPayment = async (amount, user, onSuccess, onError) =
 export const initializeVaultPayment = async (amount, user, onSuccess, onError) => {
   let monitor = null;
   try {
-    const cashfree = await getCashfreeInstance();
-
     const createOrder = httpsCallable(functions, 'createOrder');
     const { data: orderData } = await createOrder({
       amount: amount,
@@ -240,6 +241,8 @@ export const initializeVaultPayment = async (amount, user, onSuccess, onError) =
       client_id: user.uid,
       phone: user.phone || '9999999999'
     });
+
+    const cashfree = await getCashfreeInstance(orderData.environment);
 
     const checkoutOptions = {
       paymentSessionId: orderData.payment_session_id,
