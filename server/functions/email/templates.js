@@ -1,5 +1,5 @@
 const BRAND_COLOR = '#f59e0b'; // amber-500
-const LOGO_URL = 'https://surveyvault.in/logo.png'; // Placeholder for actual logo
+const LOGO_URL = 'https://thesurveyvault.com/logo.png'; // Placeholder for actual logo
 
 const baseTemplate = (title, content) => `
 <!DOCTYPE html>
@@ -43,7 +43,7 @@ exports.welcomeTemplate = (userName) => {
     <p>Dear <span class="highlight">${userName || 'Valued Client'}</span>,</p>
     <p>Welcome to <strong>SurveyVault</strong>! Your account has been successfully created.</p>
     <p>You can now log in to request land surveys, track the status of your applications, and access all your important documents in one secure vault.</p>
-    <a href="https://surveyvault.in/login" class="btn">Log In to Dashboard</a>
+    <a href="https://thesurveyvault.com/login" class="btn">Log In to Dashboard</a>
     <p>If you have any questions, feel free to contact our expert team.</p>
     `
   );
@@ -68,7 +68,7 @@ exports.requestApprovedTemplate = (requestNumber) => {
     <p>Dear Client,</p>
     <p>Great news! Your Service Request <span class="highlight">${requestNumber}</span> has been <strong>approved</strong> by our team.</p>
     <p>We will now proceed with the necessary steps for your land survey. You will be notified as soon as further actions or documents are ready.</p>
-    <a href="https://surveyvault.in/client/requests" class="btn">View Request Details</a>
+    <a href="https://thesurveyvault.com/client/requests" class="btn">View Request Details</a>
     `
   );
 };
@@ -105,7 +105,7 @@ exports.accountActivatedTemplate = () => {
     <p>Dear Client,</p>
     <p>Good news! Your SurveyVault account has been <strong>activated</strong> and is in good standing.</p>
     <p>You now have full access to all your files, requests, and services.</p>
-    <a href="https://surveyvault.in/login" class="btn">Go to Dashboard</a>
+    <a href="https://thesurveyvault.com/login" class="btn">Go to Dashboard</a>
     `
   );
 };
@@ -118,7 +118,7 @@ exports.invoiceGeneratedTemplate = (requestNumber, amount) => {
     <p>A new invoice has been generated for your Service Request <span class="highlight">${requestNumber}</span>.</p>
     <p><strong>Amount Due:</strong> <span class="highlight">₹${amount}</span></p>
     <p>Please log in to your dashboard to view the full invoice and complete the payment.</p>
-    <a href="https://surveyvault.in/client/invoice" class="btn">Pay Invoice</a>
+    <a href="https://thesurveyvault.com/client/invoice" class="btn">Pay Invoice</a>
     `
   );
 };
@@ -130,7 +130,7 @@ exports.filesAddedTemplate = (requestNumber, count) => {
     <p>Dear Client,</p>
     <p><span class="highlight">${count}</span> new document(s) have been securely added to your Vault for Service Request <span class="highlight">${requestNumber}</span>.</p>
     <p>You can view and download your documents anytime from the My Files section.</p>
-    <a href="https://surveyvault.in/client/files" class="btn">View Documents</a>
+    <a href="https://thesurveyvault.com/client/files" class="btn">View Documents</a>
     `
   );
 };

@@ -6,7 +6,7 @@ const { checkAndLogQuota } = require('./quotaCheck');
 const db = admin.firestore();
 
 /**
- * Send an email using Maileroo
+ * Send an email using Sender.net
  * @param {string} to - Recipient email
  * @param {string} subject - Email subject
  * @param {string} htmlContent - HTML body
@@ -22,36 +22,39 @@ exports.sendEmail = async (to, subject, htmlContent, eventType) => {
     
     // If master switch is off, or specific event is disabled, abort
     if (settings.enabled === false || settings[eventType] === false) {
-      console.log(`[Maileroo] Skipped ${eventType} to ${to} (disabled in settings)`);
+      console.log(`[Sender] Skipped ${eventType} to ${to} (disabled in settings)`);
       return false;
     }
 
     // 2. Load API credentials from Functions config
-    // To set: firebase functions:config:set maileroo.api_key="KEY"
-    const apiKey = functions.config().maileroo?.api_key || process.env.MAILEROO_API_KEY;
-    const fromName = functions.config().maileroo?.from_name || process.env.MAILEROO_FROM_NAME || 'SurveyVault';
-    const fromEmail = functions.config().maileroo?.from_email || process.env.MAILEROO_FROM_EMAIL || 'mahendrababu2026@gmail.com';
-    const replyTo = 'mahendrababu2026@gmail.com';
+    const token = functions.config().sender?.api_key || process.env.SENDER_API_KEY;
+    const fromEmail = 'gademahendrababu@thesurveyvault.com';
+    const fromName = 'SurveyVault';
 
-    if (!apiKey) {
-      console.error('[Maileroo] Missing API Key');
+    if (!token) {
+      console.error('[Sender] Missing API Key');
       return false;
     }
 
-    // 3. Maileroo API Payload
+    // 3. Sender.net API Payload
     const payload = {
-      from: `${fromName} <${fromEmail}>`,
-      to: to,
+      from: {
+        email: fromEmail,
+        name: fromName
+      },
+      to: {
+        email: to
+      },
       subject: subject,
-      html: htmlContent,
-      reply_to: replyTo
+      html: htmlContent
     };
 
     // 4. Send request
-    const response = await axios.post('https://smtp.maileroo.com/api/v1/send', payload, {
+    const response = await axios.post('https://api.sender.net/v2/message/send', payload, {
       headers: {
-        'X-API-Key': apiKey,
-        'Content-Type': 'application/json'
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
       }
     });
 
@@ -61,7 +64,7 @@ exports.sendEmail = async (to, subject, htmlContent, eventType) => {
       subject,
       type: eventType,
       status: 'success',
-      messageId: response.data?.message_id || 'unknown',
+      messageId: 'sender-api',
       sent_at: admin.firestore.FieldValue.serverTimestamp()
     });
 
@@ -71,7 +74,7 @@ exports.sendEmail = async (to, subject, htmlContent, eventType) => {
     return true;
 
   } catch (error) {
-    console.error(`[Maileroo] Failed to send ${eventType} to ${to}:`, error.response?.data || error.message);
+    console.error(`[Sender] Failed to send ${eventType} to ${to}:`, error.response?.data || error.message);
     
     // Log failure
     await db.collection('email_logs').add({

@@ -78,8 +78,9 @@ exports.payInvoiceViaWallet = async (data, context) => {
 
       // 5. Compute new statuses and balances
       const newBalance = currentBalance - finalPayable;
-      const updatedAdvancePaid = (inv.advance_paid || 0) + originalAmountToPay;
-      const newBalanceDue = Math.max(0, inv.total_amount - updatedAdvancePaid);
+      const updatedAdvancePaid = (inv.advance_paid || 0) + finalPayable;
+      const updatedWalletDiscount = (inv.wallet_discount || 0) + discountAmount;
+      const newBalanceDue = Math.max(0, inv.total_amount - (updatedAdvancePaid + updatedWalletDiscount));
       const invoiceFullyPaid = newBalanceDue <= 0;
       const newInvoiceStatus = invoiceFullyPaid ? 'paid' : 'partial';
       const newClientStatus = invoiceFullyPaid ? 'active' : 'in-progress';
@@ -104,7 +105,7 @@ exports.payInvoiceViaWallet = async (data, context) => {
         status: newInvoiceStatus,
         payment_mode: 'wallet',
         payment_type: actualPaymentType,
-        wallet_discount: discountAmount,
+        wallet_discount: updatedWalletDiscount,
         paid_amount: updatedAdvancePaid,
         updated_at: FieldValue.serverTimestamp()
       });

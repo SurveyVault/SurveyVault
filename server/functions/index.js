@@ -10,6 +10,7 @@ const { verifyPayment }        = require('./payments/verifyPayment');
 const { verifyVaultPayment }   = require('./payments/verifyVaultPayment');
 const { payInvoiceViaWallet }  = require('./payments/payInvoiceViaWallet');
 const { updateInvoiceStatus }  = require('./payments/updateStatus');
+const { cashfreeWebhook }      = require('./payments/webhook');
 
 // ── Cleanup Functions ─────────────────────────────────────────────────────────
 const { deleteBlockedUsers }   = require('./cleanup/deleteBlockedUsers');
@@ -22,6 +23,7 @@ const { onRequestStatusChange } = require('./requests/onRequestStatusChange');
 const { onUserCreate }         = require('./users/onUserCreate');
 const { onUserStatusChange }   = require('./users/onUserStatusChange');
 const { bulkCreateSubAdmins }  = require('./users/bulkCreateSubAdmins');
+const { deleteUserData }       = require('./users/deleteUserData');
 
 // ── Invoice Trigger Functions ─────────────────────────────────────────────────
 const { onInvoiceCreate }      = require('./invoices/onInvoiceCreate');
@@ -40,6 +42,7 @@ exports.payInvoiceViaWallet = functions.region('asia-south1').https.onCall(payIn
 exports.updateInvoiceStatus  = functions.region('asia-south1').https.onCall(updateInvoiceStatus);
 exports.sendWhatsAppMessage  = sendWhatsAppMessage;
 exports.bulkCreateSubAdmins  = bulkCreateSubAdmins;
+exports.deleteUserData       = functions.region('asia-south1').https.onCall(deleteUserData);
 
 // ── Export Firestore Triggers ─────────────────────────────────────────────────
 exports.onCreateRequest = onCreateRequest;
@@ -53,8 +56,13 @@ exports.onInvoiceUpdate = onInvoiceUpdate;
 const { onFileCreate }         = require('./files/onFileCreate');
 exports.onFileCreate = onFileCreate;
 
+// ── Notification Trigger Functions (FCM Push) ────────────────────────────────
+const { onNotificationCreate } = require('./notifications/onNotificationCreate');
+exports.onNotificationCreate = onNotificationCreate;
+
 // ── Export Scheduled Functions ────────────────────────────────────────────────
 exports.deleteBlockedUsers = deleteBlockedUsers;
 exports.sendInvoiceReminders = sendInvoiceReminders;
 
 exports.whatsappWebhook = whatsappWebhook;
+exports.cashfreeWebhook = cashfreeWebhook;

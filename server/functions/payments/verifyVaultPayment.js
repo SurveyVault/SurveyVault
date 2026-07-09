@@ -16,10 +16,13 @@ exports.verifyVaultPayment = async (data, context) => {
 
   const appId = process.env.CASHFREE_APP_ID || "TEST11087924b0c6eb08a25c959a6e1b42978011";
   const secretKey = process.env.CASHFREE_SECRET_KEY || "cfsk_ma_test_8e2905a6941a532b2a10636e54685139_e863aa90";
+  
+  const isProd = appId && !appId.startsWith("TEST");
+  const baseUrl = isProd ? 'https://api.cashfree.com/pg' : 'https://sandbox.cashfree.com/pg';
 
   try {
     // 1. Fetch order from Cashfree API to verify status
-    const response = await fetch(`https://sandbox.cashfree.com/pg/orders/${order_id}`, {
+    const response = await fetch(`${baseUrl}/orders/${order_id}`, {
       method: 'GET',
       headers: {
         'x-client-id': appId,

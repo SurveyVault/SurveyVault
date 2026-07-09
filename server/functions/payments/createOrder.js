@@ -62,12 +62,15 @@ exports.createOrder = async (data, context) => {
   // 2. Credential guard
   const appId = process.env.CASHFREE_APP_ID || "TEST11087924b0c6eb08a25c959a6e1b42978011";
   const secretKey = process.env.CASHFREE_SECRET_KEY || "cfsk_ma_test_8e2905a6941a532b2a10636e54685139_e863aa90";
+  
+  const isProd = appId && !appId.startsWith("TEST");
+  const baseUrl = isProd ? 'https://api.cashfree.com/pg' : 'https://sandbox.cashfree.com/pg';
 
   try {
     const orderId = `order_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     
     // 3. Create Cashfree order
-    const response = await fetch('https://sandbox.cashfree.com/pg/orders', {
+    const response = await fetch(`${baseUrl}/orders`, {
       method: 'POST',
       headers: {
         'x-client-id': appId,
@@ -86,7 +89,7 @@ exports.createOrder = async (data, context) => {
           customer_name: finalName
         },
         order_meta: {
-          return_url: 'https://surveyvault.in/payment-status?order_id={order_id}',
+          return_url: 'https://thesurveyvault.com/payment-status?order_id={order_id}',
           payment_methods: 'cc,dc,ccc,nb,upi'
         },
         order_note: (invoice_id || receipt || 'Payment').slice(0, 40)
