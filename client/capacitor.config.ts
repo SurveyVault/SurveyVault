@@ -6,7 +6,8 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   server: {
     androidScheme: 'https',
-    cleartext: false
+    cleartext: false,
+    hostname: 'thesurveyvault.com'
   },
   plugins: {
     SplashScreen: {

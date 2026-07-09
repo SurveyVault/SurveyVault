@@ -43,8 +43,10 @@ const getCashfreeInstance = async () => {
   if (!isLoaded) {
     throw new Error('Cashfree SDK failed to load. Are you online?');
   }
+  const appId = import.meta.env.VITE_CASHFREE_APP_ID || "TEST11087924b0c6eb08a25c959a6e1b42978011";
+  const isProd = appId && !appId.startsWith("TEST");
   return window.Cashfree({
-    mode: "production" // Switch from sandbox to production
+    mode: isProd ? "production" : "sandbox"
   });
 };
 

@@ -421,7 +421,11 @@ export default function Login() {
         navigate(userData.role === 'admin' ? '/admin/dashboard' : '/client/dashboard', { replace: true });
       }
     } catch (err) {
-      setError(err.message || 'Incorrect PIN. Please try again.');
+      if (err.message === 'NEEDS_PIN_SETUP') {
+        setError('PIN not set up. Please click "Forgot PIN?" below to create one.');
+      } else {
+        setError(err.message || 'Incorrect PIN. Please try again.');
+      }
       setPin('');
       setLoading(false);
     }
