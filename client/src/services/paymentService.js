@@ -123,11 +123,16 @@ export const initializePayment = async (invoice, user, onSuccess, onError) => {
       : (invoice.balance_due || 0);
 
     const createOrder = httpsCallable(functions, 'createOrder');
+    
+    let safePhone = (user.phone || '9999999999').replace(/\\D/g, '');
+    if (safePhone.startsWith('91') && safePhone.length > 10) safePhone = safePhone.substring(2);
+    if (!safePhone || safePhone.length < 10) safePhone = '9999999999';
+
     const { data: orderData } = await createOrder({
       amount: amountToPay,
       receipt: invoice.id || invoice.invoice_id,
       client_id: user.uid,
-      phone: user.phone || '9999999999'
+      phone: safePhone
     });
 
     const cashfree = await getCashfreeInstance(orderData.environment);
@@ -176,11 +181,16 @@ export const initializeTokenPayment = async (amount, user, onSuccess, onError) =
   let monitor = null;
   try {
     const createOrder = httpsCallable(functions, 'createOrder');
+
+    let safePhone = (user.phone || '9999999999').replace(/\\D/g, '');
+    if (safePhone.startsWith('91') && safePhone.length > 10) safePhone = safePhone.substring(2);
+    if (!safePhone || safePhone.length < 10) safePhone = '9999999999';
+
     const { data: orderData } = await createOrder({
       amount: amount,
       receipt: 'token_payment',
       client_id: user.uid,
-      phone: user.phone || '9999999999'
+      phone: safePhone
     });
 
     const cashfree = await getCashfreeInstance(orderData.environment);
@@ -235,11 +245,16 @@ export const initializeVaultPayment = async (amount, user, onSuccess, onError) =
   let monitor = null;
   try {
     const createOrder = httpsCallable(functions, 'createOrder');
+
+    let safePhone = (user.phone || '9999999999').replace(/\\D/g, '');
+    if (safePhone.startsWith('91') && safePhone.length > 10) safePhone = safePhone.substring(2);
+    if (!safePhone || safePhone.length < 10) safePhone = '9999999999';
+
     const { data: orderData } = await createOrder({
       amount: amount,
       receipt: 'vault_topup',
       client_id: user.uid,
-      phone: user.phone || '9999999999'
+      phone: safePhone
     });
 
     const cashfree = await getCashfreeInstance(orderData.environment);

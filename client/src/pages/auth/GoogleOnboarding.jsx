@@ -232,6 +232,16 @@ export default function GoogleOnboarding() {
         status: 'active'
       }, { merge: true });
 
+      // Update local storage so that reload doesn't fall back to old data
+      const stored = localStorage.getItem('sv_user');
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          const updated = { ...parsed, phone, pin_hash: pinHash, profile_completed: true, status: 'active' };
+          localStorage.setItem('sv_user', JSON.stringify(updated));
+        } catch (e) {}
+      }
+
       // Check biometrics
       const skipPrompt = await Preferences.get({ key: 'skip_bio_prompt' });
       if (bioAvailable && skipPrompt.value !== 'true') {

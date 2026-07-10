@@ -423,7 +423,7 @@ export default function Login() {
 
       if (!userData) throw new Error('Account setup incomplete. Please sign up again.');
 
-      localStorage.setItem('sv_user', JSON.stringify({ uid: fbUser.uid, role: userData.role }));
+      localStorage.setItem('sv_user', JSON.stringify({ ...userData, uid: fbUser.uid }));
 
       // Biometric Prompt Logic for Existing Users
       const isBioEnabled = await BiometricService.isEnabled();

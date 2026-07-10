@@ -182,7 +182,7 @@ export const AuthProvider = ({ children }) => {
       }
 
       setUser(userData);
-      localStorage.setItem('sv_user', JSON.stringify({ uid: userData.uid, role: userData.role }));
+      localStorage.setItem('sv_user', JSON.stringify(userData));
       
       if (userData.isNewUser && userData.email) {
 

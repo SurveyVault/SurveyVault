@@ -301,7 +301,8 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     if (currentStep !== totalSteps) return;
 
     // Validate phone number
-    const clientPhone = (app['phone'] || user?.phone || '').replace(/\D/g, '');
+    let clientPhone = (app['phone'] || user?.phone || '').replace(/\D/g, '');
+    if (clientPhone.startsWith('91') && clientPhone.length > 10) clientPhone = clientPhone.substring(2);
     if (!/^[6-9]\d{9}$/.test(clientPhone)) {
       return setError('Please provide a valid 10-digit mobile number in the Applicant Details step.');
     }
@@ -429,7 +430,8 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     if (currentStep !== totalSteps) return;
 
     // Validate phone number
-    const clientPhone = (app['phone'] || user?.phone || '').replace(/\D/g, '');
+    let clientPhone = (app['phone'] || user?.phone || '').replace(/\D/g, '');
+    if (clientPhone.startsWith('91') && clientPhone.length > 10) clientPhone = clientPhone.substring(2);
     if (!/^[6-9]\d{9}$/.test(clientPhone)) {
       return setError('Please provide a valid 10-digit mobile number in the Applicant Details step.');
     }
