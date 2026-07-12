@@ -107,12 +107,13 @@ function ProtectedRoute({ children, requiredRole }) {
     return <Navigate to="/login" replace />;
   }
 
-  // Intercept new clients who haven't completed onboarding or are missing critical profile data
-  const hasPinHash = !!(user?.pinHash || user?.pin_hash);
-  if (role === 'client' && (user?.profile_completed === false || !user?.phone || !hasPinHash)) {
+  // Intercept Google users who haven't linked a phone number yet.
+  // We do NOT redirect based on profile_completed or pin_hash here, 
+  // because admin-created users or phone-auth users might have those missing but don't need Google Onboarding.
+  if (role === 'client' && !user?.phone) {
     const currentPath = window.location.pathname;
     if (currentPath !== '/onboarding') {
-      console.log('[TRACE] ProtectedRoute: Profile incomplete or missing critical data, redirecting to /onboarding');
+      console.log('[TRACE] ProtectedRoute: Missing phone, redirecting to /onboarding');
       return <Navigate to="/onboarding" replace />;
     }
   }
