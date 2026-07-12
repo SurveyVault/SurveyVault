@@ -95,7 +95,19 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
     try {
       const safeName = Date.now() + '_' + file.name;
       const storageRef = ref(storage, 'clients/' + clientId + '/' + catId + '_' + safeName);
-      const task = uploadBytesResumable(storageRef, file);
+      
+      let uploadData = file;
+      try {
+        if (file.arrayBuffer) {
+          uploadData = await file.arrayBuffer();
+        } else {
+          uploadData = new Blob([file], { type: file.type || 'application/octet-stream' });
+        }
+      } catch (e) {
+        console.warn('Fallback file conversion failed', e);
+      }
+
+      const task = uploadBytesResumable(storageRef, uploadData, { contentType: file.type || 'application/octet-stream' });
 
       task.on('state_changed',
         (snap) => {

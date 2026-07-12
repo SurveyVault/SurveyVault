@@ -38,6 +38,8 @@ export {
   clearOTPSession,
   normalizeIndianPhone,
   getResendCooldownRemaining,
+  sendEmailOTPApi,
+  verifyEmailOTPApi,
 } from './auth/otpService';
 
 // ── User session & profile ─────────────────────────────────────────────────

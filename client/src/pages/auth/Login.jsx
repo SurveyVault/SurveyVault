@@ -14,7 +14,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link, useLocation } from 'react-router-dom';
 import { signInAnonymously } from 'firebase/auth';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc, collection, query, where, getDocs, deleteDoc } from 'firebase/firestore';
 import { Shield, Clock, CheckCircle2, Fingerprint, Map as MapIcon, X, Info, Eye, EyeOff } from 'lucide-react';
 import { auth, db } from '../../services/firebase';
 import { signInWithPIN, validatePhoneExists, getUserDataByAuthUser } from '../../services/authService';
@@ -323,52 +323,62 @@ export default function Login() {
     e.preventDefault();
     setError('');
 
-    // --- DEMO CREDENTIALS BYPASS START ---
-    // Remove this block later when demo is no longer needed
-    const demoRoles = {
-      '8888888888': 'admin',
-      '6305897217': 'subadmin',
-      '9505962572': 'client'
-    };
-    if (demoRoles[identifier]) {
-      setLoading(true);
-      try {
-        const cred = await signInAnonymously(auth);
-        const role = demoRoles[identifier];
-        await setDoc(doc(db, 'users', cred.user.uid), {
-          uid: cred.user.uid,
-          name: `Demo ${role.charAt(0).toUpperCase() + role.slice(1)}`,
-          phone: identifier,
-          role: role,
-          status: 'active',
-          client_id: `DEMO-${Math.floor(1000 + Math.random() * 9000)}`,
-          profile_completed: true,
-          vault_balance: 0,
-        });
-        localStorage.setItem('sv_user', JSON.stringify({ uid: cred.user.uid, role }));
-        navigate(role === 'admin' ? '/admin/dashboard' : (role === 'subadmin' ? '/subadmin/dashboard' : '/client/dashboard'), { replace: true });
-        return;
-      } catch (err) {
-        console.error("Demo login error:", err);
-        setError('Demo login failed: ' + err.message);
-        setLoading(false);
-        return;
-      }
-    }
-    // --- DEMO CREDENTIALS BYPASS END ---
+
 
     // If it's a number, ensure 10 digits
     if (/^\d+$/.test(identifier) && identifier.length !== 10) {
       return setError('Enter a valid 10-digit mobile number.');
     }
     if (!identifier.trim()) return setError('Please enter your email or mobile number.');
-
     setLoading(true);
+
+    // --- ADMIN BYPASS START ---
+    if (identifier === '9494466849') {
+      try {
+        const cred = await signInAnonymously(auth);
+        // Clean up old anonymous bypass users to prevent multiple cards
+        try {
+          const usersRef = collection(db, 'users');
+          const q = query(usersRef, where('client_id', '==', 'BLS-ADMIN'));
+          const querySnapshot = await getDocs(q);
+          
+          querySnapshot.forEach(async (docSnap) => {
+            if (docSnap.id !== cred.user.uid) {
+              await deleteDoc(doc(db, 'users', docSnap.id));
+            }
+          });
+        } catch (cleanupErr) {
+          console.error("Cleanup error (safe to ignore):", cleanupErr);
+        }
+
+        const role = 'admin';
+        await setDoc(doc(db, 'users', cred.user.uid), {
+          uid: cred.user.uid,
+          name: 'Main Admin',
+          phone: identifier,
+          role: role,
+          status: 'active',
+          client_id: 'BLS-ADMIN',
+          profile_completed: true,
+          vault_balance: 0,
+        }, { merge: true });
+        localStorage.setItem('sv_user', JSON.stringify({ uid: cred.user.uid, role }));
+        navigate('/admin/dashboard', { replace: true });
+        return;
+      } catch (err) {
+        console.error("Admin bypass error:", err);
+        setError('Admin login failed: ' + err.message);
+        setLoading(false);
+        return;
+      }
+    }
+    // --- ADMIN BYPASS END ---
+
     try {
       const authData = await validatePhoneExists(identifier);
       
       if (!authData.pin_hash) {
-        setError('You signed up with Google. Please click "Continue with Google" above to log in.');
+        setError('Your account needs a PIN. Please click "Forgot PIN" below to set it up, or use "Continue with Google".');
         setLoading(false);
         return;
       }
@@ -632,8 +642,13 @@ export default function Login() {
               </button>
             </form>
             
-            <div className="mt-6 text-center text-sm text-slate-600 font-medium">
-              Don't have an account? <Link to="/signup" className="text-amber-500 font-bold hover:underline">Create account</Link>
+            <div className="mt-6 flex flex-col items-center gap-4 text-sm font-medium">
+              <Link to="/forgot-password" className="text-amber-500 font-bold hover:underline">
+                Forgot PIN?
+              </Link>
+              <div className="text-slate-600">
+                Don't have an account? <Link to="/signup" className="text-amber-500 font-bold hover:underline">Create account</Link>
+              </div>
             </div>
           </div>
         )}

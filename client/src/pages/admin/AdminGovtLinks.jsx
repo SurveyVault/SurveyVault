@@ -146,7 +146,19 @@ export default function AdminGovtLinks() {
       let iconUrl = '';
       if (iconFile) {
         const storageRef = ref(storage, `govt_icons/${Date.now()}_${iconFile.name}`);
-        const uploadTask = await uploadBytesResumable(storageRef, iconFile);
+        
+        let uploadData = iconFile;
+        try {
+          if (iconFile.arrayBuffer) {
+            uploadData = await iconFile.arrayBuffer();
+          } else {
+            uploadData = new Blob([iconFile], { type: iconFile.type || 'application/octet-stream' });
+          }
+        } catch (e) {
+          console.warn('Fallback file conversion failed', e);
+        }
+
+        const uploadTask = await uploadBytesResumable(storageRef, uploadData, { contentType: iconFile.type || 'application/octet-stream' });
         iconUrl = await getDownloadURL(uploadTask.ref);
       }
 

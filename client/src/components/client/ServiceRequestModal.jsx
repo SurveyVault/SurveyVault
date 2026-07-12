@@ -356,7 +356,20 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
             } catch (error) { console.error('Image compression failed:', error); }
           }
           const fileRef = ref(storage, `service_requests/${user.uid}/${Date.now()}_${file.name}`);
-          await uploadBytes(fileRef, file);
+          
+          // Fix for Capacitor Android WebView where raw File object might fail Firebase upload
+          let uploadData = file;
+          try {
+            if (file.arrayBuffer) {
+              uploadData = await file.arrayBuffer();
+            } else {
+              uploadData = new Blob([file], { type: file.type || 'application/octet-stream' });
+            }
+          } catch (e) {
+            console.warn('Fallback file conversion failed', e);
+          }
+
+          await uploadBytes(fileRef, uploadData, { contentType: file.type || 'application/octet-stream' });
           const url = await getDownloadURL(fileRef);
           attachments.push({ name: file.name, url, category: catId });
         }
@@ -465,7 +478,20 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
             } catch (error) { console.error('Image compression failed:', error); }
           }
           const fileRef = ref(storage, `service_requests/${user.uid}/${Date.now()}_${file.name}`);
-          await uploadBytes(fileRef, file);
+          
+          // Fix for Capacitor Android WebView where raw File object might fail Firebase upload
+          let uploadData = file;
+          try {
+            if (file.arrayBuffer) {
+              uploadData = await file.arrayBuffer();
+            } else {
+              uploadData = new Blob([file], { type: file.type || 'application/octet-stream' });
+            }
+          } catch (e) {
+            console.warn('Fallback file conversion failed', e);
+          }
+
+          await uploadBytes(fileRef, uploadData, { contentType: file.type || 'application/octet-stream' });
           const url = await getDownloadURL(fileRef);
           attachments.push({ name: file.name, url, category: catId });
         }

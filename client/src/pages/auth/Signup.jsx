@@ -9,7 +9,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { sendOTP, verifyOTP, createPINAccount, createUserInFirestore, validatePhoneExists } from '../../services/authService';
+import { sendOTP, verifyOTP, createPINAccount, createUserInFirestore, validatePhoneExists, sendEmailOTPApi, verifyEmailOTPApi } from '../../services/authService';
 import { User, Award, Shield, Map as MapIcon, X, Fingerprint, Mail } from 'lucide-react';
 import useAuth from '../../hooks/useAuth';
 
@@ -89,6 +89,8 @@ export default function Signup() {
   const [showBioModal, setShowBioModal] = useState(false);
   const [tempUser, setTempUser] = useState(null);
   const [bioAvailable, setBioAvailable] = useState(false);
+  const [otpMode, setOtpMode] = useState('phone'); // 'phone' | 'email'
+  const [emailHint, setEmailHint] = useState('');
 
   const otpRefs  = useRef([]);
   const timerRef = useRef(null);
@@ -140,7 +142,12 @@ export default function Signup() {
         }
       }
 
-      await sendOTP(form.phone);
+      if (otpMode === 'email') {
+        const res = await sendEmailOTPApi(form.email, true);
+        setEmailHint(res.maskedEmail);
+      } else {
+        await sendOTP(form.phone);
+      }
       setStep(2);
       startResendTimer();
       setTimeout(() => otpRefs.current[0]?.focus(), 100);
@@ -174,7 +181,11 @@ export default function Signup() {
     setError('');
     setLoading(true);
     try {
-      await verifyOTP(code);
+      if (otpMode === 'email') {
+        await verifyEmailOTPApi(form.email, code);
+      } else {
+        await verifyOTP(code);
+      }
       setStep(3);
     } catch (err) {
       const msg = err.code === 'auth/invalid-verification-code'
@@ -193,7 +204,12 @@ export default function Signup() {
     setOtp(['', '', '', '', '', '']);
     setLoading(true);
     try {
-      await sendOTP(form.phone);
+      if (otpMode === 'email') {
+        const res = await sendEmailOTPApi(form.email, true);
+        setEmailHint(res.maskedEmail);
+      } else {
+        await sendOTP(form.phone);
+      }
       startResendTimer();
       otpRefs.current[0]?.focus();
     } catch (err) {
@@ -403,8 +419,13 @@ export default function Signup() {
           {step === 2 && (
             <>
               <div className="mb-6 text-center">
-                <h1 className="text-2xl font-bold text-slate-900 mb-1">Verify phone</h1>
-                <p className="text-slate-500 text-sm">Code sent to <span className="text-amber-500 font-semibold">+91 {form.phone}</span></p>
+                <h1 className="text-2xl font-bold text-slate-900 mb-1">Verify {otpMode === 'email' ? 'email' : 'phone'}</h1>
+                <p className="text-slate-500 text-sm">Code sent to <span className="text-amber-500 font-semibold">{otpMode === 'email' ? emailHint || form.email : '+91 ' + form.phone}</span></p>
+                {otpMode === 'email' && (
+                  <p className="text-xs text-rose-500 font-medium mt-2">
+                    Please check your Spam or Promotions folder if you don't see the email.
+                  </p>
+                )}
               </div>
               <div className="space-y-5">
                 <div className="flex gap-2 justify-between">
@@ -415,8 +436,29 @@ export default function Signup() {
                 {error && <p className="text-red-500 text-xs text-center font-bold">{error}</p>}
                 <button type="button" onClick={() => handleVerifyOTP()} disabled={loading || otp.join('').length !== 6} className="w-full bg-primary text-white font-bold rounded-xl py-4 text-sm shadow-lg shadow-primary/20">Verify Code ✓</button>
                 <div className="flex items-center justify-between">
-                  <button type="button" onClick={() => setStep(1)} className="text-slate-500 text-sm hover:underline">← Change number</button>
+                  <button type="button" onClick={() => setStep(1)} className="text-slate-500 text-sm hover:underline">← Change details</button>
                   {resendTimer > 0 ? <span className="text-slate-400 text-sm">Resend in {resendTimer}s</span> : <button type="button" onClick={handleResend} className="text-amber-600 text-sm font-bold">Resend OTP</button>}
+                </div>
+                
+                {/* Fallback Option */}
+                <div className="mt-4 pt-4 border-t border-slate-100 text-center">
+                  <p className="text-xs text-slate-500 mb-2">Didn't receive the {otpMode === 'email' ? 'email' : 'SMS'}?</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const newMode = otpMode === 'email' ? 'phone' : 'email';
+                      setOtpMode(newMode);
+                      setOtp(['', '', '', '', '', '']);
+                      setError('');
+                    }}
+                    className="flex items-center justify-center gap-2 w-full py-3 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold rounded-xl transition-colors text-sm border border-slate-200"
+                  >
+                    {otpMode === 'email' ? (
+                      <>Send OTP via SMS instead</>
+                    ) : (
+                      <><Mail className="w-4 h-4 text-amber-500" /> Send OTP to Email instead</>
+                    )}
+                  </button>
                 </div>
               </div>
             </>

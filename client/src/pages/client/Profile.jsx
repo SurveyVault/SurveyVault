@@ -260,7 +260,20 @@ export default function Profile() {
       let photo_url = user.photo_url || null;
       if (imageFile) {
         const fileRef = ref(storage, `profiles/${user.uid}/${Date.now()}_${imageFile.name}`);
-        await uploadBytes(fileRef, imageFile);
+        
+        // Fix for Capacitor Android WebView where raw File object might fail Firebase upload
+        let uploadData = imageFile;
+        try {
+          if (imageFile.arrayBuffer) {
+            uploadData = await imageFile.arrayBuffer();
+          } else {
+            uploadData = new Blob([imageFile], { type: imageFile.type || 'application/octet-stream' });
+          }
+        } catch (e) {
+          console.warn('Fallback file conversion failed', e);
+        }
+
+        await uploadBytes(fileRef, uploadData, { contentType: imageFile.type || 'application/octet-stream' });
         photo_url = await getDownloadURL(fileRef);
       }
 

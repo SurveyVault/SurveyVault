@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { sendOTP, verifyOTP, validatePhoneExists, hashPIN } from '../../services/authService';
-import { Shield, Map as MapIcon, Fingerprint } from 'lucide-react';
+import { sendOTP, verifyOTP, validatePhoneExists, hashPIN, sendEmailOTPApi, verifyEmailOTPApi } from '../../services/authService';
+import { Shield, Map as MapIcon, Fingerprint, Mail } from 'lucide-react';
 import useAuth from '../../hooks/useAuth';
 import BiometricService from '../../services/BiometricService';
 import { Preferences } from '@capacitor/preferences';
@@ -66,6 +66,8 @@ export default function GoogleOnboarding() {
   const [resendTimer, setResendTimer] = useState(0);
   const [showBioModal, setShowBioModal] = useState(false);
   const [bioAvailable, setBioAvailable] = useState(false);
+  const [otpMode, setOtpMode] = useState('phone'); // 'phone' | 'email'
+  const [emailHint, setEmailHint] = useState('');
 
   const otpRefs = useRef([]);
   const timerRef = useRef(null);
@@ -109,7 +111,12 @@ export default function GoogleOnboarding() {
         }
       }
 
-      await sendOTP(phone);
+      if (otpMode === 'email') {
+        const res = await sendEmailOTPApi(user.email, false);
+        setEmailHint(res.maskedEmail);
+      } else {
+        await sendOTP(phone);
+      }
       setStep(2);
       startResendTimer();
       setTimeout(() => otpRefs.current[0]?.focus(), 100);
@@ -143,7 +150,11 @@ export default function GoogleOnboarding() {
     setError('');
     setLoading(true);
     try {
-      await verifyOTP(code, true);
+      if (otpMode === 'email') {
+        await verifyEmailOTPApi(user.email, code);
+      } else {
+        await verifyOTP(code, true);
+      }
       setStep(3);
     } catch (err) {
       setError(err.code === 'auth/invalid-verification-code' ? 'Incorrect OTP.' : err.message || 'Verification failed.');
@@ -159,7 +170,12 @@ export default function GoogleOnboarding() {
     setOtp(['', '', '', '', '', '']);
     setLoading(true);
     try {
-      await sendOTP(phone);
+      if (otpMode === 'email') {
+        const res = await sendEmailOTPApi(user.email, false);
+        setEmailHint(res.maskedEmail);
+      } else {
+        await sendOTP(phone);
+      }
       startResendTimer();
       otpRefs.current[0]?.focus();
     } catch (err) {
@@ -322,8 +338,13 @@ export default function GoogleOnboarding() {
           {step === 2 && (
             <div className="space-y-6 animate-fade-in text-center">
               <div>
-                <h1 className="text-2xl font-bold text-slate-900 font-sora">Verify OTP</h1>
-                <p className="text-sm text-slate-500 mt-1">Code sent to +91 {phone}</p>
+                <h1 className="text-2xl font-bold text-slate-900 font-sora">Verify {otpMode === 'email' ? 'email' : 'OTP'}</h1>
+                <p className="text-sm text-slate-500 mt-1">Code sent to {otpMode === 'email' ? emailHint || user.email : '+91 ' + phone}</p>
+                {otpMode === 'email' && (
+                  <p className="text-xs text-rose-500 font-medium mt-2">
+                    Please check your Spam or Promotions folder if you don't see the email.
+                  </p>
+                )}
               </div>
               <div className="flex justify-between gap-2 max-w-[280px] mx-auto">
                 {otp.map((d, i) => (
@@ -346,6 +367,27 @@ export default function GoogleOnboarding() {
                 <button onClick={() => { setStep(1); setOtp(['','','','','','']); setError(''); }} className="text-slate-400 hover:text-slate-600">Change number</button>
                 <button onClick={handleResend} disabled={resendTimer > 0 || loading} className={resendTimer > 0 ? "text-slate-400" : "text-amber-500 hover:text-amber-600"}>
                   {resendTimer > 0 ? `Resend in ${resendTimer}s` : 'Resend OTP'}
+                </button>
+              </div>
+              
+              {/* Fallback Option */}
+              <div className="mt-4 pt-4 border-t border-slate-100 text-center">
+                <p className="text-xs text-slate-500 mb-2">Didn't receive the {otpMode === 'email' ? 'email' : 'SMS'}?</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const newMode = otpMode === 'email' ? 'phone' : 'email';
+                    setOtpMode(newMode);
+                    setOtp(['', '', '', '', '', '']);
+                    setError('');
+                  }}
+                  className="flex items-center justify-center gap-2 w-full py-3 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold rounded-xl transition-colors text-sm border border-slate-200"
+                >
+                  {otpMode === 'email' ? (
+                    <>Send OTP via SMS instead</>
+                  ) : (
+                    <><Mail className="w-4 h-4 text-amber-500" /> Send OTP to Email instead</>
+                  )}
                 </button>
               </div>
             </div>

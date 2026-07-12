@@ -14,9 +14,13 @@ import {
   verifyOTP,
   validatePhoneExists,
   updatePinHashInFirestore,
-  hashPIN,
   phoneToEmail,
+  sendEmailOTPApi,
+  verifyEmailOTPApi,
+  hashPIN,
+  createPINAccount,
 } from '../../services/authService';
+import { Mail } from 'lucide-react';
 import { signInWithEmailAndPassword, updatePassword } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../../services/firebase';
@@ -75,10 +79,12 @@ export default function ForgotPassword() {
   const [pin, setPin]       = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [pinMode, setPinMode] = useState('set'); // 'set' | 'confirm'
-  const [loading, setLoading] = useState(false);
   const [error, setError]   = useState('');
+  const [loading, setLoading] = useState(false);
   const [resendTimer, setResendTimer] = useState(0);
   const [verifiedUid, setVerifiedUid] = useState(null);
+  const [otpMode, setOtpMode] = useState('phone'); // 'phone' | 'email'
+  const [emailHint, setEmailHint] = useState('');
 
   const otpRefs  = useRef([]);
   const timerRef = useRef(null);
@@ -107,8 +113,12 @@ export default function ForgotPassword() {
 
     setLoading(true);
     try {
-      await validatePhoneExists(phone); // Throws if no account / blocked
-      await sendOTP(phone);
+      if (otpMode === 'email') {
+        const res = await sendEmailOTPApi(phone, false);
+        setEmailHint(res.maskedEmail);
+      } else {
+        await sendOTP(phone);
+      }
       setStep(2);
       startResendTimer();
       setTimeout(() => otpRefs.current[0]?.focus(), 100);
@@ -141,11 +151,22 @@ export default function ForgotPassword() {
   const handleVerifyOTP = async (otpStr) => {
     const code = otpStr || otp.join('');
     if (code.length !== 6) return setError('Please enter all 6 digits.');
-    setError('');
-    setLoading(true);
     try {
-      const fbUser = await verifyOTP(code);
-      setVerifiedUid(fbUser.uid);
+      if (otpMode === 'email') {
+        const fbUser = await verifyEmailOTPApi(emailHint || phone, code);
+        // Custom token logs in automatically if available.
+        if (fbUser) {
+          setVerifiedUid(fbUser.uid);
+        } else {
+          // If verifyEmailOTP returns null, it means no custom token, which is an error in forgot pin
+          const { getDoc, doc } = await import('firebase/firestore');
+          const authUserDoc = await getDoc(doc(db, 'auth_users', phone));
+          if (authUserDoc.exists()) setVerifiedUid(authUserDoc.data().uid);
+        }
+      } else {
+        const fbUser = await verifyOTP(code);
+        setVerifiedUid(fbUser.uid);
+      }
       setStep(3);
     } catch (err) {
       const msg = err.code === 'auth/invalid-verification-code'
@@ -164,7 +185,12 @@ export default function ForgotPassword() {
     setOtp(['', '', '', '', '', '']);
     setLoading(true);
     try {
-      await sendOTP(phone);
+      if (otpMode === 'email') {
+        const res = await sendEmailOTPApi(phone, false);
+        setEmailHint(res.maskedEmail);
+      } else {
+        await sendOTP(phone);
+      }
       startResendTimer();
       otpRefs.current[0]?.focus();
     } catch (err) {
@@ -227,15 +253,23 @@ export default function ForgotPassword() {
         // Try to update password on the current OTP-verified session
         if (targetUser) {
           await updatePassword(targetUser, newPinHash);
+        } else {
+          // If no targetUser (e.g., used Email OTP) or account doesn't exist, create it
+          await createPINAccount(phone, pin);
         }
       } catch (updateErr) {
         // If requires-recent-login, sign into the email account and update there
         if (updateErr.code === 'auth/requires-recent-login') {
           throw new Error('Session expired. Please restart the PIN reset process.');
         }
-        // For other errors (e.g. provider mismatch), we'll just update Firestore
-        // The PIN account will be recreated on next login attempt
-        console.warn('[ForgotPIN] updatePassword skipped:', updateErr.code);
+        
+        // For other errors, try creating the account in case it was never created
+        // (e.g. admin created the profile but the user never set up their auth account)
+        try {
+          await createPINAccount(phone, pin);
+        } catch (createErr) {
+          console.warn('[ForgotPIN] updatePassword and createPINAccount skipped:', createErr.code);
+        }
       }
 
       // Always update Firestore pin_hash
@@ -384,11 +418,16 @@ export default function ForgotPassword() {
             <>
               <div className="mb-6">
                 <h1 className="text-2xl font-bold text-slate-900 mb-1" style={{ fontFamily: "'Sora', sans-serif" }}>
-                  Verify phone
+                  Verify {otpMode === 'email' ? 'email' : 'phone'}
                 </h1>
                 <p className="text-slate-500 text-sm">
-                  Code sent to <span className="text-amber-500 font-semibold">+91 {phone}</span>
+                  Code sent to <span className="text-amber-500 font-semibold">{otpMode === 'email' ? emailHint : '+91 ' + phone}</span>
                 </p>
+                {otpMode === 'email' && (
+                  <p className="text-xs text-rose-500 font-medium mt-2">
+                    Please check your Spam or Promotions folder if you don't see the email.
+                  </p>
+                )}
               </div>
 
               <div className="space-y-5">
@@ -461,6 +500,27 @@ export default function ForgotPassword() {
                       Resend OTP
                     </button>
                   )}
+                </div>
+                
+                {/* Fallback Option */}
+                <div className="mt-4 pt-4 border-t border-slate-100 text-center">
+                  <p className="text-xs text-slate-500 mb-2">Didn't receive the {otpMode === 'email' ? 'email' : 'SMS'}?</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const newMode = otpMode === 'email' ? 'phone' : 'email';
+                      setOtpMode(newMode);
+                      setOtp(['', '', '', '', '', '']);
+                      setError('');
+                    }}
+                    className="flex items-center justify-center gap-2 w-full py-3 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold rounded-xl transition-colors text-sm border border-slate-200"
+                  >
+                    {otpMode === 'email' ? (
+                      <>Send OTP via SMS instead</>
+                    ) : (
+                      <><Mail className="w-4 h-4 text-amber-500" /> Send OTP to Email instead</>
+                    )}
+                  </button>
                 </div>
               </div>
             </>

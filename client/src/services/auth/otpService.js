@@ -226,3 +226,56 @@ export function clearOTPSession() {
   _confirmationResult = null;
   _nativeVerificationId = null;
 }
+
+/**
+ * Request an Email OTP using Cloud Functions (Sender API)
+ * @param {string} identifier - Email or phone number
+ * @param {boolean} isSignup - Whether this is during signup
+ */
+export async function sendEmailOTPApi(identifier, isSignup = false) {
+  try {
+    authLog('Requesting Email OTP for:', identifier);
+    const { getFunctions, httpsCallable } = await import('firebase/functions');
+    const functions = getFunctions(auth.app, 'asia-south1');
+    const requestEmailOTP = httpsCallable(functions, 'requestEmailOTP');
+    const result = await requestEmailOTP({ identifier, isSignup });
+    authLog('Email OTP requested successfully');
+    return result.data;
+  } catch (error) {
+    authError('sendEmailOTPApi error:', error);
+    throw new Error(error.message || 'Failed to send Email OTP. Please try again.');
+  }
+}
+
+/**
+ * Verify an Email OTP using Cloud Functions
+ * @param {string} email - Email address
+ * @param {string} code - 6-digit OTP
+ * @param {boolean} isLinking - Not used for email OTP, just for signature compatibility
+ * @returns {import('firebase/auth').User | null} Firebase Auth user if a token was returned, or null if it was just a signup verify.
+ */
+export async function verifyEmailOTPApi(email, code, isLinking = false) {
+  try {
+    authLog('Verifying Email OTP...');
+    const { getFunctions, httpsCallable } = await import('firebase/functions');
+    const functions = getFunctions(auth.app, 'asia-south1');
+    const verifyEmailOTP = httpsCallable(functions, 'verifyEmailOTP');
+    const result = await verifyEmailOTP({ email, code });
+    
+    if (result.data.token) {
+      // Forgot PIN flow: we got a custom token for the user, let's sign them in!
+      const { signInWithCustomToken } = await import('firebase/auth');
+      const cred = await signInWithCustomToken(auth, result.data.token);
+      authLog('Email OTP verified and custom token signed in, uid:', cred.user.uid);
+      return cred.user;
+    }
+    
+    // Signup flow: no token returned, just successful verification
+    authLog('Email OTP verified successfully (Signup flow)');
+    return null;
+  } catch (error) {
+    authError('verifyEmailOTPApi error:', error);
+    throw new Error(error.message || 'Invalid OTP or verification failed.');
+  }
+}
+

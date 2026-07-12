@@ -44,7 +44,19 @@ export default function AdminOffers() {
     try {
       const safeName   = `${Date.now()}_${imageFile.name}`;
       const storageRef = ref(storage, `offers/${safeName}`);
-      const task       = uploadBytesResumable(storageRef, imageFile);
+      
+      let uploadData = imageFile;
+      try {
+        if (imageFile.arrayBuffer) {
+          uploadData = await imageFile.arrayBuffer();
+        } else {
+          uploadData = new Blob([imageFile], { type: imageFile.type || 'application/octet-stream' });
+        }
+      } catch (e) {
+        console.warn('Fallback file conversion failed', e);
+      }
+
+      const task       = uploadBytesResumable(storageRef, uploadData, { contentType: imageFile.type || 'application/octet-stream' });
 
       await new Promise((resolve, reject) => {
         task.on('state_changed',

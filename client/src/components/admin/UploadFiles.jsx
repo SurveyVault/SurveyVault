@@ -73,7 +73,19 @@ export default function UploadFiles({ clientId, onUploaded, adminUid, adminName 
 
       const storagePath = `clients/${clientId}/${Date.now()}_${item.file.name}`;
       const storageRef  = ref(storage, storagePath);
-      const task        = uploadBytesResumable(storageRef, item.file);
+      
+      let uploadData = item.file;
+      try {
+        if (item.file.arrayBuffer) {
+          uploadData = await item.file.arrayBuffer();
+        } else {
+          uploadData = new Blob([item.file], { type: item.file.type || 'application/octet-stream' });
+        }
+      } catch (e) {
+        console.warn('Fallback file conversion failed', e);
+      }
+
+      const task        = uploadBytesResumable(storageRef, uploadData, { contentType: item.file.type || 'application/octet-stream' });
 
       await new Promise((resolve) => {
         task.on(
