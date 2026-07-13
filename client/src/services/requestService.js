@@ -87,7 +87,7 @@ export const createServiceRequest = async ({
         mime_type: '',
         size: 0,
         timestamp: serverTimestamp(),
-        storage_path: '', // Optional, or extract from url if needed
+        storage_path: att.storage_path || '',
         uploaded_by: 'client',
         uploadedBy: 'client',
         uploaded_by_uid: actualClientId,

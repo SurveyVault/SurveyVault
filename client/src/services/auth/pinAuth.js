@@ -62,26 +62,13 @@ export async function pinAccountExists(phone) {
  * Throws `auth/needs-pin-setup` if no PIN account exists yet.
  */
 export async function signInWithPIN(identifier, pin) {
-  let email = identifier;
   let phone = null;
   
   if (/^[6-9]\d{9}$/.test(identifier)) {
     phone = identifier;
-    // Look up real email if they used a phone number
-    try {
-      const authDoc = await getDoc(doc(db, 'auth_users', phone));
-      if (authDoc.exists() && authDoc.data().email) {
-        email = authDoc.data().email;
-      } else {
-        // Fallback for legacy users without real emails
-        email = phoneToEmail(phone);
-      }
-    } catch (e) {
-      email = phoneToEmail(phone);
-    }
   }
 
-  // If identifier is an email, we need to look up their phone to hash the PIN!
+  // If identifier is an email, we need to look up their phone to hash the PIN and get the synthetic email!
   if (!phone && identifier.includes('@')) {
     try {
       const q = query(collection(db, 'auth_users'), where('email', '==', identifier));
@@ -102,11 +89,13 @@ export async function signInWithPIN(identifier, pin) {
     }
   }
 
+  // Always use the synthetic email for Firebase Auth!
+  const syntheticEmail = phoneToEmail(phone);
   const pinHash = await hashPIN(phone, pin);
-  authLog('signInWithPIN →', email);
+  authLog('signInWithPIN →', syntheticEmail);
 
   try {
-    const cred = await signInWithEmailAndPassword(auth, email, pinHash);
+    const cred = await signInWithEmailAndPassword(auth, syntheticEmail, pinHash);
     authLog('PIN sign-in ok, uid:', cred.user.uid);
     return cred.user;
   } catch (err) {

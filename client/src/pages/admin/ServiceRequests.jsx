@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { db, functions } from '../../services/firebase';
-import { collection, query, onSnapshot, updateDoc, doc, orderBy, addDoc, serverTimestamp, getDocs, deleteDoc, getDoc } from 'firebase/firestore';
+import { db, functions, storage } from '../../services/firebase';
+import { collection, query, onSnapshot, updateDoc, doc, orderBy, addDoc, serverTimestamp, getDocs, deleteDoc, getDoc, where } from 'firebase/firestore';
+import { ref, deleteObject } from 'firebase/storage';
 import { httpsCallable } from 'firebase/functions';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import {
@@ -71,6 +72,29 @@ export default function AdminServiceRequests() {
   const handleDeleteRequest = async (requestId) => {
     if (!window.confirm("Are you sure you want to delete this request? This action cannot be undone.")) return;
     try {
+      // 1. Delete associated files in the 'files' collection and their storage objects
+      const filesQ = query(collection(db, 'files'), where('request_id', '==', requestId));
+      const filesSnap = await getDocs(filesQ);
+      
+      const deletePromises = filesSnap.docs.map(async (fileDoc) => {
+        const fileData = fileDoc.data();
+        if (fileData.storage_path) {
+          await deleteObject(ref(storage, fileData.storage_path)).catch(e => console.error('Storage deletion failed:', e));
+        }
+        await deleteDoc(doc(db, 'files', fileDoc.id));
+      });
+      await Promise.all(deletePromises);
+
+      // 2. Also delete any attachments embedded in the request that have a storage_path
+      if (selectedRequest && selectedRequest.id === requestId && selectedRequest.attachments) {
+         for (const att of selectedRequest.attachments) {
+            if (att.storage_path) {
+               await deleteObject(ref(storage, att.storage_path)).catch(() => {});
+            }
+         }
+      }
+
+      // 3. Delete the request document itself
       await deleteDoc(doc(db, 'service_requests', requestId));
       setSelectedRequest(null);
     } catch (err) {

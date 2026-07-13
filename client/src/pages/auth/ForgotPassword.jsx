@@ -73,7 +73,8 @@ function PINDots({ value, maxLen = 4 }) {
 export default function ForgotPassword() {
   const navigate = useNavigate();
 
-  const [step, setStep]     = useState(1); // 1: phone, 2: otp, 3: new pin
+  const [step, setStep]     = useState(1); // 1: identifier, 2: otp, 3: new pin
+  const [identifier, setIdentifier] = useState('');
   const [phone, setPhone]   = useState('');
   const [otp, setOtp]       = useState(['', '', '', '', '', '']);
   const [pin, setPin]       = useState('');
@@ -102,22 +103,43 @@ export default function ForgotPassword() {
     }, 1000);
   };
 
-  // ── Step 1: Verify phone + send OTP ───────────────────────────────────
+  // ── Step 1: Verify identifier + send OTP ───────────────────────────────────
   const handleSendOTP = async (e) => {
     e.preventDefault();
     setError('');
 
-    if (!/^[6-9]\d{9}$/.test(phone)) {
-      return setError('Enter a valid 10-digit Indian mobile number.');
-    }
-
     setLoading(true);
     try {
       if (otpMode === 'email') {
-        const res = await sendEmailOTPApi(phone, false);
-        setEmailHint(res.maskedEmail);
+        const trimmedEmail = identifier.trim().toLowerCase();
+        if (!/^\S+@\S+\.\S+$/.test(trimmedEmail)) {
+          setLoading(false);
+          return setError('Enter a valid email address.');
+        }
+
+        const { query, collection, where, getDocs } = await import('firebase/firestore');
+        const q = query(collection(db, 'auth_users'), where('email', '==', trimmedEmail));
+        const querySnapshot = await getDocs(q);
+        
+        if (querySnapshot.empty) {
+          setLoading(false);
+          return setError('No account found with this email.');
+        }
+        
+        const userPhone = querySnapshot.docs[0].data().phone;
+        setPhone(userPhone);
+
+        const res = await sendEmailOTPApi(trimmedEmail, false);
+        setEmailHint(res.maskedEmail || trimmedEmail);
       } else {
-        await sendOTP(phone);
+        const cleanedPhone = identifier.replace(/\D/g, '').slice(0, 10);
+        if (!/^[6-9]\d{9}$/.test(cleanedPhone)) {
+          setLoading(false);
+          return setError('Enter a valid 10-digit Indian mobile number.');
+        }
+        
+        setPhone(cleanedPhone);
+        await sendOTP(cleanedPhone);
       }
       setStep(2);
       startResendTimer();
@@ -359,26 +381,35 @@ export default function ForgotPassword() {
                   Forgot PIN?
                 </h1>
                 <p className="text-slate-500 text-sm">
-                  Enter your registered phone number and we'll send a verification code.
+                  Enter your registered {otpMode === 'email' ? 'email address' : 'phone number'} and we'll send a verification code.
                 </p>
               </div>
 
               <form onSubmit={handleSendOTP} className="space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
-                    Mobile Number
+                    {otpMode === 'email' ? 'Email Address' : 'Mobile Number'}
                   </label>
                   <div className="flex">
-                    <span className="flex items-center px-4 bg-slate-100 border border-r-0 border-slate-200 rounded-l-xl text-slate-500 text-sm font-medium">
-                      +91
-                    </span>
+                    {otpMode === 'phone' && (
+                      <span className="flex items-center px-4 bg-slate-100 border border-r-0 border-slate-200 rounded-l-xl text-slate-500 text-sm font-medium">
+                        +91
+                      </span>
+                    )}
                     <input
-                      type="tel"
-                      value={phone}
-                      onChange={(e) => { setError(''); setPhone(e.target.value.replace(/\D/g, '').slice(0, 10)); }}
-                      placeholder="10-digit mobile number"
-                      className="flex-1 bg-slate-100 border border-slate-200 rounded-r-xl px-4 py-3.5 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-sm"
-                      inputMode="numeric"
+                      type={otpMode === 'email' ? 'email' : 'tel'}
+                      value={identifier}
+                      onChange={(e) => {
+                        setError('');
+                        if (otpMode === 'email') {
+                          setIdentifier(e.target.value);
+                        } else {
+                          setIdentifier(e.target.value.replace(/\D/g, '').slice(0, 10));
+                        }
+                      }}
+                      placeholder={otpMode === 'email' ? "Enter your email address" : "10-digit mobile number"}
+                      className={`flex-1 bg-slate-100 border border-slate-200 ${otpMode === 'phone' ? 'rounded-r-xl' : 'rounded-xl'} px-4 py-3.5 text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-sm`}
+                      inputMode={otpMode === 'email' ? 'email' : 'numeric'}
                       autoFocus
                     />
                   </div>
@@ -396,7 +427,7 @@ export default function ForgotPassword() {
                 <button
                   id="forgot-send-otp-btn"
                   type="submit"
-                  disabled={loading || phone.length !== 10}
+                  disabled={loading || (otpMode === 'phone' && identifier.length !== 10) || (otpMode === 'email' && !identifier.includes('@'))}
                   className="w-full bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 disabled:opacity-40 disabled:cursor-not-allowed text-slate-900 font-semibold rounded-xl py-4 text-sm transition-all duration-200 shadow-lg shadow-amber-500/20 flex items-center justify-center gap-2"
                 >
                   {loading ? (
@@ -414,7 +445,11 @@ export default function ForgotPassword() {
               <div className="mt-4 pt-4 border-t border-slate-100 text-center">
                 <button
                   type="button"
-                  onClick={() => setOtpMode(otpMode === 'email' ? 'phone' : 'email')}
+                  onClick={() => {
+                    setOtpMode(otpMode === 'email' ? 'phone' : 'email');
+                    setIdentifier('');
+                    setError('');
+                  }}
                   className="flex items-center justify-center gap-2 w-full py-3 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold rounded-xl transition-colors text-sm border border-slate-200"
                 >
                   {otpMode === 'email' ? (

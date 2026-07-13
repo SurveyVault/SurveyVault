@@ -371,7 +371,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
 
           await uploadBytes(fileRef, uploadData, { contentType: file.type || 'application/octet-stream' });
           const url = await getDownloadURL(fileRef);
-          attachments.push({ name: file.name, url, category: catId });
+          attachments.push({ name: file.name, url, category: catId, storage_path: fileRef.fullPath });
         }
       }
     } catch (err) {
@@ -493,7 +493,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
 
           await uploadBytes(fileRef, uploadData, { contentType: file.type || 'application/octet-stream' });
           const url = await getDownloadURL(fileRef);
-          attachments.push({ name: file.name, url, category: catId });
+          attachments.push({ name: file.name, url, category: catId, storage_path: fileRef.fullPath });
         }
       }
     } catch (err) {
