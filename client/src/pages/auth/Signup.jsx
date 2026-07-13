@@ -264,7 +264,7 @@ export default function Signup() {
         setTempUser({ ...userData, pin });
         setShowBioModal(true);
       } else {
-        navigate(userData.role === 'admin' ? '/admin/dashboard' : '/client/dashboard', { replace: true });
+        window.location.href = userData.role === 'admin' ? '/admin/dashboard' : '/client/dashboard';
       }
     } catch (err) {
       setError(err.message || 'Account creation failed. Please try again.');
@@ -279,7 +279,7 @@ export default function Signup() {
     try {
       const success = await BiometricService.saveCredentials(tempUser.phone, tempUser.pin);
       if (success) {
-        navigate(tempUser.role === 'admin' ? '/admin/dashboard' : '/client/dashboard', { replace: true });
+        window.location.href = tempUser.role === 'admin' ? '/admin/dashboard' : '/client/dashboard';
       } else {
         alert('Failed to set up biometric login.');
       }
@@ -294,7 +294,7 @@ export default function Signup() {
     if (dontAskAgain) {
       await Preferences.set({ key: 'skip_bio_prompt', value: 'true' });
     }
-    navigate(tempUser.role === 'admin' ? '/admin/dashboard' : '/client/dashboard', { replace: true });
+    window.location.href = tempUser.role === 'admin' ? '/admin/dashboard' : '/client/dashboard';
   };
 
   const StepIndicator = () => (

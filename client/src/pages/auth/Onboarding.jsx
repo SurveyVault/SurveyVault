@@ -198,7 +198,7 @@ export default function Onboarding() {
       }
 
       await completeOnboarding(auth.currentUser.uid, { biometric_enabled: enableBio });
-      navigate(userData.role === 'admin' ? '/admin/dashboard' : '/client/dashboard', { replace: true });
+      window.location.href = userData.role === 'admin' ? '/admin/dashboard' : '/client/dashboard';
     } catch (err) {
       setError(err.message);
     } finally {

@@ -33,7 +33,7 @@ export default function VerifyEmailLink() {
             window.localStorage.setItem('sv_user', JSON.stringify({ uid: result.user.uid, role: userData.role }));
             setStatus('success');
             setTimeout(() => {
-              navigate(userData.role === 'admin' ? '/admin/dashboard' : '/client/dashboard', { replace: true });
+              window.location.href = userData.role === 'admin' ? '/admin/dashboard' : '/client/dashboard';
             }, 2000);
           } else {
             setStatus('error');

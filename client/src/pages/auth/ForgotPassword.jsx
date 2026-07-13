@@ -407,9 +407,23 @@ export default function ForgotPassword() {
                       </svg>
                       Sending OTP...
                     </>
-                  ) : 'Send OTP →'}
+                  ) : `Send OTP via ${otpMode === 'email' ? 'Email' : 'SMS'} →`}
                 </button>
               </form>
+
+              <div className="mt-4 pt-4 border-t border-slate-100 text-center">
+                <button
+                  type="button"
+                  onClick={() => setOtpMode(otpMode === 'email' ? 'phone' : 'email')}
+                  className="flex items-center justify-center gap-2 w-full py-3 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold rounded-xl transition-colors text-sm border border-slate-200"
+                >
+                  {otpMode === 'email' ? (
+                    <>Send OTP via SMS instead</>
+                  ) : (
+                    <><Mail className="w-4 h-4 text-amber-500" /> Send OTP to Email instead</>
+                  )}
+                </button>
+              </div>
             </>
           )}
 
