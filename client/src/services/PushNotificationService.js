@@ -39,7 +39,25 @@ class PushNotificationService {
         return;
       }
 
-      // 3. Register with FCM
+      // 3. Create Notification Channel (Required for Android 8.0+)
+      if (Capacitor.getPlatform() === 'android') {
+        try {
+          await PushNotifications.createChannel({
+            id: 'surveyvault_default',
+            name: 'SurveyVault Notifications',
+            description: 'General notifications from SurveyVault',
+            importance: 5,
+            visibility: 1,
+            sound: 'default',
+            vibration: true
+          });
+          console.log('[Push] Notification channel created');
+        } catch (err) {
+          console.warn('[Push] Failed to create channel:', err);
+        }
+      }
+
+      // 4. Register with FCM
       await PushNotifications.register();
 
       // 4. Listen for registration success (provides the token)

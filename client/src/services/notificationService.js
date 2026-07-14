@@ -13,13 +13,20 @@ import { db } from './firebase';
 export const subscribeToNotifications = (userId, callback) => {
   const q = query(
     collection(db, 'notifications'),
-    where('userId', '==', userId),
-    orderBy('createdAt', 'desc')
+    where('userId', '==', userId)
   );
 
   return onSnapshot(q, (snap) => {
     const notifs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    // Sort manually to avoid requiring a composite index on userId + createdAt
+    notifs.sort((a, b) => {
+      const timeA = a.createdAt?.seconds || a.created_at?.seconds || 0;
+      const timeB = b.createdAt?.seconds || b.created_at?.seconds || 0;
+      return timeB - timeA;
+    });
     callback(notifs);
+  }, (err) => {
+    console.error("Notifications subscription error:", err);
   });
 };
 

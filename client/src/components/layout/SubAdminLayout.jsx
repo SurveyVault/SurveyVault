@@ -242,8 +242,10 @@ export default function SubAdminLayout() {
                         <div className="flex justify-between items-start mb-1">
                           <h4 className={`text-sm ${notif.read ? 'font-medium text-slate-500' : 'font-semibold text-slate-900'}`}>{notif.title}</h4>
                           {notif.createdAt && (
-                            <span className="text-[10px] text-slate-400 whitespace-nowrap ml-2">
-                              {notif.createdAt.toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                            <span className="text-[10px] text-muted-foreground whitespace-nowrap ml-2">
+                              {typeof notif.createdAt.toDate === 'function' 
+                                ? notif.createdAt.toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+                                : new Date(notif.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                             </span>
                           )}
                         </div>

@@ -183,7 +183,16 @@ export default function Navbar({ pendingRequests = 0, onMenuToggle, sidebarOpen 
                         >
                           <div className="flex justify-between items-start gap-2 mb-1">
                             <p className={`text-sm ${!n.read ? 'font-semibold text-foreground' : 'font-medium text-muted-foreground'}`}>{n.title}</p>
-                            {!n.read && <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0 mt-1.5"></span>}
+                            <div className="flex items-center">
+                              {!n.read && <span className="w-1.5 h-1.5 rounded-full bg-accent shrink-0 mt-1.5 mr-2"></span>}
+                              {n.createdAt && (
+                                <span className="text-[10px] text-muted-foreground whitespace-nowrap">
+                                  {typeof n.createdAt.toDate === 'function' 
+                                    ? n.createdAt.toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+                                    : new Date(n.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                </span>
+                              )}
+                            </div>
                           </div>
                           <p className="text-xs text-muted-foreground leading-relaxed">{n.message}</p>
                         </div>

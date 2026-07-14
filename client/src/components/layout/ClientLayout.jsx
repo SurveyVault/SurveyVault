@@ -328,7 +328,9 @@ export default function ClientLayout() {
                           <h4 className={`text-sm ${notif.read ? 'font-medium text-muted-foreground' : 'font-semibold text-foreground'}`}>{notif.title}</h4>
                           {notif.createdAt && (
                             <span className="text-[10px] text-muted-foreground whitespace-nowrap ml-2">
-                              {notif.createdAt.toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                              {typeof notif.createdAt.toDate === 'function' 
+                                ? notif.createdAt.toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+                                : new Date(notif.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                             </span>
                           )}
                         </div>
