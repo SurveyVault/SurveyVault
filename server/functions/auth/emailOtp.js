@@ -103,8 +103,16 @@ exports.verifyEmailOTP = functions.region('asia-south1').https.onCall(async (dat
   if (!authUsersQuery.empty) {
     const uid = authUsersQuery.docs[0].data().uid;
     if (uid) {
-      const customToken = await admin.auth().createCustomToken(uid);
-      return { success: true, token: customToken };
+      try {
+        const customToken = await admin.auth().createCustomToken(uid);
+        return { success: true, token: customToken };
+      } catch (err) {
+        console.error('Failed to create custom token (Check IAM roles):', err);
+        throw new functions.https.HttpsError(
+          'internal',
+          'Internal configuration error: Missing Service Account Token Creator role.'
+        );
+      }
     }
   }
 
