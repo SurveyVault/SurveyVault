@@ -74,17 +74,27 @@ export async function signInWithPIN(identifier, pin) {
       const q = query(collection(db, 'auth_users'), where('email', '==', identifier));
       const querySnapshot = await getDocs(q);
       if (!querySnapshot.empty) {
-        const uid = querySnapshot.docs[0].data().uid;
-        const userDoc = await getDoc(doc(db, 'users', uid));
-        if (userDoc.exists() && userDoc.data().phone) {
-          phone = userDoc.data().phone;
-        } else {
+        // Use the document that has a pin_hash if there are multiple, to match validatePhoneExists logic
+        const docWithPin = querySnapshot.docs.find(d => d.data().pin_hash);
+        const bestDoc = docWithPin || querySnapshot.docs[0];
+        const authData = bestDoc.data();
+        
+        // We cannot read the users collection before login due to Firestore security rules.
+        // Instead, extract the phone from the auth_users document data or its ID.
+        phone = authData.phone || bestDoc.id;
+        
+        if (!phone || phone.includes('@')) {
           throw new Error('Account setup incomplete. No phone number attached to this email.');
         }
       } else {
         throw new Error('No account found with this email.');
       }
     } catch (e) {
+      // Re-throw specific errors instead of masking them
+      if (e.message.includes('Account setup incomplete') || e.message.includes('No account found')) {
+        throw e;
+      }
+      authError('signInWithPIN email lookup error:', e);
       throw new Error('Failed to find account by email. Try logging in with your phone number.');
     }
   }

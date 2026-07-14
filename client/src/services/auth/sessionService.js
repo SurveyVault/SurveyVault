@@ -220,7 +220,10 @@ export async function validatePhoneExists(identifier) {
     if (querySnapshot.empty) {
       throw new Error('No account found with this email. Please sign up first.');
     }
-    authData = querySnapshot.docs[0].data();
+    
+    // Find a document that has a pin_hash, otherwise just use the first one
+    const docWithPin = querySnapshot.docs.find(d => d.data().pin_hash);
+    authData = docWithPin ? docWithPin.data() : querySnapshot.docs[0].data();
   } else {
     // Lookup by phone (document ID)
     authUserDoc = await getDoc(doc(db, 'auth_users', identifier));
@@ -252,10 +255,17 @@ export async function updatePinHashInFirestore(uid, pinHash) {
   const userRef = doc(db, 'users', uid);
   await updateDoc(userRef, { pin_hash: pinHash });
   
-  // Try to find the phone number to update auth_users too
+  // Try to find the phone number and email to update auth_users too
   const snap = await getDoc(userRef);
-  if (snap.exists() && snap.data().phone) {
-    await updateDoc(doc(db, 'auth_users', snap.data().phone), { pin_hash: pinHash });
+  if (snap.exists()) {
+    const data = snap.data();
+    if (data.phone) {
+      await updateDoc(doc(db, 'auth_users', data.phone), { pin_hash: pinHash }).catch(e => console.warn('update auth_users (phone) failed', e));
+    }
+    if (data.email) {
+      // For users who signed up with Google, there might be a document keyed by email
+      await updateDoc(doc(db, 'auth_users', data.email), { pin_hash: pinHash }).catch(e => console.warn('update auth_users (email) failed', e));
+    }
   }
   
   authLog('pin_hash updated in Firestore for uid:', uid);

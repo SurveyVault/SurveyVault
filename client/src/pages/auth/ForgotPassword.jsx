@@ -173,9 +173,11 @@ export default function ForgotPassword() {
   const handleVerifyOTP = async (otpStr) => {
     const code = otpStr || otp.join('');
     if (code.length !== 6) return setError('Please enter all 6 digits.');
+    setError('');
+    setLoading(true);
     try {
       if (otpMode === 'email') {
-        const fbUser = await verifyEmailOTPApi(emailHint || phone, code);
+        const fbUser = await verifyEmailOTPApi(identifier.trim().toLowerCase(), code);
         // Custom token logs in automatically if available.
         if (fbUser) {
           setVerifiedUid(fbUser.uid);
@@ -208,7 +210,7 @@ export default function ForgotPassword() {
     setLoading(true);
     try {
       if (otpMode === 'email') {
-        const res = await sendEmailOTPApi(phone, false);
+        const res = await sendEmailOTPApi(identifier.trim().toLowerCase(), false);
         setEmailHint(res.maskedEmail);
       } else {
         await sendOTP(phone);
