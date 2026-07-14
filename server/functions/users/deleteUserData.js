@@ -62,6 +62,7 @@ exports.deleteUserData = async (data, context) => {
     try {
       const bucket = admin.storage().bucket();
       await bucket.deleteFiles({ prefix: `clients/${uid}/` });
+      await bucket.deleteFiles({ prefix: `service_requests/${uid}/` });
       console.log(`Successfully deleted storage files for ${uid}`);
     } catch (storageErr) {
       console.error('Error deleting files from Storage:', storageErr);

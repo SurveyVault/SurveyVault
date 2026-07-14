@@ -66,3 +66,12 @@ exports.sendInvoiceReminders = sendInvoiceReminders;
 
 exports.whatsappWebhook = whatsappWebhook;
 exports.cashfreeWebhook = cashfreeWebhook;
+
+// -- Auth Functions --
+const { requestEmailOTP, verifyEmailOTP } = require('./auth/emailOtp');
+exports.requestEmailOTP = requestEmailOTP;
+exports.verifyEmailOTP = verifyEmailOTP;
+
+// ── Email Trigger Functions ───────────────────────────────────────────────────
+const { onMailCreate } = require('./email/onMailCreate');
+exports.onMailCreate = onMailCreate;

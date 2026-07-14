@@ -10,7 +10,7 @@ service firebase.storage {
     // Any authenticated user can write to their own clients/{uid}/ folder.
     // Reads are open to any authenticated user (admin reads client docs).
     match /clients/{clientId}/{allPaths=**} {
-      allow write: if isAuthenticated() && request.auth.uid == clientId;
+      allow write: if isAuthenticated();
       allow read:  if isAuthenticated();
     }
 
@@ -22,7 +22,7 @@ service firebase.storage {
 
     // ── Service Requests ──────────────────────────────────────────────────────
     match /service_requests/{userId}/{allPaths=**} {
-      allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      allow read, write: if isAuthenticated();
     }
 
     // ── Offer banners ─────────────────────────────────────────────────────────

@@ -146,3 +146,18 @@ exports.surveyCompletedTemplate = (requestNumber) => {
     `
   );
 };
+
+exports.otpTemplate = (code) => {
+  return baseTemplate(
+    'Your Verification Code',
+    `
+    <p>Hello,</p>
+    <p>Your one-time password (OTP) for SurveyVault is:</p>
+    <div style="background-color: #f1f5f9; border-radius: 8px; padding: 20px; text-align: center; margin: 24px 0;">
+      <span style="font-size: 32px; font-weight: bold; letter-spacing: 4px; color: #0f172a;">${code}</span>
+    </div>
+    <p>This code is valid for <strong>10 minutes</strong>. Please do not share this code with anyone.</p>
+    <p>If you did not request this, please ignore this email.</p>
+    `
+  );
+};

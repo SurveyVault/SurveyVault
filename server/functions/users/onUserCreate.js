@@ -10,7 +10,7 @@ exports.onUserCreate = functions.firestore
     const userData = snap.data();
     
     if (userData.email) {
-      const token = functions.config().sender?.api_key || process.env.SENDER_API_KEY;
+      const token = functions.config().sender?.api_key || process.env.VITE_SENDER_API_KEY || process.env.SENDER_API_KEY;
       if (!token) {
         console.error('Missing SENDER_API_KEY');
         return;

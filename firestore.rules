@@ -22,6 +22,16 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
+    function isDataOwner(data) {
+      return isAuthenticated() && (
+        request.auth.uid == data.client_id ||
+        request.auth.uid == data.user_id ||
+        request.auth.uid == data.userId ||
+        request.auth.uid == data.uid ||
+        request.auth.uid == data.clientId
+      );
+    }
+
     function getUserData(userId) {
       return get(/databases/$(database)/documents/users/$(userId)).data;
     }
@@ -37,7 +47,6 @@ service cloud.firestore {
     }
 
     // ── Auth Users (Login Lookup) ─────────────────────────────────────────────
-    // Minimal data for unauthenticated login validation (phone, uid, status, role).
     match /auth_users/{phone} {
       allow read: if true;
       allow write: if isAdmin() || (
@@ -50,37 +59,29 @@ service cloud.firestore {
 
     // ── Users ─────────────────────────────────────────────────────────────────
     match /users/{userId} {
-      // Full profile data. Only readable/writable by the authenticated owner or admin.
-      // SubAdmins can read if their uid is in assigned_subadmins array.
-      allow read: if isOwner(userId) || isAdmin() || (isSubAdmin() && request.auth.uid in resource.data.assigned_subadmins) || (isAuthenticated() && request.auth.token.phone_number != null && resource != null && resource.data.phone != null && request.auth.token.phone_number == '+91' + resource.data.phone);
-      allow write: if isOwner(userId) || isAdmin() || (isAuthenticated() && request.auth.token.phone_number != null && resource != null && resource.data.phone != null && request.auth.token.phone_number == '+91' + resource.data.phone);
+      allow read: if isOwner(userId) || isAdmin() ||
+                    (isSubAdmin() && request.auth.uid in resource.data.assigned_subadmins) ||
+                    (isAuthenticated() && resource.data.role == 'admin') ||
+                    (isAuthenticated() && (resource.data.phone == request.auth.token.phone_number || ('+91' + resource.data.phone == request.auth.token.phone_number)));
+
+      allow write: if isOwner(userId) || isAdmin() ||
+                     (isAuthenticated() && (resource.data.phone == request.auth.token.phone_number || ('+91' + resource.data.phone == request.auth.token.phone_number)));
     }
 
     // ── Files ─────────────────────────────────────────────────────────────────
-    // READ:
-    //   Admin: always
-    //   Client: own files where either (a) uploaded by client OR (b) uploaded by admin AND client is active
-    // CREATE:
-    //   Admin or owner
-    // DELETE:
-    //   CRITICAL SECURITY FIX: Clients can ONLY delete files they uploaded themselves
-    //   Admin can delete anything
     match /files/{fileId} {
       allow read: if isAdmin() || 
         (isSubAdmin() && request.auth.uid in getUserData(resource.data.client_id).assigned_subadmins) ||
-        (isAuthenticated() && resource.data.client_id == request.auth.uid && (!('visibility' in resource.data) || resource.data.visibility != 'admin_only'));
+        (isDataOwner(resource.data) && (!('visibility' in resource.data) || resource.data.visibility != 'admin_only'));
 
       allow create: if isAdmin() || 
         (isSubAdmin() && request.auth.uid in getUserData(request.resource.data.client_id).assigned_subadmins && request.resource.data.visibility == 'admin_only') ||
-        (isAuthenticated() && request.resource.data.client_id == request.auth.uid);
+        isDataOwner(request.resource.data);
 
-      // UPDATE: admin only (version updates, metadata)
       allow update: if isAdmin();
 
-      // DELETE: admin OR own client-uploaded files ONLY
       allow delete: if isAdmin() || (
-        isAuthenticated() &&
-        resource.data.client_id == request.auth.uid && (
+        isDataOwner(resource.data) && (
           resource.data.uploaded_by == 'client' ||
           resource.data.uploadedBy  == 'client'
         )
@@ -89,34 +90,34 @@ service cloud.firestore {
 
     // ── Invoices ──────────────────────────────────────────────────────────────
     match /invoices/{invoiceId} {
-      allow read:   if isAdmin() || isOwner(resource.data.client_id);
-      allow create: if isAdmin() || (isAuthenticated() && request.resource.data.client_id == request.auth.uid);
-      allow update: if isAdmin() || isOwner(resource.data.client_id);
+      allow read:   if isAdmin() || isDataOwner(resource.data);
+      allow create: if isAdmin() || isDataOwner(request.resource.data);
+      allow update: if isAdmin() || isDataOwner(resource.data);
       allow delete: if isAdmin();
     }
 
     // ── Wallet Transactions ────────────────────────────────────────────────────
     match /wallet_transactions/{txId} {
-      allow read:   if isAdmin() || isOwner(resource.data.user_id);
-      allow create: if isAdmin();
-      allow update, delete: if false; // Immutable ledger
+      allow read:   if isAdmin() || isDataOwner(resource.data);
+      allow create: if isAdmin() || isDataOwner(request.resource.data);
+      allow update, delete: if false;
     }
 
     // ── Service Requests ──────────────────────────────────────────────────────
     match /service_requests/{requestId} {
-      allow read:           if isAdmin() || isOwner(resource.data.client_id) || (isSubAdmin() && request.auth.uid in getUserData(resource.data.client_id).assigned_subadmins);
-      allow create:         if isAdmin() || (isSubAdmin() && request.auth.uid in getUserData(request.resource.data.client_id).assigned_subadmins) || (isAuthenticated() && request.auth.uid == request.resource.data.client_id);
-      allow update, delete: if isAdmin() || (isSubAdmin() && request.auth.uid in getUserData(resource.data.client_id).assigned_subadmins);
+      allow read:   if isAdmin() || isDataOwner(resource.data) ||
+                      (isSubAdmin() && (resource.data.assigned_subadmin_id == request.auth.uid || request.auth.uid in getUserData(resource.data.client_id).assigned_subadmins));
+      allow create: if isAdmin() || isDataOwner(request.resource.data) ||
+                      (isSubAdmin() && request.auth.uid in getUserData(request.resource.data.client_id).assigned_subadmins);
+      allow update: if isAdmin() || isDataOwner(resource.data) || (isSubAdmin() && request.auth.uid in getUserData(resource.data.client_id).assigned_subadmins);
+      allow delete: if isAdmin() || (isSubAdmin() && request.auth.uid in getUserData(resource.data.client_id).assigned_subadmins);
     }
 
     // ── Notifications ─────────────────────────────────────────────────────────
     match /notifications/{notifId} {
-      // Admin can do anything; users can read/update their own
-      allow read, update: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow read, update: if isAdmin() || (isAuthenticated() && (resource.data.userId == request.auth.uid || resource.data.user_id == request.auth.uid));
       allow create: if isAuthenticated();
-      allow delete: if isAdmin() || (
-        isAuthenticated() && resource.data.userId == request.auth.uid
-      );
+      allow delete: if isAdmin() || (isAuthenticated() && (resource.data.userId == request.auth.uid || resource.data.user_id == request.auth.uid));
     }
 
     // ── Services ──────────────────────────────────────────────────────────────
@@ -151,7 +152,7 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // ── Govt Links & Resources ───────────────────────────────────────────────────────────
+    // ── Govt Links & Resources ──────────────────────────────────────────────
     match /govt_links/{linkId} {
       allow read: if isAuthenticated();
       allow write: if isAdmin();
@@ -167,24 +168,23 @@ service cloud.firestore {
 
     // ── Activity Logs ─────────────────────────────────────────────────────────
     match /activity_logs/{logId} {
-      allow read:           if isAdmin() || (
-        isAuthenticated() && resource.data.user_id == request.auth.uid
-      );
-      allow create:         if isAuthenticated() || isAdmin();
+      allow read:   if isAdmin() || isDataOwner(resource.data);
+      allow create: if isAuthenticated() || isAdmin();
       allow update, delete: if isAdmin();
     }
 
     // ── Download Logs ─────────────────────────────────────────────────────────
-    // Clients can create their own download records.
-    // Only admin can read all logs.
-    // Clients can read their own logs.
     match /download_logs/{logId} {
-      allow read: if isAdmin() || (
-        isAuthenticated() && resource.data.user_id == request.auth.uid
-      );
-      allow create: if isAuthenticated() &&
-        request.resource.data.user_id == request.auth.uid;
+      allow read:   if isAdmin() || isDataOwner(resource.data);
+      allow create: if isDataOwner(request.resource.data);
       allow update, delete: if isAdmin();
+    }
+
+    // ── Mail (Emails) ─────────────────────────────────────────────────────────
+    match /mail/{mailId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin();
+      allow update, delete: if false;
     }
   }
 }

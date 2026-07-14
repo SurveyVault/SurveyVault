@@ -27,7 +27,7 @@ exports.sendEmail = async (to, subject, htmlContent, eventType) => {
     }
 
     // 2. Load API credentials from Functions config
-    const token = functions.config().sender?.api_key || process.env.SENDER_API_KEY;
+    const token = functions.config().sender?.api_key || process.env.VITE_SENDER_API_KEY || process.env.SENDER_API_KEY;
     const fromEmail = 'gademahendrababu@thesurveyvault.com';
     const fromName = 'SurveyVault';
 
