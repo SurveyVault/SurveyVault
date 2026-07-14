@@ -17,6 +17,9 @@ class BiometricService {
       const result = await NativeBiometric.isAvailable();
       return result.isAvailable;
     } catch (e) {
+      if (e.message && e.message.includes('Method not implemented')) {
+        return false;
+      }
       console.error('[Biometric] Availability check failed:', e);
       return false;
     }
