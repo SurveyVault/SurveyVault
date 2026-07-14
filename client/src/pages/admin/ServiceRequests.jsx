@@ -153,6 +153,16 @@ export default function AdminServiceRequests() {
   const processedRequests = React.useMemo(() => {
     let res = [...requests].filter(r => r.service_type !== 'call_experts' && r.serviceType !== 'call_experts');
     if (filterStatus !== 'all') res = res.filter(r => (r.status || 'pending') === filterStatus);
+    
+    if (fromDate) {
+      const fd = new Date(fromDate).setHours(0,0,0,0);
+      res = res.filter(r => resolveTimestamp(r) >= fd);
+    }
+    if (toDate) {
+      const td = new Date(toDate).setHours(23,59,59,999);
+      res = res.filter(r => resolveTimestamp(r) <= td);
+    }
+
     if (searchTerm) {
       const term = searchTerm.toLowerCase();
       res = res.filter(r => 
@@ -167,7 +177,7 @@ export default function AdminServiceRequests() {
       return sortOrder === 'newest' ? timeB - timeA : timeA - timeB;
     });
     return res;
-  }, [requests, filterStatus, sortOrder, searchTerm]);
+  }, [requests, filterStatus, sortOrder, searchTerm, fromDate, toDate]);
 
   const getRequestsByStatus = (status) => processedRequests.filter(r => (r.status || 'pending') === status);
 
@@ -180,6 +190,7 @@ export default function AdminServiceRequests() {
           </div>
           <h3 className="font-bold text-slate-900 text-lg line-clamp-1">{req.clientName || req.client_name}</h3>
           <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">{servicesMap[req.service_type || req.serviceType] || 'General Survey'}</p>
+          <p className="text-[10px] font-bold text-slate-400 mt-2">{(req.created_at || req.createdAt) ? formatDate(resolveTimestamp(req)) : ''}</p>
        </div>
        <div className="mt-5 pt-4 border-t border-slate-50 flex items-center gap-2">
           <button className="flex-1 py-2.5 bg-slate-50 text-slate-700 font-black text-[10px] uppercase tracking-widest rounded-xl hover:bg-slate-100 transition-colors">Details</button>
@@ -200,6 +211,22 @@ export default function AdminServiceRequests() {
            </div>
         </div>
         <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+          <div className="flex gap-2 w-full sm:w-auto">
+            <input 
+              type="date" 
+              value={fromDate}
+              onChange={e => setFromDate(e.target.value)}
+              className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-500 w-full sm:w-auto"
+              title="From Date"
+            />
+            <input 
+              type="date" 
+              value={toDate}
+              onChange={e => setToDate(e.target.value)}
+              className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-500 w-full sm:w-auto"
+              title="To Date"
+            />
+          </div>
           <div className="relative w-full sm:w-64">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
             <input 

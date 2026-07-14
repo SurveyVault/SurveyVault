@@ -27,6 +27,10 @@ export const subscribeToUser = (uid, callback) => {
       }
     },
     (error) => {
+      if (error.code === 'permission-denied') {
+        console.log('[UserService] Listener permission denied (expected during logout).');
+        return;
+      }
       // ERR_BLOCKED_BY_CLIENT: AdBlock / Brave is blocking Firestore connections.
       // This is a browser environment issue — log once, do not crash or retry.
       if (

@@ -45,6 +45,7 @@ export async function runInactiveUserCleanup() {
     }
 
   } catch (error) {
+    if (error.code === 'permission-denied') return; // Silent failure for non-admins
     console.error('[Cleanup Service] Failed to run inactive user cleanup:', error);
   }
 }

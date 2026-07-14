@@ -4,11 +4,14 @@ import { collection, query, where, onSnapshot } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 import { Search, User, Phone, MapPin, ChevronRight, Activity, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { resolveTimestamp } from '../../utils/helpers';
 
 const Clients = () => {
   const [clients, setClients] = useState([]);
   const [filter, setFilter] = useState('All');
   const [search, setSearch] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -23,7 +26,15 @@ const Clients = () => {
   const filteredClients = clients.filter(c => {
     const matchesFilter = filter === 'All' || c.status === filter.toLowerCase();
     const matchesSearch = c.name?.toLowerCase().includes(search.toLowerCase()) || c.phone?.includes(search);
-    return matchesFilter && matchesSearch;
+    
+    let matchesDate = true;
+    if (fromDate || toDate) {
+      const ts = resolveTimestamp(c);
+      if (fromDate) matchesDate = matchesDate && ts >= new Date(fromDate).setHours(0,0,0,0);
+      if (toDate) matchesDate = matchesDate && ts <= new Date(toDate).setHours(23,59,59,999);
+    }
+
+    return matchesFilter && matchesSearch && matchesDate;
   });
 
   const getStatusColor = (status) => {
@@ -63,23 +74,41 @@ const Clients = () => {
           ))}
         </div>
         
-        <div className="relative w-full lg:w-80 flex-shrink-0">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground w-4 h-4" />
-          <input
-            type="text"
-            placeholder="Search by name or phone..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-10 pr-10 py-2.5 bg-background border border-border rounded-xl focus:border-primary focus:ring-1 focus:ring-primary outline-none text-sm transition-all text-foreground placeholder:text-muted-foreground shadow-sm"
-          />
-          {search && (
-            <button 
-              onClick={() => setSearch('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
+        <div className="flex flex-col sm:flex-row items-center gap-3 w-full lg:w-auto">
+          <div className="flex gap-2 w-full sm:w-auto">
+            <input 
+              type="date" 
+              value={fromDate}
+              onChange={e => setFromDate(e.target.value)}
+              className="px-3 py-2 bg-background border border-border rounded-xl text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary w-full sm:w-auto"
+              title="From Date"
+            />
+            <input 
+              type="date" 
+              value={toDate}
+              onChange={e => setToDate(e.target.value)}
+              className="px-3 py-2 bg-background border border-border rounded-xl text-sm font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary w-full sm:w-auto"
+              title="To Date"
+            />
+          </div>
+          <div className="relative w-full sm:w-80 flex-shrink-0">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground w-4 h-4" />
+            <input
+              type="text"
+              placeholder="Search by name or phone..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full pl-10 pr-10 py-2.5 bg-background border border-border rounded-xl focus:border-primary focus:ring-1 focus:ring-primary outline-none text-sm transition-all text-foreground placeholder:text-muted-foreground shadow-sm"
+            />
+            {search && (
+              <button 
+                onClick={() => setSearch('')}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         </div>
 
       </div>

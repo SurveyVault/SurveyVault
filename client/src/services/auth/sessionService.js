@@ -28,19 +28,19 @@ const ADMIN_PHONE = import.meta.env.VITE_ADMIN_PHONE || '9494466849';
 // ── Client ID Generator ────────────────────────────────────────────────────
 export async function generateClientId() {
   const counterRef = doc(db, 'settings', 'counters');
-  
+
   try {
     const newId = await runTransaction(db, async (transaction) => {
       const counterDoc = await transaction.get(counterRef);
       let currentSeq = 1000; // Start at 1000
-      
+
       if (counterDoc.exists() && counterDoc.data().client_seq) {
         currentSeq = counterDoc.data().client_seq;
       }
-      
+
       const nextSeq = currentSeq + 1;
       transaction.set(counterRef, { client_seq: nextSeq }, { merge: true });
-      
+
       return `BLS-${nextSeq}`;
     });
     return newId;
@@ -56,19 +56,19 @@ function buildUserProfile({ uid, name, phone, email, clientId, pinHash = null, o
   const isAdmin = phone === ADMIN_PHONE;
   return {
     uid,
-    client_id:         clientId || '', // e.g. BLS-1001
-    name:              name.trim(),
-    name_telugu:       '',
+    client_id: clientId || '', // e.g. BLS-1001
+    name: name.trim(),
+    name_telugu: '',
     phone,
-    email:             email || '',
-    pin_hash:          pinHash,            // SHA-256(phone:pin:salt) — never plain text
-    role:              isAdmin ? 'admin' : 'client',
-    status:            isAdmin ? 'active' : 'new',
-    vault_balance:     0,
-    land_details:      {},
+    email: email || '',
+    pin_hash: pinHash,            // SHA-256(phone:pin:salt) — never plain text
+    role: isAdmin ? 'admin' : 'client',
+    status: isAdmin ? 'active' : 'new',
+    vault_balance: 0,
+    land_details: {},
     profile_completed: isAdmin,
-    blocked_at:        null,
-    created_at:        serverTimestamp(),
+    blocked_at: null,
+    created_at: serverTimestamp(),
     ...overrides,
   };
 }
@@ -85,9 +85,9 @@ function buildUserProfile({ uid, name, phone, email, clientId, pinHash = null, o
  * @returns {Object} Firestore user data
  */
 export async function createUserInFirestore(uid, { name, phone, email, pinHash = null }) {
-  const userRef  = doc(db, 'users', uid);
+  const userRef = doc(db, 'users', uid);
   const existing = await getDoc(userRef);
-  
+
   let profileData;
 
   if (!existing.exists()) {
@@ -144,7 +144,7 @@ export async function getUserDataByAuthUser(firebaseUser) {
   if (!firebaseUser) return null;
 
   // 1. Primary lookup by UID (fast path — covers 99% of cases)
-  const docRef  = doc(db, 'users', firebaseUser.uid);
+  const docRef = doc(db, 'users', firebaseUser.uid);
   const docSnap = await getDoc(docRef);
   if (docSnap.exists()) {
     console.log(`[TRACE] getUserDataByAuthUser: Primary lookup success for ${firebaseUser.uid}`);
@@ -164,11 +164,11 @@ export async function getUserDataByAuthUser(firebaseUser) {
   if (rawPhone) {
     authLog('UID not found, searching via auth_users for phone:', rawPhone);
     const authDoc = await getDoc(doc(db, 'auth_users', rawPhone));
-    
+
     if (authDoc.exists() && authDoc.data().uid !== firebaseUser.uid) {
       const oldUid = authDoc.data().uid;
       const oldDocRef = doc(db, 'users', oldUid);
-      
+
       try {
         const oldDocSnap = await getDoc(oldDocRef);
         if (oldDocSnap.exists()) {
@@ -176,14 +176,14 @@ export async function getUserDataByAuthUser(firebaseUser) {
           const migratedData = {
             ...userData,
             uid: firebaseUser.uid,
-            id:  firebaseUser.uid,
+            id: firebaseUser.uid,
             pending_auth_claim: false,
           };
 
           authLog('Migrating Firestore doc from', oldUid, '→', firebaseUser.uid);
           await setDoc(doc(db, 'users', firebaseUser.uid), migratedData);
           await deleteDoc(oldDocRef);
-          
+
           // Update auth_users with new real UID
           await updateDoc(doc(db, 'auth_users', rawPhone), { uid: firebaseUser.uid });
 
@@ -216,11 +216,11 @@ export async function validatePhoneExists(identifier) {
     const { query, collection, where, getDocs } = await import('firebase/firestore');
     const q = query(collection(db, 'auth_users'), where('email', '==', identifier));
     const querySnapshot = await getDocs(q);
-    
+
     if (querySnapshot.empty) {
       throw new Error('No account found with this email. Please sign up first.');
     }
-    
+
     // Find a document that has a pin_hash, otherwise just use the first one
     const docWithPin = querySnapshot.docs.find(d => d.data().pin_hash);
     authData = docWithPin ? docWithPin.data() : querySnapshot.docs[0].data();
@@ -254,7 +254,7 @@ export async function validatePhoneExists(identifier) {
 export async function updatePinHashInFirestore(uid, pinHash) {
   const userRef = doc(db, 'users', uid);
   await updateDoc(userRef, { pin_hash: pinHash });
-  
+
   // Try to find the phone number and email to update auth_users too
   const snap = await getDoc(userRef);
   if (snap.exists()) {
@@ -267,7 +267,7 @@ export async function updatePinHashInFirestore(uid, pinHash) {
       await updateDoc(doc(db, 'auth_users', data.email), { pin_hash: pinHash }).catch(e => console.warn('update auth_users (email) failed', e));
     }
   }
-  
+
   authLog('pin_hash updated in Firestore for uid:', uid);
 }
 
@@ -298,13 +298,13 @@ export async function adminCreateClient(name, phone, email = '') {
   const tempUid = `phone_${cleaned}`;
   const clientId = await generateClientId();
   const profileData = buildUserProfile({
-    uid:   tempUid,
+    uid: tempUid,
     name,
     phone: cleaned,
     email: email.trim().toLowerCase(),
     clientId,
     overrides: {
-      created_by:         'admin',
+      created_by: 'admin',
       pending_auth_claim: true,   // Will be cleared on first login
     },
   });
@@ -350,9 +350,9 @@ export async function adminCreateSubAdmin(name, phone) {
   const tempUid = `phone_${cleaned}`;
   // Generate a distinct ID for sub-admins, or we can just use the same logic
   const subAdminId = `SA-${Math.floor(1000 + Math.random() * 9000)}`;
-  
+
   const profileData = buildUserProfile({
-    uid:   tempUid,
+    uid: tempUid,
     name,
     phone: cleaned,
     clientId: subAdminId,
@@ -384,7 +384,7 @@ export async function adminCreateSubAdmin(name, phone) {
 export async function logoutUser() {
   authLog('Logging out user');
   await signOut(auth);
-  
+
   if (Capacitor.getPlatform() !== 'web') {
     try {
       const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication');
@@ -394,7 +394,7 @@ export async function logoutUser() {
       console.warn('Failed to sign out of native Firebase auth:', e);
     }
   }
-  
+
   localStorage.removeItem('sv_user');
   localStorage.removeItem('sv_session');
 }

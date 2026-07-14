@@ -72,19 +72,51 @@ export default function AdminPayments() {
   const filteredInvs = useMemo(() => {
     let res = invoices;
     if (invFilterStatus !== 'all') res = res.filter(inv => inv.status === invFilterStatus);
+    
+    if (fromDate) {
+      const fd = new Date(fromDate).setHours(0,0,0,0);
+      res = res.filter(inv => resolveTimestamp(inv) >= fd);
+    }
+    if (toDate) {
+      const td = new Date(toDate).setHours(23,59,59,999);
+      res = res.filter(inv => resolveTimestamp(inv) <= td);
+    }
+
     if (search) {
       const s = search.toLowerCase();
       res = res.filter(inv => inv.clientName?.toLowerCase().includes(s) || inv.id.toLowerCase().includes(s));
     }
     return res;
-  }, [invoices, invFilterStatus, search]);
+  }, [invoices, invFilterStatus, search, fromDate, toDate]);
+
+  const filteredWalletTxns = useMemo(() => {
+    let res = walletTxns;
+    
+    if (fromDate) {
+      const fd = new Date(fromDate).setHours(0,0,0,0);
+      res = res.filter(tx => resolveTimestamp(tx) >= fd);
+    }
+    if (toDate) {
+      const td = new Date(toDate).setHours(23,59,59,999);
+      res = res.filter(tx => resolveTimestamp(tx) <= td);
+    }
+
+    if (search) {
+      const s = search.toLowerCase();
+      res = res.filter(tx => {
+        const u = users[tx.user_id] || {};
+        return (u.name?.toLowerCase().includes(s) || tx.id.toLowerCase().includes(s));
+      });
+    }
+    return res;
+  }, [walletTxns, search, fromDate, toDate, users]);
 
   const stats = useMemo(() => ({
-    totalCollected: invoices.reduce((s, inv) => s + Number(inv.advance_paid || 0), 0),
-    totalDiscounted: invoices.reduce((s, inv) => s + Number(inv.wallet_discount || 0), 0),
-    totalBilled: invoices.reduce((s, inv) => s + Number(inv.total_amount || 0), 0),
-    outstanding: invoices.reduce((s, inv) => s + Number(inv.balance_due || 0), 0),
-  }), [invoices]);
+    totalCollected: filteredInvs.reduce((s, inv) => s + Number(inv.advance_paid || 0), 0),
+    totalDiscounted: filteredInvs.reduce((s, inv) => s + Number(inv.wallet_discount || 0), 0),
+    totalBilled: filteredInvs.reduce((s, inv) => s + Number(inv.total_amount || 0), 0),
+    outstanding: filteredInvs.reduce((s, inv) => s + Number(inv.balance_due || 0), 0),
+  }), [filteredInvs]);
 
   const handleSaveSettings = async () => {
     setSavingSettings(true);
@@ -96,7 +128,7 @@ export default function AdminPayments() {
   };
 
   const handleExport = () => {
-    const rows = activeTab === 'invoices' ? filteredInvs : walletTxns;
+    const rows = activeTab === 'invoices' ? filteredInvs : filteredWalletTxns;
     exportToExcel(rows, `payments_${activeTab}_${new Date().toISOString().split('T')[0]}`);
   };
 
@@ -123,7 +155,7 @@ export default function AdminPayments() {
         </div>
       </div>
       <div className="flex justify-between items-center pt-1">
-        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{formatDate(inv.created_at)}</span>
+        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{formatDate(resolveTimestamp(inv))}</span>
         <button onClick={() => navigate(`/admin/client/${inv.client_id}`)} className="text-[10px] font-black text-blue-600 uppercase tracking-widest hover:underline">View Client →</button>
       </div>
     </div>
@@ -144,7 +176,7 @@ export default function AdminPayments() {
           </p>
         </div>
         <div className="flex justify-between items-center pt-2 border-t border-slate-100">
-          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{formatDate(tx.created_at)}</span>
+          <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{formatDate(resolveTimestamp(tx))}</span>
           <span className="text-[10px] font-bold text-slate-500 bg-slate-50 px-2 py-0.5 rounded border border-slate-100">BAL: ₹{(tx.balance_after || 0).toLocaleString('en-IN')}</span>
         </div>
       </div>
@@ -162,11 +194,27 @@ export default function AdminPayments() {
             <p className="text-slate-500 text-xs font-bold uppercase tracking-widest mt-0.5">Financial Operations Ledger</p>
           </div>
         </div>
-        <div className="flex gap-2">
-          <Button onClick={() => setShowSettingsModal(true)} className="bg-slate-100 hover:bg-slate-200 text-slate-700 h-10 px-4 rounded-xl">
+        <div className="flex flex-wrap sm:flex-nowrap gap-2 items-center w-full sm:w-auto">
+          <div className="flex gap-2 w-full sm:w-auto">
+            <input 
+              type="date" 
+              value={fromDate}
+              onChange={e => setFromDate(e.target.value)}
+              className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-500 w-full sm:w-auto"
+              title="From Date"
+            />
+            <input 
+              type="date" 
+              value={toDate}
+              onChange={e => setToDate(e.target.value)}
+              className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-500 w-full sm:w-auto"
+              title="To Date"
+            />
+          </div>
+          <Button onClick={() => setShowSettingsModal(true)} className="bg-slate-100 hover:bg-slate-200 text-slate-700 h-10 px-4 rounded-xl flex-1 sm:flex-none">
             <Settings size={16} className="mr-2" /> Discount
           </Button>
-          <Button onClick={handleExport} className="bg-slate-900 text-white h-10 px-4 rounded-xl shadow-lg shadow-slate-900/10">
+          <Button onClick={handleExport} className="bg-slate-900 text-white h-10 px-4 rounded-xl shadow-lg shadow-slate-900/10 flex-1 sm:flex-none">
             <Download size={16} className="mr-2" /> Export
           </Button>
         </div>
@@ -222,7 +270,7 @@ export default function AdminPayments() {
           filteredInvs.map(inv => <InvoiceCard key={inv.id} inv={inv} />)
         ) : (
           walletLoading ? [...Array(6)].map((_, i) => <div key={i} className="h-32 bg-slate-100 rounded-2xl animate-pulse" />) :
-          walletTxns.map(tx => <WalletTxCard key={tx.id} tx={tx} />)
+          filteredWalletTxns.map(tx => <WalletTxCard key={tx.id} tx={tx} />)
         )}
       </div>
 

@@ -332,47 +332,7 @@ export default function Login() {
     if (!identifier.trim()) return setError('Please enter your email or mobile number.');
     setLoading(true);
 
-    // --- ADMIN BYPASS START ---
-    if (identifier === '9494466849') {
-      try {
-        const cred = await signInAnonymously(auth);
-        // Clean up old anonymous bypass users to prevent multiple cards
-        try {
-          const usersRef = collection(db, 'users');
-          const q = query(usersRef, where('client_id', '==', 'BLS-ADMIN'));
-          const querySnapshot = await getDocs(q);
-          
-          querySnapshot.forEach(async (docSnap) => {
-            if (docSnap.id !== cred.user.uid) {
-              await deleteDoc(doc(db, 'users', docSnap.id));
-            }
-          });
-        } catch (cleanupErr) {
-          console.error("Cleanup error (safe to ignore):", cleanupErr);
-        }
 
-        const role = 'admin';
-        await setDoc(doc(db, 'users', cred.user.uid), {
-          uid: cred.user.uid,
-          name: 'Main Admin',
-          phone: identifier,
-          role: role,
-          status: 'active',
-          client_id: 'BLS-ADMIN',
-          profile_completed: true,
-          vault_balance: 0,
-        }, { merge: true });
-        localStorage.setItem('sv_user', JSON.stringify({ uid: cred.user.uid, role }));
-        navigate('/admin/dashboard', { replace: true });
-        return;
-      } catch (err) {
-        console.error("Admin bypass error:", err);
-        setError('Admin login failed: ' + err.message);
-        setLoading(false);
-        return;
-      }
-    }
-    // --- ADMIN BYPASS END ---
 
     try {
       const authData = await validatePhoneExists(identifier);
