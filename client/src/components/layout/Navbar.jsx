@@ -61,7 +61,7 @@ export default function Navbar({ pendingRequests = 0, onMenuToggle, sidebarOpen 
   const markAsRead = async (notifId) => {
     try {
       await updateDoc(doc(db, "notifications", notifId), { read: true });
-    } catch (err) {}
+    } catch (err) { /* ignore */ }
   };
 
   const handleClearAll = async () => {
@@ -72,7 +72,7 @@ export default function Navbar({ pendingRequests = 0, onMenuToggle, sidebarOpen 
         batch.delete(doc(db, "notifications", n.id));
       });
       await batch.commit();
-    } catch (err) {}
+    } catch (err) { /* ignore */ }
   };
 
   const handleLogout = async () => {

@@ -185,7 +185,7 @@ export const AuthProvider = ({ children }) => {
       localStorage.setItem('sv_user', JSON.stringify(userData));
       
       if (userData.isNewUser && userData.email) {
-
+        /* ignore */
       }
       
       return { success: true, role: userData.role, isNewUser: userData.isNewUser };
@@ -212,7 +212,7 @@ export const AuthProvider = ({ children }) => {
       const userData = await createUserInFirestore(uid, { name, phone, email, pinHash });
 
       if (email) {
-
+        /* ignore */
       }
 
       setUser({ ...userData, uid });

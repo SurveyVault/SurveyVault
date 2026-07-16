@@ -19,7 +19,7 @@ export default function RecoverAccount() {
     setLoading(true);
     try {
       const actionCodeSettings = {
-        url: window.location.origin + '/verify-email-link',
+        url: 'https://thesurveyvault.com/verify-email-link',
         handleCodeInApp: true,
       };
 

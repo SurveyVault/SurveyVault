@@ -11,6 +11,7 @@ import imageCompression from 'browser-image-compression';
 import { DOCUMENT_CATEGORIES } from '../shared/DocumentManager';
 import { ConfirmModal } from '../common/Modal';
 import { Geolocation } from '@capacitor/geolocation';
+import { Capacitor } from '@capacitor/core';
 
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -124,16 +125,36 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     fetchData();
   }, []);
 
-  const [requestType, setRequestType] = useState('full');
-  const [serviceType, setServiceType] = useState(service?.id || '');
-  const [message, setMessage] = useState('');
+  const draftKey = `draft_service_request_${user?.uid || 'guest'}`;
+  const loadDraft = () => {
+    try {
+      const saved = localStorage.getItem(draftKey);
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return null;
+  };
+  const draft = loadDraft();
+
+  const [requestType, setRequestType] = useState(draft?.requestType || 'full');
+  const [serviceType, setServiceType] = useState(draft?.serviceType || service?.id || '');
+  const [message, setMessage] = useState(draft?.message || '');
   
   // Dynamic App & Loc details based on fields
-  const [app, setAppRaw] = useState(user?.applicationDetails || {});
+  const [app, setAppRaw] = useState(draft?.app || user?.applicationDetails || {});
   const setApp = (k, v) => setAppRaw(p => ({ ...p, [k]: v }));
 
-  const [loc, setLocRaw] = useState(user?.locationDetails || {});
+  const [loc, setLocRaw] = useState(draft?.loc || user?.locationDetails || {});
   const setLoc = (k, v) => setLocRaw(p => ({ ...p, [k]: v }));
+
+  const [isDirty, setIsDirty] = useState(false);
+
+  useEffect(() => {
+    if (isDirty || message || serviceType || Object.keys(app).length > 0 || Object.keys(loc).length > 0) {
+      localStorage.setItem(draftKey, JSON.stringify({
+        requestType, serviceType, message, app, loc
+      }));
+    }
+  }, [requestType, serviceType, message, app, loc, isDirty, draftKey]);
 
   const [categoryFiles, setCategoryFiles] = useState({});
   const filePickerRef = useRef(null);
@@ -167,7 +188,6 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
   const [showMap, setShowMap] = useState(false);
-  const [isDirty, setIsDirty] = useState(false);
   const [showConfirmClose, setShowConfirmClose] = useState(false);
   
   const currentStepRef = useRef(1);
@@ -260,18 +280,28 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     setLoading(true);
     setError('');
     try {
-      let perm = await Geolocation.checkPermissions();
-      if (perm.location !== 'granted') {
-        perm = await Geolocation.requestPermissions();
+      let latitude, longitude;
+      if (Capacitor.getPlatform() === 'web') {
+        const position = await new Promise((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true });
+        });
+        latitude = position.coords.latitude;
+        longitude = position.coords.longitude;
+      } else {
+        let perm = await Geolocation.checkPermissions();
         if (perm.location !== 'granted') {
-          setError('Please allow location access in your app settings to use this feature.');
-          setLoading(false);
-          return;
+          perm = await Geolocation.requestPermissions();
+          if (perm.location !== 'granted') {
+            setError('Please allow location access in your app settings to use this feature.');
+            setLoading(false);
+            return;
+          }
         }
+        const position = await Geolocation.getCurrentPosition({ enableHighAccuracy: true });
+        latitude = position.coords.latitude;
+        longitude = position.coords.longitude;
       }
 
-      const position = await Geolocation.getCurrentPosition({ enableHighAccuracy: true });
-      const { latitude, longitude } = position.coords;
       const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
       const data = await res.json();
       const addr = data.address || {};
@@ -340,6 +370,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         orderId: 'ADMIN_BYPASS',
       });
       setSuccess(true);
+      localStorage.removeItem(draftKey);
       setTimeout(() => { setSuccess(false); onClose(); }, 2500);
       return;
     }
@@ -430,6 +461,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
            status: 'pending'
          });
          setSuccess(true);
+         localStorage.removeItem(draftKey);
          setTimeout(() => { setSuccess(false); onClose(); }, 2500);
       },
       (errorMsg) => {
@@ -545,6 +577,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
       await updateDoc(doc(db, 'users', user.uid), updateData);
       
       setSuccess(true);
+      localStorage.removeItem(draftKey);
       setTimeout(() => { setSuccess(false); onClose(); }, 3500);
 
     } catch (err) {
@@ -673,6 +706,16 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                       <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider">Applicant Details</h4>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <Field label={<>Phone Number <span className="text-red-500">*</span></>}>
+                        <input 
+                          id="phone" 
+                          type="tel" 
+                          value={app['phone'] || user?.phone || ''} 
+                          onChange={e => { setApp('phone', e.target.value); setIsDirty(true); }} 
+                          className={inputCls} 
+                          placeholder="Enter mobile number" 
+                        />
+                      </Field>
                       {formConfig.applicant_fields.filter(f => f.enabled).map(field => (
                         <Field key={field.id} label={<>{field.label} {field.required && <span className="text-red-500">*</span>}</>}>
                           {renderDynamicInput(field, app, setApp)}

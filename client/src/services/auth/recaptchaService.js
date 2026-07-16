@@ -177,7 +177,7 @@ async function initVerifier() {
     }
   } catch (err) {
     authError('RecaptchaVerifier.render() failed:', err);
-    try { newVerifier.clear(); } catch (_) {}
+    try { newVerifier.clear(); } catch (_) { /* ignore */ }
     updateState(null, null, false, _resetCount);
     throw new Error(
       'Failed to initialize the security check. Please refresh the page and try again.'

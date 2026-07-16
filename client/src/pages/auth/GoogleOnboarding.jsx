@@ -255,7 +255,7 @@ export default function GoogleOnboarding() {
           const parsed = JSON.parse(stored);
           const updated = { ...parsed, phone, pin_hash: pinHash, profile_completed: true, status: 'active' };
           localStorage.setItem('sv_user', JSON.stringify(updated));
-        } catch (e) {}
+        } catch (e) { /* ignore */ }
       }
 
       // Check biometrics

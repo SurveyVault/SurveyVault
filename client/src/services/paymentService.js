@@ -67,7 +67,7 @@ const cleanupCashfreeModal = () => {
       }
     });
     document.querySelectorAll('[id^="cf-checkout"], [id^="cashfree-"]').forEach(el => el.remove());
-  } catch(e) {}
+  } catch(e) { /* ignore */ }
 };
 
 // Background listener to verify payment when app resumes (for UPI intents)

@@ -229,7 +229,7 @@ export default function AdminDashboard() {
                       </a>
                       <button 
                         onClick={async () => {
-                          try { await updateDoc(doc(db, 'service_requests', req.id), { status: 'completed' }); } catch(err) {}
+                          try { await updateDoc(doc(db, 'service_requests', req.id), { status: 'completed' }); } catch(err) { /* ignore */ }
                         }}
                         className="w-8 h-8 rounded-md bg-background border border-border flex items-center justify-center text-muted-foreground hover:text-emerald-600 hover:border-emerald-200 transition-all shadow-sm"
                         title="Mark Completed"

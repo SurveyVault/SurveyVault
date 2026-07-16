@@ -110,7 +110,7 @@ function AppContent() {
             if (parsed?.uid) {
               PushNotificationService.init(parsed.uid);
             }
-          } catch (e) {}
+          } catch (e) { /* ignore */ }
         }
         backgroundTime = 0;
       }

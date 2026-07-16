@@ -61,7 +61,7 @@ export default function InvoicePrint() {
   const amountWords = `INR ${numWords(Math.round(grandTotal)).replace(/\b\w/g, c => c.toUpperCase())} Rupees Only. E & O.E`;
 
   // Payment Link for QR Code
-  const paymentLink = `${window.location.origin}/pay/${invoice.id}`;
+  const paymentLink = `https://thesurveyvault.com/pay/${invoice.id}`;
   
   // Dates
   const invoiceDate = invoice.created_at?.toDate?.()?.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) || "—";
