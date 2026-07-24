@@ -343,7 +343,7 @@ export default function ClientProfile({ isSubAdmin = false }) {
                 Reject & Delete
               </button>
               <button 
-                onClick={() => handleUpdateProfile('active')}
+                onClick={() => handleUpdateProfile('new')}
                 disabled={saving}
                 className="flex-1 sm:flex-none px-5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-sm font-bold shadow-sm transition-colors disabled:opacity-50 flex justify-center items-center gap-2"
               >

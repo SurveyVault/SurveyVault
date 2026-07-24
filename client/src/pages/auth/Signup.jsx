@@ -547,6 +547,22 @@ export default function Signup() {
               )}
             </div>
           )}
+
+          {step === 4 && (
+            <div className="max-w-sm mx-auto text-center space-y-6">
+              <div className="w-20 h-20 bg-amber-50 rounded-full flex items-center justify-center mx-auto border border-amber-100">
+                <CheckCircle2 size={40} className="text-amber-500" />
+              </div>
+              <h1 className="text-2xl font-bold text-slate-900">Registration Successful!</h1>
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 text-amber-800 text-sm font-medium">
+                <p>Your registration is pending approval. Our team will contact you. Please wait.</p>
+                <p className="mt-3 text-xs opacity-80">మీ రిజిస్ట్రేషన్ ఆమోదం కోసం వేచి ఉంది. మా బృందం మిమ్మల్ని సంప్రదిస్తుంది. దయచేసి వేచి ఉండండి.</p>
+              </div>
+              <Link to="/login" className="inline-block mt-4 text-amber-600 font-bold hover:underline">
+                Return to Login
+              </Link>
+            </div>
+          )}
         </div>
 
         {/* Footer Links */}

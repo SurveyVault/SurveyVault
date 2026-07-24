@@ -241,7 +241,7 @@ export async function validatePhoneExists(identifier) {
   }
   
   // Pending accounts: prevent login
-  if (authData.status === 'pending' || authData.status === 'new') {
+  if (authData.status === 'pending') {
     throw new Error(
       'Your registration is pending approval. Our team will contact you. Please wait.\n\nమీ రిజిస్ట్రేషన్ ఆమోదం కోసం వేచి ఉంది. మా బృందం మిమ్మల్ని సంప్రదిస్తుంది. దయచేసి వేచి ఉండండి.'
     );
