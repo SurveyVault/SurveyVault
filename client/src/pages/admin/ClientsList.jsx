@@ -8,9 +8,11 @@ import { AnimatePresence } from 'framer-motion';
 const STATUS_COLORS = {
   active: 'bg-emerald-100 text-emerald-700 border-emerald-200',
   'in-progress': 'bg-blue-100 text-blue-700 border-blue-200',
+  pending: 'bg-amber-100 text-amber-700 border-amber-200',
   new: 'bg-amber-100 text-amber-700 border-amber-200',
   inactive: 'bg-orange-100 text-orange-700 border-orange-200',
   blocked: 'bg-red-100 text-red-700 border-red-200',
+  rejected: 'bg-red-100 text-red-700 border-red-200',
 };
 
 export default function AdminClients() {
@@ -118,7 +120,7 @@ export default function AdminClients() {
       {/* Filters & Search */}
       <div className="space-y-4">
         <div className="flex gap-1.5 p-1.5 bg-slate-100 rounded-2xl w-fit overflow-x-auto no-scrollbar max-w-full">
-          {['all', 'new', 'in-progress', 'active', 'inactive', 'blocked'].map(f => (
+          {['all', 'pending', 'new', 'in-progress', 'active', 'inactive', 'blocked', 'rejected'].map(f => (
             <button key={f} onClick={() => setFilter(f)} className={`px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${filter === f ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>{f}</button>
           ))}
         </div>

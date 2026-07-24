@@ -137,21 +137,33 @@ function AppLock({ onUnlock }) {
           </div>
         </div>
 
-        <div className="relative flex justify-center">
-          <PINDots value={pin} showPin={showPin} />
+        <div className="relative mt-2 mb-4">
+          <input
+            type={showPin ? "text" : "password"}
+            inputMode="numeric"
+            pattern="[0-9]*"
+            value={pin}
+            onChange={(e) => {
+              const val = e.target.value.replace(/\D/g, '').slice(0, 4);
+              setPin(val);
+              setError('');
+              if (val.length === 4) verify(val);
+            }}
+            placeholder="Enter 4-digit PIN"
+            className="w-full h-14 bg-slate-50 border border-slate-200 rounded-xl text-center text-2xl font-bold tracking-[0.2em] focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 transition-all pr-12"
+            disabled={loading}
+            autoFocus
+          />
           <button
             type="button"
             onClick={() => setShowPin(!showPin)}
-            className="absolute -right-6 top-1/2 -translate-y-1/2 p-2 text-slate-400 hover:text-slate-600 transition-colors"
+            className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-500 transition-colors"
           >
-            {showPin ? <EyeOff size={20} /> : <Eye size={20} />}
+            {showPin ? <EyeOff size={22} /> : <Eye size={22} />}
           </button>
         </div>
-        {error && <p className="text-red-500 text-xs font-bold -mt-4">{error}</p>}
 
-        <div className="pt-4">
-          <PINKeypad onKey={handlePINKey} disabled={loading} />
-        </div>
+        {error && <p className="text-red-500 text-xs font-bold -mt-4">{error}</p>}
 
         <div className="flex flex-col gap-5 pt-2">
           <button onClick={async () => {
@@ -186,61 +198,7 @@ function AppLock({ onUnlock }) {
   );
 }
 
-// ── PIN Keypad ─────────────────────────────────────────────────────────────
-const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
 
-function PINKeypad({ onKey, disabled }) {
-  return (
-    <div className="grid grid-cols-3 gap-3">
-      {KEYS.map((key, i) => {
-        if (key === '') return <div key={i} />;
-        const isBackspace = key === '⌫';
-        return (
-          <button
-            key={i}
-            type="button"
-            onClick={() => onKey(key)}
-            disabled={disabled}
-            className={`
-              h-14 rounded-2xl text-xl font-semibold
-              transition-all duration-150 active:scale-95
-              disabled:opacity-40 disabled:cursor-not-allowed
-              ${isBackspace
-                ? 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-                : 'bg-white border border-slate-200 text-slate-800 hover:bg-amber-50 hover:border-amber-400/50 shadow-sm'
-              }
-            `}
-            aria-label={isBackspace ? 'Backspace' : `Digit ${key}`}
-          >
-            {key}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-// ── PIN Dots Display ───────────────────────────────────────────────────────
-function PINDots({ value, maxLen = 4, showPin = false }) {
-  return (
-    <div className="flex items-center justify-center gap-3 my-2">
-      {Array.from({ length: maxLen }).map((_, i) => (
-        <div
-          key={i}
-          className={`
-            w-12 h-14 flex items-center justify-center rounded-xl border-2 transition-all duration-200 font-bold text-2xl text-slate-800
-            ${i < value.length
-              ? 'border-amber-400 bg-amber-50 shadow-sm scale-105'
-              : 'border-slate-200 bg-transparent'
-            }
-          `}
-        >
-          {i < value.length ? (showPin ? value[i] : '•') : ''}
-        </div>
-      ))}
-    </div>
-  );
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Main Login Component
@@ -254,6 +212,7 @@ export default function Login() {
   const [identifier, setIdentifier] = useState('');
   const [authData, setAuthData] = useState(null);
   const [pin, setPin] = useState('');
+  const [showPin, setShowPin] = useState(false);
   const [otp, setOtp] = useState('');
   const [step, setStep] = useState('phone'); // 'phone' | 'method-selection' | 'pin' | 'sms-otp' | 'email-otp'
   const [loading, setLoading] = useState(false);
@@ -794,8 +753,34 @@ export default function Login() {
                 </div>
               </div>
 
-              {/* PIN dots */}
-              <PINDots value={pin} />
+              {/* PIN Input */}
+              <div className="relative mt-2 mb-4">
+                <input
+                  type={showPin ? "text" : "password"}
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={pin}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/\D/g, '').slice(0, 4);
+                    setPin(val);
+                    setError('');
+                    if (val.length === 4) {
+                      handlePINLogin(val);
+                    }
+                  }}
+                  placeholder="Enter 4-digit PIN"
+                  className="w-full h-14 bg-slate-50 border border-slate-200 rounded-xl text-center text-2xl font-bold tracking-[0.2em] focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 transition-all pr-12"
+                  disabled={loading}
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPin(!showPin)}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-500 transition-colors"
+                >
+                  {showPin ? <EyeOff size={22} /> : <Eye size={22} />}
+                </button>
+              </div>
 
               {/* Error */}
               {error && (
@@ -807,19 +792,15 @@ export default function Login() {
                 </div>
               )}
 
-              {/* Keypad */}
-              <div className="mt-5">
-                {loading ? (
-                  <div className="flex items-center justify-center py-10">
-                    <div className="flex flex-col items-center gap-3">
-                      <div className="w-8 h-8 border-2 border-amber-400/30 border-t-amber-400 rounded-full animate-spin" />
-                      <p className="text-slate-400 text-sm">Signing in...</p>
-                    </div>
+              {/* Loader */}
+              {loading && (
+                <div className="flex items-center justify-center py-6">
+                  <div className="flex flex-col items-center gap-3">
+                    <div className="w-8 h-8 border-2 border-amber-400/30 border-t-amber-400 rounded-full animate-spin" />
+                    <p className="text-slate-400 text-sm">Signing in...</p>
                   </div>
-                ) : (
-                  <PINKeypad onKey={handlePINKey} disabled={loading} />
-                )}
-              </div>
+                </div>
+              )}
 
               {/* Forgot PIN & Recover Account */}
               <div className="flex flex-col items-center gap-3 mt-5">

@@ -63,7 +63,7 @@ function buildUserProfile({ uid, name, phone, email, clientId, pinHash = null, o
     email: email ? email.toLowerCase().trim() : '',
     pin_hash: pinHash,            // SHA-256(phone:pin:salt) — never plain text
     role: isAdmin ? 'admin' : 'client',
-    status: isAdmin ? 'active' : 'new',
+    status: isAdmin ? 'active' : 'pending',
     vault_balance: 0,
     land_details: {},
     profile_completed: isAdmin,
@@ -237,6 +237,13 @@ export async function validatePhoneExists(identifier) {
   if (authData.status === 'blocked') {
     throw new Error(
       'Your account has been blocked. Please contact Bharat Land Surveyors for assistance.'
+    );
+  }
+  
+  // Pending accounts: prevent login
+  if (authData.status === 'pending' || authData.status === 'new') {
+    throw new Error(
+      'Your registration is pending approval. Our team will contact you. Please wait.\n\nమీ రిజిస్ట్రేషన్ ఆమోదం కోసం వేచి ఉంది. మా బృందం మిమ్మల్ని సంప్రదిస్తుంది. దయచేసి వేచి ఉండండి.'
     );
   }
 

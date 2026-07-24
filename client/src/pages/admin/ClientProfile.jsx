@@ -140,6 +140,13 @@ export default function ClientProfile({ isSubAdmin = false }) {
 
   const handleUpdateProfile = async (newStatus) => {
     const s = newStatus || status;
+    
+    if (s === 'rejected') {
+      // Rejection completely deletes the profile and all associated data
+      handleDeleteUser(true);
+      return;
+    }
+    
     setSaving(true);
     try {
       const updateData = { status: s };
@@ -423,12 +430,14 @@ export default function ClientProfile({ isSubAdmin = false }) {
                         onChange={(e) => setStatus(e.target.value)}
                         className="w-full p-2.5 border border-border rounded-xl bg-background focus:ring-2 focus:ring-primary outline-none font-medium text-sm text-foreground"
                       >
+                        <option value="pending">Pending Approval</option>
                         <option value="new">New</option>
                         <option value="in-progress">In-Progress (Advance Paid)</option>
                         <option value="active">Active (Fully Paid)</option>
                         <option value="inactive">Inactive</option>
                         <option value="blocked">Blocked</option>
                         <option value="deleted">Deleted (Soft Delete)</option>
+                        <option value="rejected">Reject & Delete Profile</option>
                       </select>
                     </div>
                     <Button onClick={() => handleUpdateProfile(status)} loading={saving} className="w-full sm:w-auto h-11 shrink-0 rounded-xl">

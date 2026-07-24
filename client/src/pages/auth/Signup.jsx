@@ -30,49 +30,7 @@ const EyeIcon = ({ open }) => open ? (
   </svg>
 );
 
-// ── PIN Keypad ─────────────────────────────────────────────────────────────
-const KEYS = ['1','2','3','4','5','6','7','8','9','','0','⌫'];
 
-function PINKeypad({ onKey, disabled }) {
-  return (
-    <div className="grid grid-cols-3 gap-3">
-      {KEYS.map((key, i) => {
-        if (key === '') return <div key={i} />;
-        const isBackspace = key === '⌫';
-        return (
-          <button
-            key={i}
-            type="button"
-            onClick={() => onKey(key)}
-            disabled={disabled}
-            className={`h-13 py-3.5 rounded-2xl text-xl font-semibold transition-all duration-150 active:scale-95 disabled:opacity-40 ${
-              isBackspace
-                ? 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-                : 'bg-white border border-slate-200 text-slate-800 hover:bg-amber-50 hover:border-amber-300 shadow-sm'
-            }`}
-          >
-            {key}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function PINDots({ value, maxLen = 4 }) {
-  return (
-    <div className="flex items-center justify-center gap-4 my-3">
-      {Array.from({ length: maxLen }).map((_, i) => (
-        <div
-          key={i}
-          className={`w-4 h-4 rounded-full border-2 transition-all duration-200 ${
-            i < value.length ? 'bg-amber-400 border-amber-400 scale-110' : 'bg-transparent border-slate-300'
-          }`}
-        />
-      ))}
-    </div>
-  );
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 export default function Signup() {
@@ -86,6 +44,7 @@ export default function Signup() {
   const [pin, setPin]     = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [pinMode, setPinMode] = useState('set'); // 'set' | 'confirm'
+  const [showPin, setShowPin] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError]   = useState('');
   const [resendTimer, setResendTimer] = useState(0);
@@ -287,9 +246,10 @@ export default function Signup() {
 
       if (bioAvailable) {
         setTempUser({ ...userData, pin });
-        setShowBioModal(true);
+        // Don't show bio modal for pending users, just go to step 4
+        setStep(4);
       } else {
-        window.location.href = userData.role === 'admin' ? '/admin/dashboard' : '/client/dashboard';
+        setStep(4);
       }
     } catch (err) {
       setError(err.message || 'Account creation failed. Please try again.');
@@ -551,10 +511,50 @@ export default function Signup() {
           {step === 3 && (
             <div className="max-w-sm mx-auto text-center space-y-6">
               <h1 className="text-2xl font-bold text-slate-900">{pinMode === 'set' ? 'Set your PIN' : 'Confirm PIN'}</h1>
-              <PINDots value={pinMode === 'set' ? pin : confirmPin} />
+              
+              <div className="relative mt-2 mb-4">
+                <input
+                  type={showPin ? "text" : "password"}
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  value={pinMode === 'set' ? pin : confirmPin}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/\D/g, '').slice(0, 4);
+                    if (pinMode === 'set') {
+                      setPin(val);
+                      setError('');
+                      if (val.length === 4) setPinMode('confirm');
+                    } else {
+                      setConfirmPin(val);
+                      setError('');
+                      if (val.length === 4) handleCompleteSignup(val);
+                    }
+                  }}
+                  placeholder="Enter 4-digit PIN"
+                  className="w-full h-14 bg-slate-50 border border-slate-200 rounded-xl text-center text-2xl font-bold tracking-[0.2em] focus:outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 transition-all pr-12"
+                  disabled={loading}
+                  autoFocus
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPin(!showPin)}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-amber-500 transition-colors"
+                >
+                  <EyeIcon open={showPin} />
+                </button>
+              </div>
+
               {error && <p className="text-red-500 text-xs font-bold">{error}</p>}
-              <PINKeypad onKey={handlePINKey} disabled={loading} />
-              {pinMode === 'confirm' && <button type="button" onClick={() => { setPinMode('set'); setPin(''); setConfirmPin(''); }} className="text-slate-400 text-sm hover:underline">← Re-enter PIN</button>}
+              
+              {pinMode === 'confirm' && (
+                <button 
+                  type="button" 
+                  onClick={() => { setPinMode('set'); setPin(''); setConfirmPin(''); }} 
+                  className="text-slate-400 text-sm hover:underline"
+                >
+                  ← Re-enter PIN
+                </button>
+              )}
             </div>
           )}
         </div>
