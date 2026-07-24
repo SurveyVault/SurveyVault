@@ -200,6 +200,52 @@ function AppLock({ onUnlock }) {
 
 
 
+// ── PIN Keypad ─────────────────────────────────────────────────────────────
+const KEYS = ['1','2','3','4','5','6','7','8','9','','0','⌫'];
+
+function PINKeypad({ onKey, disabled }) {
+  return (
+    <div className="grid grid-cols-3 gap-3">
+      {KEYS.map((key, i) => {
+        if (key === '') return <div key={i} />;
+        const isBackspace = key === '⌫';
+        return (
+          <button
+            key={i}
+            type="button"
+            onClick={() => onKey(key)}
+            disabled={disabled}
+            className={`py-3.5 rounded-2xl text-xl font-semibold transition-all duration-150 active:scale-95 disabled:opacity-40 ${
+              isBackspace
+                ? 'bg-slate-200 text-slate-600 hover:bg-slate-300'
+                : 'bg-white border border-slate-200 text-slate-800 hover:bg-amber-50 hover:border-amber-300 shadow-sm'
+            }`}
+          >
+            {key}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function PINDots({ value = '', maxLen = 4, showPin = false }) {
+  return (
+    <div className="flex items-center justify-center gap-4 my-3">
+      {Array.from({ length: maxLen }).map((_, i) => (
+        <div
+          key={i}
+          className={`w-4 h-4 rounded-full border-2 transition-all duration-200 flex items-center justify-center ${
+            i < value.length ? 'bg-amber-400 border-amber-400 scale-110' : 'bg-transparent border-slate-300'
+          }`}
+        >
+          {showPin && i < value.length && <span className="text-white text-[10px] font-bold">{value[i]}</span>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Main Login Component
 // ─────────────────────────────────────────────────────────────────────────────
