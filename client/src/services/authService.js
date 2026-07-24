@@ -17,8 +17,6 @@
  *   auth/authConfig.js     — Environment config & conditional logging
  */
 
-// ── Google Auth ────────────────────────────────────────────────────────────
-export { signInWithGoogle, linkGoogleAccount, processGoogleUser } from './auth/googleAuth';
 
 // ── PIN-based auth (normal login + PIN management) ─────────────────────────
 export {

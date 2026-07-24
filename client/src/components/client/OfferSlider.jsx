@@ -107,6 +107,27 @@ export default function OfferSlider() {
     return unsub;
   }, []);
 
+  // ── Automatic Popup Logic (Once per session per banner) ─────────────────
+  useEffect(() => {
+    if (loading || !offers.length) return;
+    
+    try {
+      const shownKey = 'sv_shown_banners';
+      let shownIds = JSON.parse(sessionStorage.getItem(shownKey) || '[]');
+      
+      const unshownOffer = offers.find(o => !shownIds.includes(o.id));
+      
+      if (unshownOffer) {
+        setSelectedOffer(unshownOffer);
+        setPaused(true);
+        shownIds.push(unshownOffer.id);
+        sessionStorage.setItem(shownKey, JSON.stringify(shownIds));
+      }
+    } catch (e) {
+      console.warn('Error handling automatic banner popup', e);
+    }
+  }, [offers, loading]);
+
   const goTo = useCallback((idx) => {
     setCurrent((idx + offers.length) % offers.length);
   }, [offers.length]);

@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { initializeAuth, browserLocalPersistence, browserPopupRedirectResolver } from 'firebase/auth';
+import { initializeAuth, browserSessionPersistence, browserPopupRedirectResolver } from 'firebase/auth';
 import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
@@ -17,9 +17,9 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 
-// Explicit persistence — sessions survive refresh and Capacitor app restarts
+// Explicit persistence — sessions survive refresh but not closing the browser tab
 export const auth = initializeAuth(app, {
-  persistence: browserLocalPersistence,
+  persistence: browserSessionPersistence,
   popupRedirectResolver: browserPopupRedirectResolver
 });
 

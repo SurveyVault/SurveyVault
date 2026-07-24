@@ -60,7 +60,7 @@ function buildUserProfile({ uid, name, phone, email, clientId, pinHash = null, o
     name: name.trim(),
     name_telugu: '',
     phone,
-    email: email || '',
+    email: email ? email.toLowerCase().trim() : '',
     pin_hash: pinHash,            // SHA-256(phone:pin:salt) — never plain text
     role: isAdmin ? 'admin' : 'client',
     status: isAdmin ? 'active' : 'new',
@@ -84,7 +84,7 @@ function buildUserProfile({ uid, name, phone, email, clientId, pinHash = null, o
  * @param {string} pinHash - SHA-256 hash of the PIN
  * @returns {Object} Firestore user data
  */
-export async function createUserInFirestore(uid, { name, phone, email, pinHash = null }) {
+export async function createUserInFirestore(uid, { name, phone, email, pinHash = null, applicationDetails = {} }) {
   const userRef = doc(db, 'users', uid);
   const existing = await getDoc(userRef);
 
@@ -93,7 +93,7 @@ export async function createUserInFirestore(uid, { name, phone, email, pinHash =
   if (!existing.exists()) {
     authLog('Creating new Firestore user profile, uid:', uid);
     const clientId = await generateClientId();
-    profileData = buildUserProfile({ uid, name, phone, email, clientId, pinHash });
+    profileData = buildUserProfile({ uid, name, phone, email, clientId, pinHash, overrides: { applicationDetails } });
     await setDoc(userRef, profileData);
   } else {
     authLog('User already exists in Firestore, skipping create');
@@ -395,7 +395,7 @@ export async function logoutUser() {
     }
   }
 
-  localStorage.removeItem('sv_user');
+  sessionStorage.removeItem('sv_user');
   localStorage.removeItem('sv_session');
 }
 

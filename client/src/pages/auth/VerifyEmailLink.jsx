@@ -12,7 +12,7 @@ export default function VerifyEmailLink() {
   useEffect(() => {
     const verifyLink = async () => {
       if (isSignInWithEmailLink(auth, window.location.href)) {
-        let email = window.localStorage.getItem('emailForSignIn');
+        let email = window.sessionStorage.getItem('emailForSignIn');
         if (!email) {
           // User opened the link on a different device. Prompt for email.
           email = window.prompt('Please provide your email for confirmation');
@@ -26,11 +26,11 @@ export default function VerifyEmailLink() {
 
         try {
           const result = await signInWithEmailLink(auth, email, window.location.href);
-          window.localStorage.removeItem('emailForSignIn');
+          window.sessionStorage.removeItem('emailForSignIn');
           
           const userData = await getUserDataByAuthUser(result.user);
           if (userData) {
-            window.localStorage.setItem('sv_user', JSON.stringify({ uid: result.user.uid, role: userData.role }));
+            window.sessionStorage.setItem('sv_user', JSON.stringify({ uid: result.user.uid, role: userData.role }));
             setStatus('success');
             setTimeout(() => {
               window.location.href = userData.role === 'admin' ? '/admin/dashboard' : '/client/dashboard';

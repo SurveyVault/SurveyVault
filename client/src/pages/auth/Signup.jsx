@@ -10,8 +10,10 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { sendOTP, verifyOTP, createPINAccount, createUserInFirestore, validatePhoneExists, sendEmailOTPApi, verifyEmailOTPApi } from '../../services/authService';
-import { User, Award, Shield, Map as MapIcon, X, Fingerprint, Mail } from 'lucide-react';
+import { User, Award, Shield, Clock, CheckCircle2, Map as MapIcon, X, Fingerprint, Mail } from 'lucide-react';
 import useAuth from '../../hooks/useAuth';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../../services/firebase';
 
 import BiometricService from '../../services/BiometricService';
 import { Preferences } from '@capacitor/preferences';
@@ -75,10 +77,11 @@ function PINDots({ value, maxLen = 4 }) {
 // ─────────────────────────────────────────────────────────────────────────────
 export default function Signup() {
   const navigate = useNavigate();
-  const { handleGoogleSignIn } = useAuth();
 
   const [step, setStep]   = useState(1); // 1: details, 2: OTP, 3: set PIN
   const [form, setForm]   = useState({ name: '', phone: '', email: '' });
+  const [appDetails, setAppDetails] = useState({});
+  const [dynamicFields, setDynamicFields] = useState([]);
   const [otp, setOtp]     = useState(['', '', '', '', '', '']);
   const [pin, setPin]     = useState('');
   const [confirmPin, setConfirmPin] = useState('');
@@ -97,6 +100,21 @@ export default function Signup() {
 
   useEffect(() => {
     BiometricService.isAvailable().then(setBioAvailable);
+    
+    // Fetch dynamic applicant fields
+    const fetchFields = async () => {
+      try {
+        const formDoc = await getDoc(doc(db, 'settings', 'service_request_form'));
+        if (formDoc.exists()) {
+          const fields = formDoc.data().applicant_fields || [];
+          setDynamicFields(fields.filter(f => f.enabled));
+        }
+      } catch (err) {
+        console.error("Failed to fetch applicant fields", err);
+      }
+    };
+    fetchFields();
+
     return () => clearInterval(timerRef.current);
   }, []);
 
@@ -128,6 +146,12 @@ export default function Signup() {
     if (!form.name.trim()) return setError('Please enter your full name.');
     if (!form.email.trim() || !/^\S+@\S+\.\S+$/.test(form.email)) return setError('Please enter a valid email address.');
     if (!/^[6-9]\d{9}$/.test(form.phone)) return setError('Enter a valid 10-digit Indian mobile number.');
+
+    for (const field of dynamicFields) {
+      if (field.required && !appDetails[field.id]) {
+        return setError(`Please fill the required field: ${field.label}`);
+      }
+    }
 
     setLoading(true);
     try {
@@ -253,12 +277,13 @@ export default function Signup() {
         email:   form.email.trim().toLowerCase(),
         phone:   form.phone,
         pinHash,
+        applicationDetails: appDetails
       });
 
       // Send Welcome Email
 
 
-      localStorage.setItem('sv_user', JSON.stringify({ uid, role: userData.role }));
+      sessionStorage.setItem('sv_user', JSON.stringify({ uid, role: userData.role }));
 
       if (bioAvailable) {
         setTempUser({ ...userData, pin });
@@ -321,103 +346,147 @@ export default function Signup() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 py-10 relative overflow-x-hidden overflow-y-auto" style={{ fontFamily: "'DM Sans', sans-serif", paddingTop: 'max(env(safe-area-inset-top), 2.5rem)' }}>
-      <div className="absolute inset-0 pointer-events-none z-0">
-        <img src="/images/login_natural_bg.png" alt="" className="w-full h-full object-cover opacity-50" />
-        <div className="absolute inset-0 bg-gradient-to-t from-slate-50 via-slate-50/60 to-transparent" />
-      </div>
+    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row relative overflow-x-hidden overflow-y-auto" style={{ fontFamily: "'DM Sans', sans-serif" }}>
 
-      <div className="relative w-full max-w-sm z-10">
-        <div className="flex items-center justify-center gap-3.5 mb-8">
-          <img src="/logo.png" alt="SurveyVault Logo" className="w-12 h-12 object-contain drop-shadow-sm" />
-          <div className="flex flex-col justify-center text-left">
-            <span className="text-2xl font-extrabold text-slate-900 tracking-tight block font-sora leading-none">
-              Survey<span className="text-amber-500">Vault</span>
+      {/* Brand Panel */}
+      <div className="flex w-full lg:w-[420px] bg-slate-900 text-white p-8 lg:p-10 flex-col justify-between shrink-0 relative overflow-hidden">
+        <div className="absolute inset-0 overflow-hidden pointer-events-none">
+          <div className="absolute -top-24 -left-24 w-64 h-64 bg-amber-500/15 rounded-full blur-3xl" />
+          <div className="absolute bottom-10 -right-10 w-48 h-48 bg-amber-500/10 rounded-full blur-3xl" />
+        </div>
+        <div className="relative z-10">
+          <div className="flex items-center gap-3 mb-8 lg:mb-12">
+            <img src="/logo.png" alt="SurveyVault" className="w-10 h-10 object-contain rounded-xl" />
+            <span className="text-xl font-extrabold tracking-tight font-sora leading-none">
+              Survey<span className="text-amber-400">Vault</span>
             </span>
-            <span className="text-[9px] font-bold text-slate-500 uppercase tracking-widest mt-1.5">Powered by Bharat Land Surveyors</span>
+          </div>
+          <h2 className="text-2xl lg:text-3xl font-bold font-sora mb-3 leading-tight">Welcome To<br/><span className="text-amber-400">SurveyVault</span></h2>
+          <p className="text-slate-400 text-sm leading-relaxed">Become a SurveyVault Partner. Register your account and manage your land surveys with ease.</p>
+          
+          <div className="hidden sm:block mt-8 lg:mt-10 space-y-4 lg:space-y-5">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg bg-amber-500/20 flex items-center justify-center shrink-0"><Shield className="w-4 h-4 text-amber-400" /></div>
+              <span className="text-slate-300 text-sm">Secure & Reliable Platform</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg bg-amber-500/20 flex items-center justify-center shrink-0"><Clock className="w-4 h-4 text-amber-400" /></div>
+              <span className="text-slate-300 text-sm">Real-time Survey Tracking</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg bg-amber-500/20 flex items-center justify-center shrink-0"><CheckCircle2 className="w-4 h-4 text-amber-400" /></div>
+              <span className="text-slate-300 text-sm">Professional Deliverables</span>
+            </div>
           </div>
         </div>
+        <div className="hidden lg:block relative z-10 text-[10px] text-slate-500 mt-8">
+          <p>© {new Date().getFullYear()} Bharat Land Surveyors. All rights reserved.</p>
+        </div>
+      </div>
 
-        <div className="bg-white border border-slate-200 rounded-3xl p-7 shadow-2xl shadow-slate-200/60">
+      {/* Right Form Panel */}
+      <div className="flex-1 flex flex-col items-center justify-start px-4 py-8 lg:py-10 lg:px-12 overflow-y-auto" style={{ paddingTop: 'max(env(safe-area-inset-top), 2rem)' }}>
+
+        <div className="w-full max-w-xl">
           <StepIndicator />
 
           {step === 1 && (
             <>
-              {/* Login / Signup Tabs */}
-              <div className="flex bg-slate-100 p-1 rounded-xl mb-6 shadow-inner">
-                <Link to="/login" className="flex-1 text-center py-2.5 rounded-lg text-slate-500 font-bold hover:text-slate-700 hover:bg-slate-200/50 transition-colors text-sm">
-                  Login
-                </Link>
-                <Link to="/signup" className="flex-1 text-center py-2.5 rounded-lg bg-white shadow-sm font-bold text-slate-900 text-sm">
-                  Sign Up
-                </Link>
-              </div>
-
               <div className="mb-6">
                 <h1 className="text-2xl font-bold text-slate-900 mb-1" style={{ fontFamily: "'Sora', sans-serif" }}>Create Account</h1>
-                <p className="text-slate-500 text-sm">Sign up with Google or your mobile number</p>
+                <p className="text-slate-500 text-sm">Fill in your details to get started</p>
               </div>
 
-              <button
-                type="button"
-                onClick={async () => {
-                  const res = await handleGoogleSignIn();
-                  if (res.success) {
-                    navigate(res.role === 'admin' ? '/admin/dashboard' : '/client/dashboard', { replace: true });
-                  } else {
-                    setError(res.error);
-                  }
-                }}
-                disabled={loading}
-                className="w-full bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 text-slate-700 font-semibold rounded-xl py-3.5 text-sm transition-all duration-200 flex items-center justify-center gap-3 shadow-sm mb-6"
-              >
-                <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google" className="w-5 h-5" />
-                Continue with Google
-              </button>
-
-              <div className="flex items-center gap-3 mb-6">
-                <div className="flex-1 h-px bg-slate-200" />
-                <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">or sign up with phone</span>
-                <div className="flex-1 h-px bg-slate-200" />
-              </div>
-
-              <form onSubmit={handleSendOTP} className="space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Full Name</label>
-                  <input type="text" value={form.name} onChange={(e) => { setError(''); setForm({ ...form, name: e.target.value }); }} placeholder="Enter your full name" className="w-full bg-slate-100 border border-slate-200 rounded-xl px-4 py-3.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 transition-all text-sm" autoComplete="name" />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Email Address</label>
-                  <input type="email" value={form.email} onChange={(e) => { setError(''); setForm({ ...form, email: e.target.value }); }} placeholder="Enter your email address" className="w-full bg-slate-100 border border-slate-200 rounded-xl px-4 py-3.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 transition-all text-sm" autoComplete="email" />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Mobile Number</label>
-                  <div className="flex">
-                    <span className="flex items-center px-4 bg-slate-100 border border-r-0 border-slate-200 rounded-l-xl text-slate-500 text-sm font-medium">+91</span>
-                    <input type="tel" value={form.phone} onChange={(e) => { setError(''); setForm({ ...form, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }); }} placeholder="10-digit mobile number" className="flex-1 bg-slate-100 border border-slate-200 rounded-r-xl px-4 py-3.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 transition-all text-sm" inputMode="numeric" autoComplete="tel" />
+              <form onSubmit={handleSendOTP} className="space-y-5">
+                {/* Core fields — 2 column grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Full Name *</label>
+                    <input type="text" value={form.name} onChange={(e) => { setError(''); setForm({ ...form, name: e.target.value }); }} placeholder="Enter your full name" className="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-sm" autoComplete="name" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Email Address *</label>
+                    <input type="email" value={form.email} onChange={(e) => { setError(''); setForm({ ...form, email: e.target.value.toLowerCase().trim() }); }} placeholder="Enter email address" className="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-sm" autoComplete="email" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Mobile Number *</label>
+                    <div className="flex">
+                      <span className="flex items-center px-3 bg-slate-50 border border-r-0 border-slate-200 rounded-l-lg text-slate-500 text-sm font-medium">+91</span>
+                      <input type="tel" value={form.phone} onChange={(e) => { setError(''); setForm({ ...form, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }); }} placeholder="10-digit number" className="flex-1 bg-white border border-slate-200 rounded-r-lg px-3.5 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-sm" inputMode="numeric" autoComplete="tel" />
+                    </div>
                   </div>
                 </div>
 
+                {/* Dynamic applicant fields — 2 column grid */}
+                {dynamicFields.length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+                    {dynamicFields.map(field => {
+                      const val = appDetails[field.id] || '';
+                      const onChange = (e) => setAppDetails(p => ({ ...p, [field.id]: e.target.value }));
+                      const isFullWidth = field.type === 'textarea';
+                      
+                      return (
+                        <div key={field.id} className={isFullWidth ? 'sm:col-span-2' : ''}>
+                          <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                            {field.label} {field.required && <span className="text-red-500">*</span>}
+                          </label>
+                          {field.type === 'select' || field.id === 'gender' || field.id === 'relationship' || field.label?.toLowerCase().includes('relationship') ? (
+                            <select 
+                              value={val} 
+                              onChange={onChange} 
+                              className="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-sm"
+                            >
+                              <option value="">Select...</option>
+                              {(field.options?.length > 0 ? field.options : (
+                                field.id === 'gender' ? ['Male', 'Female', 'Others'] :
+                                ['Son of', 'Care of', 'Daughter of', 'Wife of', 'Husband of']
+                              )).map(opt => (
+                                <option key={opt} value={opt}>{opt}</option>
+                              ))}
+                            </select>
+                          ) : field.type === 'textarea' ? (
+                            <textarea
+                              value={val}
+                              onChange={onChange}
+                              rows={2}
+                              placeholder={field.label}
+                              className="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-sm resize-none"
+                            />
+                          ) : (
+                            <input
+                              type={field.type || 'text'}
+                              value={val}
+                              onChange={onChange}
+                              placeholder={field.label}
+                              className="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-sm"
+                            />
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {error && (
-                  <div className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 rounded-xl">
+                  <div className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 rounded-lg">
                     <X className="w-4 h-4 text-red-500 mt-0.5 shrink-0" />
                     <p className="text-red-600 text-xs font-medium leading-relaxed">{error}</p>
                   </div>
                 )}
 
-                <button type="submit" disabled={loading} className="w-full bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 disabled:opacity-40 text-slate-900 font-semibold rounded-xl py-4 text-sm transition-all shadow-lg shadow-amber-500/20 mt-2">
-                  {loading ? 'Sending OTP...' : 'Send Verification Code →'}
+                <button type="submit" disabled={loading} className="w-full bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-white font-bold rounded-lg py-3 text-sm transition-all shadow-sm mt-2">
+                  {loading ? 'Sending OTP...' : 'Create Your Account'}
                 </button>
               </form>
 
-              <div className="mt-6 text-center text-sm text-slate-600 font-medium">
-                Already have an account? <Link to="/login" className="text-amber-500 font-bold hover:underline">Login here</Link>
+              <div className="mt-5 text-center text-sm text-slate-600 font-medium">
+                Already have an account? <Link to="/login" className="text-amber-500 font-bold hover:underline">Sign In</Link>
               </div>
             </>
           )}
 
           {step === 2 && (
-            <>
+            <div className="max-w-sm mx-auto">
               <div className="mb-6 text-center">
                 <h1 className="text-2xl font-bold text-slate-900 mb-1">Verify {otpMode === 'email' ? 'email' : 'phone'}</h1>
                 <p className="text-slate-500 text-sm">Code sent to <span className="text-amber-500 font-semibold">{otpMode === 'email' ? emailHint || form.email : '+91 ' + form.phone}</span></p>
@@ -430,7 +499,7 @@ export default function Signup() {
               <div className="space-y-5">
                 <div className="flex gap-2 justify-between">
                   {otp.map((digit, i) => (
-                    <input key={i} ref={(el) => (otpRefs.current[i] = el)} type="text" inputMode="numeric" maxLength={1} value={digit} onChange={(e) => handleOtpChange(i, e.target.value)} onKeyDown={(e) => handleOtpKeyDown(i, e)} disabled={loading} className={`w-11 h-13 py-3 text-center text-xl font-bold bg-slate-100 border rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/60 transition-all ${digit ? 'border-amber-400/60 bg-amber-50' : 'border-slate-200'}`} />
+                    <input key={i} ref={(el) => (otpRefs.current[i] = el)} type="text" inputMode="numeric" maxLength={1} value={digit} onChange={(e) => handleOtpChange(i, e.target.value)} onKeyDown={(e) => handleOtpKeyDown(i, e)} disabled={loading} className={`w-11 h-13 py-3 text-center text-xl font-bold bg-white border rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/60 transition-all ${digit ? 'border-amber-400/60 bg-amber-50' : 'border-slate-200'}`} />
                   ))}
                 </div>
                 {error && <p className="text-red-500 text-xs text-center font-bold">{error}</p>}
@@ -438,7 +507,7 @@ export default function Signup() {
                   type="button"
                   onClick={() => handleVerifyOTP()}
                   disabled={loading || otp.join('').length !== 6}
-                  className="w-full bg-primary text-white font-bold rounded-xl py-4 text-sm shadow-lg shadow-primary/20 flex items-center justify-center gap-2"
+                  className="w-full bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-lg py-3 text-sm shadow-sm flex items-center justify-center gap-2"
                 >
                   {loading ? (
                     <>
@@ -476,11 +545,11 @@ export default function Signup() {
                   </button>
                 </div>
               </div>
-            </>
+            </div>
           )}
 
           {step === 3 && (
-            <div className="text-center space-y-6">
+            <div className="max-w-sm mx-auto text-center space-y-6">
               <h1 className="text-2xl font-bold text-slate-900">{pinMode === 'set' ? 'Set your PIN' : 'Confirm PIN'}</h1>
               <PINDots value={pinMode === 'set' ? pin : confirmPin} />
               {error && <p className="text-red-500 text-xs font-bold">{error}</p>}
@@ -489,17 +558,17 @@ export default function Signup() {
             </div>
           )}
         </div>
-      </div>
 
-      {/* Footer Links */}
-      <div className="relative z-10 flex flex-col items-center mt-10 gap-4 mb-4">
-        <div className="flex flex-wrap justify-center gap-4 text-xs text-slate-400 font-medium">
-          <Link to="/privacy-policy" className="hover:text-amber-500 transition-colors">Privacy Policy</Link>
-          <Link to="/terms" className="hover:text-amber-500 transition-colors">Terms & Conditions</Link>
-          <Link to="/delete-account" className="hover:text-amber-500 transition-colors">Delete Account</Link>
-        </div>
-        <div className="text-[10px] sm:text-xs text-slate-400 mt-2">
-          Designed & developed by <a href="https://virtechnologies.in" target="_blank" rel="noopener noreferrer" className="font-semibold text-slate-500 hover:text-amber-500 transition-colors">VIR Technologies</a>
+        {/* Footer Links */}
+        <div className="flex flex-col items-center mt-8 gap-3 mb-4">
+          <div className="flex flex-wrap justify-center gap-4 text-xs text-slate-400 font-medium">
+            <Link to="/privacy-policy" className="hover:text-amber-500 transition-colors">Privacy Policy</Link>
+            <Link to="/terms" className="hover:text-amber-500 transition-colors">Terms & Conditions</Link>
+            <Link to="/delete-account" className="hover:text-amber-500 transition-colors">Delete Account</Link>
+          </div>
+          <div className="text-[10px] sm:text-xs text-slate-400">
+            Designed & developed by <a href="https://virtechnologies.in" target="_blank" rel="noopener noreferrer" className="font-semibold text-slate-500 hover:text-amber-500 transition-colors">VIR Technologies</a>
+          </div>
         </div>
       </div>
 

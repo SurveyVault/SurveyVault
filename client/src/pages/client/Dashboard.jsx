@@ -148,6 +148,11 @@ export default function Dashboard() {
         </motion.div>
       )}
 
+      {/* Offer Slider */}
+      <div className="mt-2 mb-2">
+        <OfferSlider />
+      </div>
+
       {/* Main Project Summary Card - Clean Modular Style */}
       <div className="bg-surface border border-border rounded-2xl shadow-sm overflow-hidden relative">
         <div className="p-5 md:p-6 relative z-10">
@@ -307,10 +312,6 @@ export default function Dashboard() {
         </Link>
       </div>
 
-      {/* Offer Slider */}
-      <div>
-        <OfferSlider />
-      </div>
 
       {/* Active Service Requests summary */}
       <div className="bg-surface border border-border rounded-2xl shadow-subtle flex flex-col overflow-hidden">

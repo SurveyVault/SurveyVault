@@ -16,32 +16,92 @@ export default function SubAdminDashboard() {
     const user = auth.currentUser;
     if (!user) return;
 
-    let unsub = () => {};
+    let unsubs = [];
 
     getDoc(doc(db, 'users', user.uid)).then(d => {
       if (d.exists()) {
         const profileData = d.data();
         setProfile(profileData);
 
-        // Subadmins might have been assigned tasks before they logged in for the first time
-        // In that case, the task was assigned to their temp ID (phone_XXXXXXXXXX)
         const possibleIds = [user.uid];
         if (profileData.phone) possibleIds.push(`phone_${profileData.phone}`);
+        if (profileData.clientId) possibleIds.push(profileData.clientId);
+        if (profileData.client_id) possibleIds.push(profileData.client_id);
 
-        const q = query(
+        // 1. Fetch directly assigned requests
+        const qDirect = query(
           collection(db, 'service_requests'),
           where('assigned_subadmin_id', 'in', possibleIds)
         );
 
-        unsub = onSnapshot(q, (snap) => {
-          const data = snap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() }));
-          data.sort((a, b) => resolveTimestamp(b) - resolveTimestamp(a));
-          setRequests(data);
+        unsubs.push(onSnapshot(qDirect, (snap) => {
+          const data = snap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data(), _source: 'direct' }));
+          setRequests(prev => {
+            const merged = [...prev.filter(r => r._source !== 'direct'), ...data];
+            merged.sort((a, b) => resolveTimestamp(b) - resolveTimestamp(a));
+            return merged;
+          });
           setLoading(false);
         }, (err) => {
-          console.error("Dashboard snap error:", err);
+          console.error("Dashboard direct snap error:", err);
           setLoading(false);
-        });
+        }));
+
+        // 2. Fetch clients assigned to this subadmin, then fetch their requests
+        const qClients = query(
+          collection(db, 'users'),
+          where('assigned_subadmins', 'array-contains-any', possibleIds)
+        );
+
+        unsubs.push(onSnapshot(qClients, (clientSnap) => {
+          const clientIds = clientSnap.docs.map(docSnap => docSnap.id);
+          
+          if (clientIds.length === 0) {
+            setRequests(prev => {
+               const merged = prev.filter(r => r._source === 'direct');
+               return merged;
+            });
+            return;
+          }
+
+          // Chunk clientIds to max 10 for 'in' queries
+          const chunks = [];
+          for (let i = 0; i < clientIds.length; i += 10) {
+            chunks.push(clientIds.slice(i, i + 10));
+          }
+
+          // Fetch requests for each chunk
+          // We do this by doing getDocs instead of onSnapshot to avoid too many listeners, 
+          // or we can use onSnapshot for each chunk. Let's use onSnapshot.
+          // First, clear old client listeners
+          unsubs.slice(2).forEach(u => u());
+          unsubs = unsubs.slice(0, 2);
+
+          chunks.forEach(chunk => {
+            const qChunk = query(
+              collection(db, 'service_requests'),
+              where('client_id', 'in', chunk)
+            );
+            unsubs.push(onSnapshot(qChunk, (reqSnap) => {
+              const data = reqSnap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data(), _source: 'client' }));
+              setRequests(prev => {
+                // Merge carefully: keep direct, remove old from this chunk? 
+                // Actually easier: just filter out duplicates by ID
+                const existingDirect = prev.filter(r => r._source === 'direct');
+                const existingClient = prev.filter(r => r._source === 'client' && !chunk.includes(r.client_id));
+                const merged = [...existingDirect, ...existingClient, ...data];
+                
+                // Deduplicate by ID (direct assignments take precedence or just unique)
+                const unique = Array.from(new Map(merged.map(item => [item.id, item])).values());
+                unique.sort((a, b) => resolveTimestamp(b) - resolveTimestamp(a));
+                return unique;
+              });
+            }));
+          });
+        }, (err) => {
+           console.error("Dashboard clients snap error:", err);
+        }));
+
       } else {
         setLoading(false);
       }
@@ -50,7 +110,7 @@ export default function SubAdminDashboard() {
       setLoading(false);
     });
 
-    return () => unsub();
+    return () => unsubs.forEach(u => u && u());
   }, []);
 
   const filteredRequests = requests.filter(r => 

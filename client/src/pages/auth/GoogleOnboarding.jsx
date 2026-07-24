@@ -249,12 +249,12 @@ export default function GoogleOnboarding() {
       }, { merge: true });
 
       // Update local storage so that reload doesn't fall back to old data
-      const stored = localStorage.getItem('sv_user');
+      const stored = sessionStorage.getItem('sv_user');
       if (stored) {
         try {
           const parsed = JSON.parse(stored);
           const updated = { ...parsed, phone, pin_hash: pinHash, profile_completed: true, status: 'active' };
-          localStorage.setItem('sv_user', JSON.stringify(updated));
+          sessionStorage.setItem('sv_user', JSON.stringify(updated));
         } catch (e) { /* ignore */ }
       }
 

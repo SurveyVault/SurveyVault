@@ -41,7 +41,14 @@ export default function AdminFormSettings() {
     setLoading(true);
     try {
       const formDoc = await getDoc(doc(db, 'settings', 'service_request_form'));
-      if (formDoc.exists()) setGlobalConfig(formDoc.data());
+      if (formDoc.exists()) {
+        const data = formDoc.data();
+        setGlobalConfig({
+          token_amount: data.token_amount || 500,
+          applicant_fields: data.applicant_fields || [],
+          land_fields: data.land_fields || []
+        });
+      }
 
       const paymentDoc = await getDoc(doc(db, 'settings', 'payment'));
       if (paymentDoc.exists()) setPaymentConfig(paymentDoc.data());

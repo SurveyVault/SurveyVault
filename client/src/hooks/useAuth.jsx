@@ -26,7 +26,8 @@ import {
   updatePinHashInFirestore,
   resetPINAfterOTP,
   hashPIN,
-  signInWithGoogle,
+  sendEmailOTPApi,
+  verifyEmailOTPApi,
 } from '../services/authService';
 
 
@@ -39,8 +40,8 @@ const AuthContext = createContext();
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
     try {
-      const stored = localStorage.getItem(SESSION_KEY);
-      console.log(`[TRACE] useAuth Init: localStorage user exists=${!!stored}`);
+      const stored = sessionStorage.getItem(SESSION_KEY);
+      console.log(`[TRACE] useAuth Init: sessionStorage user exists=${!!stored}`);
       return stored ? JSON.parse(stored) : null;
     } catch {
       return null;
@@ -51,7 +52,7 @@ export const AuthProvider = ({ children }) => {
   // Optimistic UI: If we already have a locally cached user, don't block the UI while Firebase initializes.
   const [loading, setLoading] = useState(() => {
     try {
-      const stored = localStorage.getItem(SESSION_KEY);
+      const stored = sessionStorage.getItem(SESSION_KEY);
       console.log(`[TRACE] useAuth Init: loading=${!stored}`);
       return stored ? false : true;
     } catch {
@@ -60,16 +61,16 @@ export const AuthProvider = ({ children }) => {
   });
   const [error, setError] = useState('');
 
-  // ── Persist user to localStorage whenever it changes ─────────────────────
+  // ── Persist user to sessionStorage whenever it changes ─────────────────────
   // IMPORTANT: Only ADD/UPDATE — never remove from here.
-  // localStorage is only cleared in the explicit logout() function.
+  // sessionStorage is only cleared in the explicit logout() function.
   // This prevents accidental session wipes during transient state changes.
   useEffect(() => {
     if (user) {
-      console.log(`[TRACE] useAuth: Persisting user to localStorage, role=${user.role}`);
-      localStorage.setItem(SESSION_KEY, JSON.stringify(user));
+      console.log(`[TRACE] useAuth: Persisting user to sessionStorage, role=${user.role}`);
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(user));
     }
-    // Intentionally NOT removing localStorage when user is null.
+    // Intentionally NOT removing sessionStorage when user is null.
     // The logout() function handles that explicitly.
   }, [user]);
 
@@ -98,7 +99,7 @@ export const AuthProvider = ({ children }) => {
         } catch (err) {
           console.error('[Auth] Failed to load user data on restore:', err);
           // If we can't load data, we might be offline or permissions failed.
-          // Don't wipe 'user' yet if it exists in localStorage.
+          // Don't wipe 'user' yet if it exists in sessionStorage.
         }
       } else {
         console.log('[Auth] onAuthStateChanged fired with null — keeping cached session if exists');
@@ -122,7 +123,7 @@ export const AuthProvider = ({ children }) => {
         }
         const safeData = { ...data, role: data.role || 'client' };
         setUser(safeData);
-        localStorage.setItem(SESSION_KEY, JSON.stringify(safeData));
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(safeData));
       }
     });
 
@@ -153,6 +154,40 @@ export const AuthProvider = ({ children }) => {
     }
   }, []);
 
+  // ── LOGIN: SMS OTP ────────────────────────────────────────────────────────
+  const loginWithSMSOTP = useCallback(async (otp) => {
+    setError('');
+    try {
+      const fbUser = await verifyOTP(otp, false);
+      const userData = await getUserDataByAuthUser(fbUser);
+      if (!userData) throw new Error('Account not found.');
+      if (userData.status === 'blocked') throw new Error('Your account is blocked.');
+      setUser(userData);
+      return { success: true, role: userData.role };
+    } catch (err) {
+      const msg = err.message || 'OTP login failed. Please try again.';
+      setError(msg);
+      return { success: false, error: msg };
+    }
+  }, []);
+
+  // ── LOGIN: Email OTP ──────────────────────────────────────────────────────
+  const loginWithEmailOTP = useCallback(async (email, otp) => {
+    setError('');
+    try {
+      const fbUser = await verifyEmailOTPApi(email, otp);
+      const userData = await getUserDataByAuthUser(fbUser);
+      if (!userData) throw new Error('Account not found.');
+      if (userData.status === 'blocked') throw new Error('Your account is blocked.');
+      setUser(userData);
+      return { success: true, role: userData.role };
+    } catch (err) {
+      const msg = err.message || 'Email OTP login failed. Please try again.';
+      setError(msg);
+      return { success: false, error: msg };
+    }
+  }, []);
+
   // ── SIGNUP Step 1: Send OTP ───────────────────────────────────────────────
   const sendPhoneOTP = useCallback(async (phone) => {
     setError('');
@@ -166,40 +201,9 @@ export const AuthProvider = ({ children }) => {
     }
   }, []);
 
-  // ── GOOGLE SIGN-IN ──────────────────────────────────────────────────────────
-  const handleGoogleSignIn = useCallback(async () => {
-    setError('');
-    setLoading(true);
-    try {
-      const userData = await signInWithGoogle();
-      
-      if (userData.redirecting) {
-        return { success: true, redirecting: true };
-      }
-      
-      if (userData.status === 'blocked') {
-        throw new Error('Your account has been blocked.');
-      }
-
-      setUser(userData);
-      localStorage.setItem('sv_user', JSON.stringify(userData));
-      
-      if (userData.isNewUser && userData.email) {
-        /* ignore */
-      }
-      
-      return { success: true, role: userData.role, isNewUser: userData.isNewUser };
-    } catch (err) {
-      const msg = err.message || 'Google Sign-In failed.';
-      setError(msg);
-      return { success: false, error: msg };
-    } finally {
-      setLoading(false);
-    }
-  }, []);
 
   // ── SIGNUP Step 2: Verify OTP + Set PIN + Create account ─────────────────
-  const verifyOTPAndCreateAccount = useCallback(async (otpCode, { phone, name, email, pin }) => {
+  const verifyOTPAndCreateAccount = useCallback(async (otpCode, { phone, name, email, pin, applicationDetails = {} }) => {
     setError('');
     try {
       // 1. Verify OTP — creates Firebase phone auth session
@@ -209,7 +213,7 @@ export const AuthProvider = ({ children }) => {
       const { uid, pinHash } = await createPINAccount(phone, pin);
 
       // 3. Create Firestore profile
-      const userData = await createUserInFirestore(uid, { name, phone, email, pinHash });
+      const userData = await createUserInFirestore(uid, { name, phone, email, pinHash, applicationDetails });
 
       if (email) {
         /* ignore */
@@ -279,7 +283,7 @@ export const AuthProvider = ({ children }) => {
       // 1. Clear local state FIRST to trigger unmount of components with listeners
       setUser(null);
       setFirebaseUser(null);
-      localStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(SESSION_KEY);
       sessionStorage.removeItem('sv_last_unlocked');
 
       // Wait a tiny bit to allow React to process the state update
@@ -298,7 +302,7 @@ export const AuthProvider = ({ children }) => {
     } catch (err) {
       console.error('[Auth] Logout error:', err);
       // Even if signOut fails, clear local state so the user can log in fresh
-      localStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(SESSION_KEY);
       sessionStorage.removeItem('sv_last_unlocked');
       setUser(null);
       setFirebaseUser(null);
@@ -363,8 +367,19 @@ export const AuthProvider = ({ children }) => {
 
     // Primary auth actions
     loginWithPIN,          // Normal login — NO OTP
-    handleGoogleSignIn,    // Google login
+    loginWithSMSOTP,       // SMS OTP Login
+    loginWithEmailOTP,     // Email OTP Login
     sendPhoneOTP,          // Signup: send OTP
+    sendEmailOTP: async (email) => {
+      setError('');
+      try {
+        await sendEmailOTPApi(email, false);
+        return true;
+      } catch (err) {
+        setError(err.message || 'Failed to send Email OTP.');
+        return false;
+      }
+    },
     verifyOTPAndCreateAccount, // Signup: verify OTP + set PIN
     sendForgotPINOTP,      // Forgot PIN: send OTP
     verifyForgotPINOTP,    // Forgot PIN: verify OTP

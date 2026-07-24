@@ -6,7 +6,7 @@ import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { doc, updateDoc } from 'firebase/firestore';
 import { storage, db } from '../../services/firebase';
 import ClientDataTabs from '../../components/shared/ClientDataTabs';
-import { updatePIN, updatePinHashInFirestore, linkGoogleAccount } from '../../services/authService';
+import { updatePIN, updatePinHashInFirestore } from '../../services/authService';
 import BiometricService from '../../services/BiometricService';
 import { Fingerprint, X } from 'lucide-react';
 
@@ -172,7 +172,6 @@ export default function Profile() {
   const [editing, setEditing] = useState(false);
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
-  const [linkingGoogle, setLinkingGoogle] = useState(false);
   const [biometricAvailable, setBiometricAvailable] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
   const [appLockEnabled, setAppLockEnabled] = useState(() => {
@@ -312,18 +311,6 @@ export default function Profile() {
     }
   };
 
-  const handleLinkGoogle = async () => {
-    setLinkingGoogle(true);
-    try {
-      const res = await linkGoogleAccount();
-      showToast('success', `Linked successfully with ${res.email}!`);
-      // Update local user state if needed, though react-router's context might catch the auth state change
-    } catch (err) {
-      showToast('error', err.message);
-    } finally {
-      setLinkingGoogle(false);
-    }
-  };
 
   return (
     <div className="px-4 lg:px-8 py-6 max-w-3xl mx-auto pb-20">
@@ -435,6 +422,26 @@ export default function Profile() {
                   />
                 </div>
               ))}
+              {/* Change PIN */}
+              <div className="pt-4 border-t border-border flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-bold text-foreground flex items-center gap-2">
+                    <span className="w-4 h-4 text-primary bg-primary/10 rounded flex items-center justify-center text-[10px]">#</span>
+                    Change PIN
+                  </p>
+                  <p className="text-[10px] font-medium text-muted-foreground mt-0.5 tracking-wider">
+                    Update your 4-digit login PIN
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPINModal(true)}
+                  className="px-3 py-1.5 bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold rounded-lg transition-colors border border-primary/20"
+                >
+                  Change
+                </button>
+              </div>
+
               {/* AppLock PIN Toggle */}
               <div className="pt-4 border-t border-border flex items-center justify-between">
                 <div>
@@ -491,6 +498,14 @@ export default function Profile() {
         <div className="bg-muted/30 border border-border rounded-2xl p-5">
           <h3 className="text-foreground font-bold text-sm mb-4">Account Info</h3>
           <div className="grid grid-cols-2 gap-4">
+            {user.client_id && (
+              <div className="col-span-2 mb-2">
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Client ID</p>
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-primary/10 border border-primary/20 rounded-lg">
+                  <span className="text-primary font-bold text-sm font-sora tracking-wide">{user.client_id}</span>
+                </div>
+              </div>
+            )}
             <div>
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Member Since</p>
               <p className="text-foreground font-semibold text-sm">{formatDate(user.created_at)}</p>
@@ -499,31 +514,36 @@ export default function Profile() {
               <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Role</p>
               <p className="text-foreground font-semibold text-sm capitalize">{user.role}</p>
             </div>
-            <div className="col-span-2 pt-4 border-t border-border mt-2 flex items-center justify-between">
-              <div>
-                <p className="text-sm font-bold text-foreground">Google Account</p>
-                <p className="text-xs font-medium text-muted-foreground mt-0.5 truncate max-w-[150px]">
-                  {user.email || 'Not linked'}
-                </p>
+            {user.email && (
+              <div className="col-span-2 pt-4 border-t border-border mt-2">
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Email</p>
+                <p className="text-foreground font-semibold text-sm truncate">{user.email}</p>
               </div>
-              {!user.email && (
-                <button
-                  type="button"
-                  onClick={handleLinkGoogle}
-                  disabled={linkingGoogle}
-                  className="px-4 py-2 bg-surface hover:bg-muted border border-border text-foreground rounded-xl text-xs font-bold flex items-center gap-2 transition-colors shadow-sm disabled:opacity-50"
-                >
-                  {linkingGoogle ? '...' : (
-                    <>
-                      <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="G" className="w-4 h-4" />
-                      Link
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
+            )}
           </div>
         </div>
+
+        {/* Application Details */}
+        {user.applicationDetails && Object.keys(user.applicationDetails).length > 0 && (
+          <div className="bg-muted/30 border border-border rounded-2xl p-5">
+            <h3 className="text-foreground font-bold text-sm mb-4 flex items-center gap-2">
+              <span className="w-6 h-6 bg-amber-500/10 border border-amber-500/20 rounded-lg flex items-center justify-center text-xs">📋</span>
+              Applicant Details
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {Object.entries(user.applicationDetails).map(([key, value]) => {
+                if (!value) return null;
+                const label = key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                return (
+                  <div key={key}>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{label}</p>
+                    <p className="text-foreground font-semibold text-sm">{value}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
 
 

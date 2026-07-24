@@ -4,14 +4,12 @@ import useAuth from './hooks/useAuth';
 import AppRoutes from './routes/AppRoutes';
 import UpdateBanner from './components/layout/UpdateBanner';
 import { SidebarProvider } from './contexts/SidebarContext';
-import { getRedirectResult } from 'firebase/auth';
 import { auth } from './services/firebase';
 import PushNotificationService from './services/PushNotificationService';
 import { App as CapacitorApp } from '@capacitor/app';
 import { SplashScreen as CapSplashScreen } from '@capacitor/splash-screen';
 import BiometricService from './services/BiometricService';
 import { AppLock } from './pages/auth/Login';
-import { processGoogleUser } from './services/authService';
 
 import SplashScreen from './components/layout/SplashScreen';
 import ErrorBoundary from './components/layout/ErrorBoundary';
@@ -22,9 +20,9 @@ function AppContent() {
   console.log(`[TRACE] AppContent: loading=${loading}, user=${user?.uid || 'null'}`);
 
   const [isLocked, setIsLocked] = useState(() => {
-    const svUser = localStorage.getItem('sv_user');
+    const svUser = sessionStorage.getItem('sv_user');
     if (!svUser) {
-      console.log('[TRACE] AppContent Init: No sv_user in localStorage, not locked');
+      console.log('[TRACE] AppContent Init: No sv_user in sessionStorage, not locked');
       return false;
     }
 
@@ -61,21 +59,6 @@ function AppContent() {
   useEffect(() => {
     console.log(`[TRACE] AppContent MainEffect: user=${user?.uid || 'null'}`);
 
-    // 1. Handle Google Redirect Result (Critical for Capacitor)
-    getRedirectResult(auth).then(async (result) => {
-      if (result && result.user) {
-        try {
-          const userData = await processGoogleUser(result.user);
-          localStorage.setItem('sv_user', JSON.stringify({ uid: userData.uid, role: userData.role }));
-          window.location.reload();
-        } catch (e) {
-          console.error("[App] Failed to process google redirect user:", e);
-        }
-      }
-    }).catch((err) => {
-      console.error("[App] Redirect Error:", err);
-    });
-
     // 3. Handle App Lifecycle (Resume/Background)
     let backgroundTime = 0;
     const LOCK_THRESHOLD_MS = 300000; // 5 minutes grace period for AppLock
@@ -85,8 +68,8 @@ function AppContent() {
       if (!isActive) {
         backgroundTime = Date.now();
       } else {
-        // App returned to foreground
-        const svUser = localStorage.getItem('sv_user');
+        // Read from sessionStorage directly to avoid stale state closures
+        const svUser = sessionStorage.getItem('sv_user');
         console.log(`[TRACE] AppLifecycle: Resume, svUser exists=${!!svUser}`);
         if (svUser) {
           if (backgroundTime !== 0) {
