@@ -292,9 +292,11 @@ export default function ClientProfile({ isSubAdmin = false }) {
                 </span>
               )}
               {!isSubAdmin && (
-                <span className="text-xs font-medium text-muted-foreground hidden sm:inline-block">
-                  {client.phone ? `+91 ${client.phone}` : client.email}
-                </span>
+                <div className="hidden sm:flex items-center gap-2">
+                  {client.phone && <span className="text-xs font-medium text-muted-foreground">+91 {client.phone}</span>}
+                  {client.phone && client.email && <span className="text-xs font-medium text-muted-foreground/50">•</span>}
+                  {client.email && <span className="text-xs font-medium text-muted-foreground">{client.email}</span>}
+                </div>
               )}
             </div>
           </div>
@@ -314,6 +316,50 @@ export default function ClientProfile({ isSubAdmin = false }) {
 
       <div className="px-4 lg:px-8 max-w-7xl mx-auto mt-6">
         
+        {/* Pending Approval Banner */}
+        {(status === 'pending' || status === 'new') && !isSubAdmin && (
+          <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 mb-6 shadow-sm flex flex-col sm:flex-row gap-4 items-center justify-between animate-fade-in">
+            <div className="flex items-start sm:items-center gap-3 text-amber-900">
+              <div className="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center shrink-0 border border-amber-200">
+                <svg className="w-5 h-5 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+              </div>
+              <div>
+                <h3 className="font-bold">Registration Pending Approval</h3>
+                <p className="text-sm text-amber-700/80 mt-0.5">This user just registered and needs admin approval to access their dashboard.</p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3 w-full sm:w-auto">
+              <button 
+                onClick={() => {
+                  if (window.confirm("Are you sure you want to completely reject and delete this user?")) {
+                    handleUpdateProfile('rejected');
+                  }
+                }}
+                disabled={saving}
+                className="flex-1 sm:flex-none px-4 py-2 bg-white text-red-600 border border-red-200 hover:bg-red-50 hover:border-red-300 rounded-xl text-sm font-bold transition-colors disabled:opacity-50"
+              >
+                Reject & Delete
+              </button>
+              <button 
+                onClick={() => handleUpdateProfile('active')}
+                disabled={saving}
+                className="flex-1 sm:flex-none px-5 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-sm font-bold shadow-sm transition-colors disabled:opacity-50 flex justify-center items-center gap-2"
+              >
+                {saving ? (
+                   <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                     <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                   </svg>
+                ) : (
+                  'Approve Account'
+                )}
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Top Summary Card */}
         <div className="bg-surface rounded-2xl border border-border shadow-subtle p-5 lg:p-6 mb-6 flex flex-col lg:flex-row gap-6 lg:items-center justify-between">
           
@@ -334,10 +380,13 @@ export default function ClientProfile({ isSubAdmin = false }) {
                     <Phone size={14} /> +91 {client.phone}
                   </a>
                 )}
-                {!isSubAdmin && !client.phone && client.email && (
-                  <span className="flex items-center gap-1 text-sm text-muted-foreground font-medium">
+                {!isSubAdmin && client.email && (
+                  <a href={`mailto:${client.email}`} className="flex items-center gap-1 text-sm text-muted-foreground hover:text-primary font-medium transition-colors">
+                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                    </svg>
                     {client.email}
-                  </span>
+                  </a>
                 )}
               </div>
             </div>

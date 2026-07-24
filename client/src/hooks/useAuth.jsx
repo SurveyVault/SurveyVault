@@ -85,6 +85,16 @@ export const AuthProvider = ({ children }) => {
         try {
           const data = await getUserDataByAuthUser(fbUser);
           if (data) {
+            // Block pending, new, or blocked users from maintaining a session
+            if (data.status === 'pending' || data.status === 'new' || data.status === 'blocked') {
+              console.warn(`[Auth] User status is ${data.status}. Signing out of Firebase.`);
+              await auth.signOut();
+              setUser(null);
+              sessionStorage.removeItem(SESSION_KEY);
+              setLoading(false);
+              return;
+            }
+
             console.log(`[TRACE] useAuth: Profile loaded for ${fbUser.uid}, role=${data.role}`);
             // Normalize Firestore snake_case to camelCase for AppLock compatibility
             if (data.pin_hash && !data.pinHash) {
@@ -115,8 +125,16 @@ export const AuthProvider = ({ children }) => {
   useEffect(() => {
     if (!firebaseUser?.uid) return;
 
-    const unsubUser = subscribeToUser(firebaseUser.uid, (data) => {
+    const unsubUser = subscribeToUser(firebaseUser.uid, async (data) => {
       if (data) {
+        if (data.status === 'pending' || data.status === 'new' || data.status === 'blocked') {
+          console.warn(`[Auth] User status changed to ${data.status}. Signing out of Firebase.`);
+          await auth.signOut();
+          setUser(null);
+          sessionStorage.removeItem(SESSION_KEY);
+          return;
+        }
+
         // Normalize Firestore snake_case to camelCase for AppLock compatibility
         if (data.pin_hash && !data.pinHash) {
           data.pinHash = data.pin_hash;
