@@ -11,6 +11,17 @@ exports.onUserStatusChange = functions.firestore
     const afterData = change.after.data();
     const userId = context.params.userId;
 
+    // Sync status to auth_users collection
+    if (beforeData.status !== afterData.status && afterData.phone) {
+      try {
+        const cleanedPhone = String(afterData.phone).replace(/\D/g, '').slice(-10);
+        await db.collection('auth_users').doc(cleanedPhone).set({ status: afterData.status }, { merge: true });
+        console.log(`Synced status ${afterData.status} to auth_users for phone ${cleanedPhone}`);
+      } catch (err) {
+        console.error(`Failed to sync status for phone ${afterData.phone}:`, err);
+      }
+    }
+
     // Check if the status changed from something else TO "blocked"
     if (beforeData.status !== 'blocked' && afterData.status === 'blocked') {
       const phone = afterData.phone;
@@ -108,21 +119,47 @@ exports.onUserStatusChange = functions.firestore
 
       await Promise.all(promises);
     } 
-    // Check if status changed from blocked TO something else (Activated)
-    else if (beforeData.status === 'blocked' && afterData.status !== 'blocked') {
+    // Check if status changed from blocked/pending/new TO active or new (Activated/Approved)
+    else if ((beforeData.status === 'blocked' || beforeData.status === 'pending') && (afterData.status === 'active' || afterData.status === 'new')) {
       const promises = [];
       
-      // Send Account Activated email
+      // Send Account Activated / Approved email
       if (afterData.email) {
         const { sendEmail } = require('../email/sendEmail');
-        const { accountActivatedTemplate } = require('../email/templates');
-        const emailPromise = sendEmail(
-          afterData.email,
-          'Account Activated - SurveyVault',
-          accountActivatedTemplate(),
-          'account_activated'
-        );
-        promises.push(emailPromise);
+        
+        // If it was blocked before, it's a reactivation
+        if (beforeData.status === 'blocked') {
+          const { accountActivatedTemplate } = require('../email/templates');
+          const emailPromise = sendEmail(
+            afterData.email,
+            'Account Activated - SurveyVault',
+            accountActivatedTemplate(),
+            'account_activated'
+          );
+          promises.push(emailPromise);
+        } else {
+          // If it was pending/new, it's a registration approval
+          const emailHtml = `
+            <div style="font-family: Arial, sans-serif; padding: 20px;">
+              <h2>Registration Approved!</h2>
+              <p>Hello ${afterData.name || 'User'},</p>
+              <p>Your registration for SurveyVault has been <strong>approved</strong> by our team.</p>
+              <p>You can now log in to the application and access your dashboard.</p>
+              <br/>
+              <p>Thank you,<br/>Bharat Land Surveyors</p>
+            </div>
+          `;
+          const emailPromise = db.collection('mail').add({
+            to: afterData.email,
+            message: {
+              subject: 'Registration Approved - SurveyVault',
+              html: emailHtml
+            },
+            status: 'pending',
+            createdAt: admin.firestore.FieldValue.serverTimestamp()
+          });
+          promises.push(emailPromise);
+        }
       }
       
       await Promise.all(promises);

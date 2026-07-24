@@ -18,12 +18,13 @@ exports.onInvoiceCreate = functions.firestore
       const { sendEmail } = require('../email/sendEmail');
       const { invoiceGeneratedTemplate } = require('../email/templates');
 
-      const requestNumber = invoiceData.request_number || 'Unknown';
+      const requestNumber = invoiceData.request_id || invoiceData.request_number || 'Unknown';
+      const firstName = userData.name ? userData.name.split(' ')[0] : 'Client';
 
       await sendEmail(
         userData.email,
         `New Invoice Generated - ${requestNumber}`,
-        invoiceGeneratedTemplate(requestNumber, invoiceData.total_amount),
+        invoiceGeneratedTemplate(requestNumber, invoiceData.total_amount, firstName),
         'invoice_generated'
       );
       

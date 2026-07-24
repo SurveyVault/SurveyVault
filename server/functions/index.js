@@ -69,8 +69,10 @@ exports.cashfreeWebhook = cashfreeWebhook;
 
 // -- Auth Functions --
 const { requestEmailOTP, verifyEmailOTP } = require('./auth/emailOtp');
+const { resetUserPIN } = require('./auth/resetPin');
 exports.requestEmailOTP = requestEmailOTP;
 exports.verifyEmailOTP = verifyEmailOTP;
+exports.resetUserPIN = resetUserPIN;
 
 // ── Email Trigger Functions ───────────────────────────────────────────────────
 const { onMailCreate } = require('./email/onMailCreate');

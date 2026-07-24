@@ -110,11 +110,11 @@ exports.accountActivatedTemplate = () => {
   );
 };
 
-exports.invoiceGeneratedTemplate = (requestNumber, amount) => {
+exports.invoiceGeneratedTemplate = (requestNumber, amount, clientName) => {
   return baseTemplate(
     'New Invoice Generated',
     `
-    <p>Dear Client,</p>
+    <p>Dear ${clientName ? `<span class="highlight">${clientName}</span>` : 'Client'},</p>
     <p>A new invoice has been generated for your Service Request <span class="highlight">${requestNumber}</span>.</p>
     <p><strong>Amount Due:</strong> <span class="highlight">₹${amount}</span></p>
     <p>Please log in to your dashboard to view the full invoice and complete the payment.</p>
