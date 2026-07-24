@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { db, storage, functions } from '../../services/firebase';
-import { doc, getDoc, updateDoc, collection, query, where, onSnapshot, deleteDoc, serverTimestamp, addDoc, getDocs } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, collection, query, where, onSnapshot, deleteDoc, serverTimestamp, addDoc, getDocs, setDoc } from 'firebase/firestore';
 import { ref, deleteObject, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { getAuth } from 'firebase/auth';
 import { httpsCallable } from 'firebase/functions';
@@ -153,6 +153,13 @@ export default function ClientProfile({ isSubAdmin = false }) {
       if (s === 'blocked') updateData.blocked_at = new Date().toISOString();
       if (s === 'deleted') updateData.deleted_at = new Date().toISOString();
       await updateDoc(doc(db, 'users', id), updateData);
+      
+      // Also sync to auth_users for immediate login unblocking
+      if (client.phone) {
+        const cleanedPhone = String(client.phone).replace(/\D/g, '').slice(-10);
+        await setDoc(doc(db, 'auth_users', cleanedPhone), { status: s }, { merge: true }).catch(e => console.warn('Failed to sync auth_users', e));
+      }
+      
       setClient(prev => ({ ...prev, ...updateData }));
       setStatus(s);
     } catch (error) {
@@ -317,7 +324,7 @@ export default function ClientProfile({ isSubAdmin = false }) {
       <div className="px-4 lg:px-8 max-w-7xl mx-auto mt-6">
         
         {/* Pending Approval Banner */}
-        {(status === 'pending' || status === 'new') && !isSubAdmin && (
+        {status === 'pending' && !isSubAdmin && (
           <div className="bg-amber-50 border border-amber-200 rounded-2xl p-5 mb-6 shadow-sm flex flex-col sm:flex-row gap-4 items-center justify-between animate-fade-in">
             <div className="flex items-start sm:items-center gap-3 text-amber-900">
               <div className="w-10 h-10 rounded-full bg-amber-100 flex items-center justify-center shrink-0 border border-amber-200">
