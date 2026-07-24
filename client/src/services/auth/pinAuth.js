@@ -173,7 +173,7 @@ export async function resetPINAfterOTP(phone, newPin, oldPinHash = null) {
   authLog('resetPINAfterOTP for phone:', phone);
 
   try {
-    const functions = getFunctions();
+    const functions = getFunctions(auth.app, 'asia-south1');
     const resetUserPIN = httpsCallable(functions, 'resetUserPIN');
     
     await resetUserPIN({ phone, newPinHash });

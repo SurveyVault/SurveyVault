@@ -85,8 +85,8 @@ export const AuthProvider = ({ children }) => {
         try {
           const data = await getUserDataByAuthUser(fbUser);
           if (data) {
-            // Block pending, new, or blocked users from maintaining a session
-            if (data.status === 'pending' || data.status === 'new' || data.status === 'blocked') {
+            // Block pending or blocked users from maintaining a session
+            if (data.status === 'pending' || data.status === 'blocked') {
               console.warn(`[Auth] User status is ${data.status}. Signing out of Firebase in 3s.`);
               setTimeout(async () => {
                 await auth.signOut();
@@ -129,7 +129,7 @@ export const AuthProvider = ({ children }) => {
 
     const unsubUser = subscribeToUser(firebaseUser.uid, async (data) => {
       if (data) {
-        if (data.status === 'pending' || data.status === 'new' || data.status === 'blocked') {
+        if (data.status === 'pending' || data.status === 'blocked') {
           console.warn(`[Auth] User status changed to ${data.status}. Signing out of Firebase in 3s.`);
           setTimeout(async () => {
             await auth.signOut();
