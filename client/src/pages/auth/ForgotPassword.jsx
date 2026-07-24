@@ -262,53 +262,9 @@ export default function ForgotPassword() {
 
     setLoading(true);
     try {
-      const newPinHash = await hashPIN(phone, pin);
-      const uid        = verifiedUid || auth.currentUser?.uid;
-
-      // Update the Firebase Auth email/password account
-      // Strategy: the OTP-verified user may be a phone auth user.
-      // We update the PIN-email account by signing into it and updating password.
-      // If the PIN email account doesn't exist yet, we create it fresh.
-      const email = phoneToEmail(phone);
-
-      let targetUser = auth.currentUser;
-
-      try {
-        // Try to update password on the current OTP-verified session
-        if (targetUser) {
-          await updatePassword(targetUser, newPinHash);
-        } else {
-          // If no targetUser (e.g., used Email OTP) or account doesn't exist, create it
-          await createPINAccount(phone, pin);
-        }
-      } catch (updateErr) {
-        // If requires-recent-login, sign into the email account and update there
-        if (updateErr.code === 'auth/requires-recent-login') {
-          throw new Error('Session expired. Please restart the PIN reset process.');
-        }
-        
-        // For other errors, try creating the account in case it was never created
-        // (e.g. admin created the profile but the user never set up their auth account)
-        try {
-          await createPINAccount(phone, pin);
-        } catch (createErr) {
-          console.warn('[ForgotPIN] updatePassword and createPINAccount skipped:', createErr.code);
-        }
-      }
-
-      // Always update Firestore pin_hash
-      if (uid) {
-        let realUid = uid;
-        try {
-          const authUserDoc = await getDoc(doc(db, 'auth_users', phone));
-          if (authUserDoc.exists() && authUserDoc.data().uid) {
-            realUid = authUserDoc.data().uid;
-          }
-        } catch (e) {
-          console.warn('Failed to fetch real UID from auth_users', e);
-        }
-        await updatePinHashInFirestore(realUid, newPinHash);
-      }
+      // Import the helper (which now securely calls the Cloud Function)
+      const { resetPINAfterOTP } = await import('../../services/authService');
+      await resetPINAfterOTP(phone, pin);
 
       navigate('/login', { replace: true, state: { pinReset: true } });
     } catch (err) {

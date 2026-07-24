@@ -18,6 +18,7 @@ import {
   fetchSignInMethodsForEmail,
 } from 'firebase/auth';
 import { doc, getDoc, query, collection, where, getDocs } from 'firebase/firestore';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import { auth, db } from '../firebase';
 import { authLog, authError } from './authConfig';
 
@@ -171,62 +172,29 @@ export async function resetPINAfterOTP(phone, newPin, oldPinHash = null) {
   const newPinHash = await hashPIN(phone, newPin);
   authLog('resetPINAfterOTP for phone:', phone);
 
-  // Path A: Re-auth the email account using the stored old hash, then update password
-  if (oldPinHash) {
-    try {
-      const cred = await signInWithEmailAndPassword(auth, email, oldPinHash);
-      await updatePassword(cred.user, newPinHash);
-      authLog('PIN reset via stored pin_hash — success');
-      return newPinHash;
-    } catch (err) {
-      authLog('PIN reset Path A failed:', err.code, '— trying Path B');
-    }
-  }
-
-  // Path B: Use the current OTP-verified session to set a password.
-  // This works for:
-  //   - New users with no PIN account yet (adds email/password to phone-auth user)
-  //   - Users where the email domain was just set up (no old account)
-  const currentUser = auth.currentUser;
-  if (currentUser) {
-    try {
-      await updatePassword(currentUser, newPinHash);
-      authLog('PIN reset via current OTP session — success');
-
-      // After setting password on phone-auth user, verify email-account sign-in works
-      // (it will if the email wasn't claimed by another UID)
-      try {
-        await signInWithEmailAndPassword(auth, email, newPinHash);
-        authLog('Email account sign-in verified after reset');
-      } catch {
-        // Phone-auth user has the password set, but email account is a separate account.
-        // Future logins via signInWithPIN will use the EMAIL account, not phone-auth.
-        // This means Path B only works for users WITHOUT a prior email account.
-        authLog('Note: email account is a separate entity from phone-auth user');
-      }
-      return newPinHash;
-    } catch (err) {
-      authError('PIN reset Path B (updatePassword) failed:', err.code, err.message);
-      if (err.code === 'auth/requires-recent-login') {
-        throw new Error('Session expired. Please restart the PIN reset process.');
-      }
-    }
-  }
-
-  // Path C: Attempt to create a fresh account (works only if no account exists for this email)
   try {
-    await createUserWithEmailAndPassword(auth, email, newPinHash);
-    authLog('PIN reset Path C: fresh account created');
+    const functions = getFunctions();
+    const resetUserPIN = httpsCallable(functions, 'resetUserPIN');
+    
+    await resetUserPIN({ phone, newPinHash });
+    
+    authLog('PIN reset via Cloud Function — success');
+
+    // Verify email-account sign-in works after reset
+    try {
+      await signInWithEmailAndPassword(auth, email, newPinHash);
+      authLog('Email account sign-in verified after reset');
+    } catch {
+      authLog('Note: Could not immediately sign in with new PIN');
+    }
+    
     return newPinHash;
   } catch (err) {
-    if (err.code === 'auth/email-already-in-use') {
-      // The old account exists with a different PIN we can't recover.
-      // The user must contact admin or re-signup.
-      throw new Error(
-        'Unable to reset PIN automatically. Please contact Bharat Land Surveyors for manual reset assistance.'
-      );
+    authError('PIN reset Cloud Function failed:', err.code, err.message);
+    if (err.message?.includes('unauthenticated')) {
+      throw new Error('Session expired. Please restart the PIN reset process.');
     }
-    throw translatePINError(err);
+    throw new Error(err.message || 'Unable to reset PIN automatically. Please try again.');
   }
 }
 
