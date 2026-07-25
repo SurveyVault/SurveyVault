@@ -857,22 +857,18 @@ function AdminCommunicationsTab({ client, adminUser, clientId }) {
     setSending(true);
 
     try {
-      if (commsType === 'push') {
-        await addDoc(collection(db, 'notifications'), {
-          userId: clientId,
-          title: subject || 'Message from Admin',
-          message: message,
-          type: 'custom_push',
-          read: false,
-          createdAt: serverTimestamp()
-        });
-        alert('Push notification sent successfully!');
-      } else if (commsType === 'email') {
-        if (!client.email) {
-          alert('Client does not have an email address.');
-          setSending(false);
-          return;
-        }
+      // Always send Push & In-App Notification
+      await addDoc(collection(db, 'notifications'), {
+        userId: clientId,
+        title: subject || 'Message from Admin',
+        message: message,
+        type: 'custom_admin_message',
+        read: false,
+        createdAt: serverTimestamp()
+      });
+
+      // Always send Email if client has an email
+      if (client.email) {
         await addDoc(collection(db, 'mail'), {
           to: client.email,
           message: {
@@ -883,8 +879,9 @@ function AdminCommunicationsTab({ client, adminUser, clientId }) {
           createdAt: serverTimestamp(),
           userId: clientId
         });
-        alert('Email queued successfully!');
       }
+      
+      alert('Communication sent successfully (Push, In-App, and Email)!');
       setSubject('');
       setMessage('');
     } catch (err) {
@@ -904,15 +901,8 @@ function AdminCommunicationsTab({ client, adminUser, clientId }) {
           </h3>
         </div>
         <form onSubmit={handleSend} className="p-6 space-y-4">
-          <div className="flex gap-4">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input type="radio" checked={commsType === 'email'} onChange={() => setCommsType('email')} className="text-primary focus:ring-primary" />
-              <span className="text-sm font-bold">Email</span>
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input type="radio" checked={commsType === 'push'} onChange={() => setCommsType('push')} className="text-primary focus:ring-primary" />
-              <span className="text-sm font-bold">Push Notification (In-App)</span>
-            </label>
+          <div className="bg-amber-500/10 border border-amber-500/20 text-amber-700 p-3 rounded-xl text-xs font-medium">
+            This message will be sent to the client via <strong>Push Notification</strong>, <strong>In-App Notification</strong>, and <strong>Email</strong> (if they have one registered).
           </div>
 
           <div>
@@ -940,7 +930,7 @@ function AdminCommunicationsTab({ client, adminUser, clientId }) {
 
           <div className="flex justify-end">
             <Button type="submit" loading={sending} className="bg-primary text-primary-foreground hover:bg-primary/90 px-6 rounded-xl">
-              <Send size={16} className="mr-2" /> Send {commsType === 'email' ? 'Email' : 'Push'}
+              <Send size={16} className="mr-2" /> Send Communication
             </Button>
           </div>
         </form>
