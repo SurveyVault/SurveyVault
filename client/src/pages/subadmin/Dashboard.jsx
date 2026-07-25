@@ -23,10 +23,16 @@ export default function SubAdminDashboard() {
         const profileData = d.data();
         setProfile(profileData);
 
-        const possibleIds = [user.uid];
-        if (profileData.phone) possibleIds.push(`phone_${profileData.phone}`);
-        if (profileData.clientId) possibleIds.push(profileData.clientId);
-        if (profileData.client_id) possibleIds.push(profileData.client_id);
+        const possibleIdsSet = new Set([user.uid]);
+        if (profileData.phone) possibleIdsSet.add(`phone_${profileData.phone}`);
+        if (profileData.clientId) possibleIdsSet.add(profileData.clientId);
+        if (profileData.client_id) possibleIdsSet.add(profileData.client_id);
+        const possibleIds = Array.from(possibleIdsSet).filter(Boolean);
+
+        // Fail-safe timeout to ensure loading spinner doesn't stay forever
+        const fallbackTimer = setTimeout(() => {
+          setLoading(false);
+        }, 3000);
 
         // 1. Fetch directly assigned requests
         const qDirect = query(
@@ -35,6 +41,7 @@ export default function SubAdminDashboard() {
         );
 
         unsubs.push(onSnapshot(qDirect, (snap) => {
+          clearTimeout(fallbackTimer);
           const data = snap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data(), _source: 'direct' }));
           setRequests(prev => {
             const merged = [...prev.filter(r => r._source !== 'direct'), ...data];
@@ -44,6 +51,7 @@ export default function SubAdminDashboard() {
           setLoading(false);
         }, (err) => {
           console.error("Dashboard direct snap error:", err);
+          clearTimeout(fallbackTimer);
           setLoading(false);
         }));
 
@@ -57,10 +65,8 @@ export default function SubAdminDashboard() {
           const clientIds = clientSnap.docs.map(docSnap => docSnap.id);
           
           if (clientIds.length === 0) {
-            setRequests(prev => {
-               const merged = prev.filter(r => r._source === 'direct');
-               return merged;
-            });
+            setRequests(prev => prev.filter(r => r._source === 'direct'));
+            setLoading(false);
             return;
           }
 
@@ -71,10 +77,7 @@ export default function SubAdminDashboard() {
           }
 
           // Fetch requests for each chunk
-          // We do this by doing getDocs instead of onSnapshot to avoid too many listeners, 
-          // or we can use onSnapshot for each chunk. Let's use onSnapshot.
-          // First, clear old client listeners
-          unsubs.slice(2).forEach(u => u());
+          unsubs.slice(2).forEach(u => typeof u === 'function' && u());
           unsubs = unsubs.slice(0, 2);
 
           chunks.forEach(chunk => {
@@ -85,21 +88,23 @@ export default function SubAdminDashboard() {
             unsubs.push(onSnapshot(qChunk, (reqSnap) => {
               const data = reqSnap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data(), _source: 'client' }));
               setRequests(prev => {
-                // Merge carefully: keep direct, remove old from this chunk? 
-                // Actually easier: just filter out duplicates by ID
                 const existingDirect = prev.filter(r => r._source === 'direct');
                 const existingClient = prev.filter(r => r._source === 'client' && !chunk.includes(r.client_id));
                 const merged = [...existingDirect, ...existingClient, ...data];
                 
-                // Deduplicate by ID (direct assignments take precedence or just unique)
                 const unique = Array.from(new Map(merged.map(item => [item.id, item])).values());
                 unique.sort((a, b) => resolveTimestamp(b) - resolveTimestamp(a));
                 return unique;
               });
+              setLoading(false);
+            }, (err) => {
+              console.error("Dashboard chunk snap error:", err);
+              setLoading(false);
             }));
           });
         }, (err) => {
            console.error("Dashboard clients snap error:", err);
+           setLoading(false);
         }));
 
       } else {
@@ -110,7 +115,7 @@ export default function SubAdminDashboard() {
       setLoading(false);
     });
 
-    return () => unsubs.forEach(u => u && u());
+    return () => unsubs.forEach(u => typeof u === 'function' && u());
   }, []);
 
   const filteredRequests = requests.filter(r => 

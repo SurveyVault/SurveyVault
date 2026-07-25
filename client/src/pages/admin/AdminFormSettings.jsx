@@ -82,18 +82,39 @@ export default function AdminFormSettings() {
     }
   };
 
-  const handleFieldSave = (e) => {
+  const handleFieldSave = async (e) => {
     e.preventDefault();
     const { section, isNew, data } = editField;
     const current = [...globalConfig[section]];
-    if (isNew) {
-      current.push(data);
-    } else {
-      const idx = current.findIndex(x => x.id === data.id);
-      if (idx !== -1) current[idx] = data;
+    
+    // Parse options if it's a select field and options is a string
+    let finalData = { ...data };
+    if (finalData.type === 'select') {
+      if (typeof finalData.options === 'string') {
+        finalData.options = finalData.options.split(',').map(s => s.trim()).filter(Boolean);
+      } else if (!Array.isArray(finalData.options)) {
+        finalData.options = [];
+      }
     }
-    setGlobalConfig({ ...globalConfig, [section]: current.sort((a,b) => a.order - b.order) });
+
+    if (isNew) {
+      current.push(finalData);
+    } else {
+      const idx = current.findIndex(x => x.id === finalData.id);
+      if (idx !== -1) current[idx] = finalData;
+    }
+    
+    const newConfig = { ...globalConfig, [section]: current.sort((a,b) => a.order - b.order) };
+    setGlobalConfig(newConfig);
     setEditField(null);
+    
+    // Auto-save to database
+    try {
+      await setDoc(doc(db, 'settings', 'service_request_form'), newConfig);
+    } catch(err) {
+      console.error(err);
+      alert('Failed to save field to database.');
+    }
   };
 
   const handleStatusSave = async (e) => {
@@ -296,6 +317,7 @@ export default function AdminFormSettings() {
                         <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Type</label>
                         <select value={editField.data.type} onChange={e => setEditField({...editField, data: {...editField.data, type: e.target.value}})} className="w-full p-3 border border-slate-200 rounded-xl bg-white outline-none">
                           <option value="text">Text</option>
+                          <option value="number">Number</option>
                           <option value="tel">Phone</option>
                           <option value="date">Date</option>
                           <option value="textarea">Long Text</option>
@@ -307,6 +329,18 @@ export default function AdminFormSettings() {
                         <input type="number" value={editField.data.order} onChange={e => setEditField({...editField, data: {...editField.data, order: Number(e.target.value)}})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 outline-none" />
                       </div>
                     </div>
+                    {editField.data.type === 'select' && (
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Dropdown Options (Comma Separated)</label>
+                        <input 
+                           type="text" 
+                           placeholder="e.g. Option 1, Option 2, Option 3" 
+                           value={Array.isArray(editField.data.options) ? editField.data.options.join(', ') : (editField.data.options || '')} 
+                           onChange={e => setEditField({...editField, data: {...editField.data, options: e.target.value}})} 
+                           className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none" 
+                        />
+                      </div>
+                    )}
                     <div className="flex gap-6 pt-2">
                        <label className="flex items-center gap-3 font-bold text-xs text-slate-700 cursor-pointer">
                          <input type="checkbox" checked={editField.data.required} onChange={e => setEditField({...editField, data: {...editField.data, required: e.target.checked}})} className="w-5 h-5 rounded text-amber-500" /> Mandatory

@@ -140,7 +140,10 @@ export default function ProfileForm({ onClose, onSaved }) {
               labelTelugu={f.telugu}
               type={f.type}
               value={form[f.key]}
-              onChange={(e) => set(f.key, e.target.value)}
+              onChange={(e) => {
+                const val = f.type === 'number' ? e.target.value.replace(/[^0-9.]/g, '') : e.target.value;
+                set(f.key, val);
+              }}
               placeholder={f.placeholder}
               required={f.required}
               error={errors[f.key]}
@@ -165,7 +168,10 @@ export default function ProfileForm({ onClose, onSaved }) {
               labelTelugu={f.telugu}
               type={f.type}
               value={form[f.key]}
-              onChange={(e) => set(f.key, e.target.value)}
+              onChange={(e) => {
+                const val = f.type === 'number' ? e.target.value.replace(/[^0-9.]/g, '') : e.target.value;
+                set(f.key, val);
+              }}
               placeholder={f.placeholder}
               required={f.required}
               error={errors[f.key]}

@@ -103,6 +103,30 @@ export default function AdminLayout() {
             </button>
           </div>
 
+          {/* User info */}
+          {user && (
+            <div className={`px-3 py-3 border-b border-border transition-all ${isCollapsed ? 'lg:px-2' : ''}`}>
+              <button 
+                onClick={() => { navigate('/admin/profile'); closeMobile(); }}
+                className={`w-full flex items-center gap-3 p-2.5 bg-muted/50 hover:bg-muted rounded-xl transition-colors border border-transparent hover:border-border ${isCollapsed ? 'lg:justify-center' : 'text-left'}`}
+              >
+                <div className="w-9 h-9 rounded-md bg-primary flex items-center justify-center text-primary-foreground font-bold text-sm flex-shrink-0 shadow-sm overflow-hidden">
+                  {user.photo_url ? (
+                    <img src={user.photo_url} alt="Profile" className="w-full h-full object-cover" />
+                  ) : (
+                    user.name?.[0]?.toUpperCase() || 'A'
+                  )}
+                </div>
+                <div className={`min-w-0 transition-all duration-200 ${isCollapsed ? 'lg:hidden' : 'block'}`}>
+                  <p className="text-foreground text-sm font-semibold truncate">{user.name || 'Admin'}</p>
+                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground capitalize">
+                    {user.role}
+                  </span>
+                </div>
+              </button>
+            </div>
+          )}
+
           {/* Nav */}
           <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
             {NAV.map(({ to, label, icon }) => (

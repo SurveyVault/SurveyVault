@@ -6,9 +6,10 @@ import { resolveTimestamp, formatDate } from '../../utils/helpers';
 import { exportToExcel } from '../../utils/exportExcel';
 import { useNavigate } from 'react-router-dom';
 import Button from '../../components/common/Button';
+import InvoiceGenerator from '../../components/admin/InvoiceGenerator';
 
 export default function AdminPayments() {
-  const [activeTab, setActiveTab] = useState('invoices'); // 'invoices' | 'wallet'
+  const [activeTab, setActiveTab] = useState('invoices'); // 'invoices' | 'wallet' | 'custom_requests'
   const navigate = useNavigate();
 
   // Invoices state
@@ -84,7 +85,7 @@ export default function AdminPayments() {
 
     if (search) {
       const s = search.toLowerCase();
-      res = res.filter(inv => inv.clientName?.toLowerCase().includes(s) || inv.id.toLowerCase().includes(s));
+      res = res.filter(inv => (inv.client_name || inv.clientName || '').toLowerCase().includes(s) || inv.id.toLowerCase().includes(s));
     }
     return res;
   }, [invoices, invFilterStatus, search, fromDate, toDate]);
@@ -132,12 +133,22 @@ export default function AdminPayments() {
     exportToExcel(rows, `payments_${activeTab}_${new Date().toISOString().split('T')[0]}`);
   };
 
+  const handleShare = (invId) => {
+    const link = `${window.location.origin}/pay/${invId}`;
+    if (navigator.share) {
+      navigator.share({ title: 'Payment Request', text: 'Please pay your invoice using this link:', url: link }).catch(console.error);
+    } else {
+      navigator.clipboard.writeText(link);
+      alert('Payment link copied to clipboard!');
+    }
+  };
+
   const InvoiceCard = ({ inv }) => (
     <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
       <div className="flex justify-between items-start">
         <div className="min-w-0 pr-4">
           <p className="text-[10px] font-mono text-slate-400 font-bold uppercase tracking-widest">#{inv.id.toUpperCase().slice(-8)}</p>
-          <h3 className="font-bold text-slate-900 truncate mt-0.5">{inv.clientName || 'Unknown Client'}</h3>
+          <h3 className="font-bold text-slate-900 truncate mt-0.5">{inv.client_name || inv.clientName || 'Unknown Client'}</h3>
         </div>
         <span className={`text-[10px] font-black px-2 py-1 rounded uppercase tracking-wider border ${
           inv.status === 'paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
@@ -156,7 +167,18 @@ export default function AdminPayments() {
       </div>
       <div className="flex justify-between items-center pt-1">
         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{formatDate(resolveTimestamp(inv))}</span>
-        <button onClick={() => navigate(`/admin/client/${inv.client_id}`)} className="text-[10px] font-black text-blue-600 uppercase tracking-widest hover:underline">View Client →</button>
+        <div className="flex items-center gap-3">
+          {(inv.status === 'pending' || inv.status === 'partial') && (
+            <button onClick={() => handleShare(inv.id)} className="text-[10px] font-black text-slate-600 uppercase tracking-widest hover:text-slate-900 transition-colors">
+              Share Link
+            </button>
+          )}
+          {inv.client_id && !inv.client_id.startsWith('CUSTOM_') && (
+            <button onClick={() => navigate(`/admin/client/${inv.client_id}`)} className="text-[10px] font-black text-blue-600 uppercase tracking-widest hover:underline">
+              View Client →
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -242,8 +264,8 @@ export default function AdminPayments() {
 
       {/* Tabs */}
       <div className="flex gap-1.5 p-1.5 bg-slate-100 rounded-2xl w-fit">
-        {['invoices', 'wallet'].map(t => (
-          <button key={t} onClick={() => setActiveTab(t)} className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${activeTab === t ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>{t}</button>
+        {['invoices', 'wallet', 'custom_requests'].map(t => (
+          <button key={t} onClick={() => setActiveTab(t)} className={`px-6 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${activeTab === t ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>{t.replace('_', ' ')}</button>
         ))}
       </div>
 
@@ -263,14 +285,29 @@ export default function AdminPayments() {
         )}
       </div>
 
-      {/* Grid List - Scroll Free */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {activeTab === 'invoices' ? (
+      {/* Grid List / Content */}
+      <div className={activeTab === 'custom_requests' ? '' : 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'}>
+        {activeTab === 'invoices' && (
           invLoading ? [...Array(6)].map((_, i) => <div key={i} className="h-32 bg-slate-100 rounded-2xl animate-pulse" />) :
           filteredInvs.map(inv => <InvoiceCard key={inv.id} inv={inv} />)
-        ) : (
+        )}
+        {activeTab === 'wallet' && (
           walletLoading ? [...Array(6)].map((_, i) => <div key={i} className="h-32 bg-slate-100 rounded-2xl animate-pulse" />) :
           filteredWalletTxns.map(tx => <WalletTxCard key={tx.id} tx={tx} />)
+        )}
+        {activeTab === 'custom_requests' && (
+          <div className="max-w-4xl">
+             <InvoiceGenerator 
+               clientId={`CUSTOM_${Date.now()}`} 
+               clientName="" 
+               clientPhone="" 
+               clientAddress="" 
+               onCreated={() => {
+                  alert('Custom payment request created successfully!');
+                  setActiveTab('invoices');
+               }} 
+             />
+          </div>
         )}
       </div>
 

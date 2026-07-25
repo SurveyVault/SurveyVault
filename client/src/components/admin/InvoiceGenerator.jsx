@@ -239,6 +239,16 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
     }
   };
 
+  const handleShareLink = (invId) => {
+    const link = `${window.location.origin}/pay/${invId}`;
+    if (navigator.share) {
+      navigator.share({ title: 'Payment Request', text: 'Please pay your invoice using this link:', url: link }).catch(console.error);
+    } else {
+      navigator.clipboard.writeText(link);
+      alert('Payment link copied to clipboard!');
+    }
+  };
+
   if (loading) return <div className="animate-pulse bg-slate-100 h-64 rounded-2xl"></div>;
 
   return (
@@ -551,31 +561,44 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-4 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-4 bg-slate-50 p-3 rounded-xl border border-slate-100">
                     <div>
                       <p className="text-[10px] font-bold text-slate-400 uppercase">Total</p>
                       <p className="font-bold text-slate-800">{formatINR(inv.total_amount)}</p>
                     </div>
-                    <div className="w-px h-8 bg-slate-200"></div>
+                    <div className="w-px h-8 bg-slate-200 hidden sm:block"></div>
                     <div>
                       <p className="text-[10px] font-bold text-slate-400 uppercase">Paid</p>
                       <p className="font-bold text-emerald-600">{formatINR(inv.advance_paid || inv.paid_amount)}</p>
                     </div>
-                    <div className="w-px h-8 bg-slate-200"></div>
+                    <div className="w-px h-8 bg-slate-200 hidden sm:block"></div>
                     <div>
                       <p className="text-[10px] font-bold text-slate-400 uppercase">Due</p>
                       <p className={`font-bold ${inv.balance_due > 0 ? 'text-orange-600' : 'text-slate-400'}`}>{formatINR(inv.balance_due)}</p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 justify-end">
+                  <div className="flex flex-wrap items-center gap-2 justify-end">
+                    <button onClick={() => navigate(`/invoice/${inv.invoice_id}`)}
+                       className="px-3 py-2 text-slate-600 hover:bg-slate-100 text-xs font-bold rounded-xl transition-all shadow-sm border border-slate-200"
+                    >
+                      View Invoice
+                    </button>
                     {(isPending || isPartial) && (
-                      <button
-                        onClick={() => { setClearTarget(inv); setClearNote(''); }}
-                        className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all whitespace-nowrap shadow-sm"
-                      >
-                        Clear Bill (Offline)
-                      </button>
+                      <>
+                        <button
+                          onClick={() => handleShareLink(inv.invoice_id)}
+                          className="px-3 py-2 text-blue-600 hover:bg-blue-50 text-xs font-bold rounded-xl transition-all shadow-sm border border-blue-100"
+                        >
+                          Share Link
+                        </button>
+                        <button
+                          onClick={() => { setClearTarget(inv); setClearNote(''); }}
+                          className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all whitespace-nowrap shadow-sm"
+                        >
+                          Clear Bill (Offline)
+                        </button>
+                      </>
                     )}
                     <button onClick={() => handleDeleteInvoice(inv.invoice_id)} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-colors" title="Delete Request">
                       <Trash2Icon />

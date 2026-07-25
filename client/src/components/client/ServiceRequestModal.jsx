@@ -615,6 +615,24 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
           ))}
         </select>
       );
+    } else if (field.type === 'number') {
+      return (
+        <input 
+          id={field.id} 
+          aria-invalid={isInvalid} 
+          aria-required={field.required} 
+          type="text" 
+          inputMode="numeric"
+          value={val} 
+          onChange={(e) => {
+            const newVal = e.target.value.replace(/[^0-9.]/g, '');
+            setState(field.id, newVal);
+            setIsDirty(true);
+          }} 
+          className={inputCls} 
+          placeholder={field.label} 
+        />
+      );
     }
     return <input id={field.id} aria-invalid={isInvalid} aria-required={field.required} type={field.type} value={val} onChange={onChange} className={inputCls} placeholder={field.label} />;
   };

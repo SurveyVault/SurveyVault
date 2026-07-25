@@ -97,9 +97,9 @@ export default function InvoicePrint() {
         </button>
       </div>
 
-      {/* A4 Paper Container */}
-      <div className="w-[210mm] h-[297mm] overflow-hidden box-border bg-white text-black font-sans text-[11px] leading-snug border-2 border-black print:border-0 relative flex flex-col">
-        
+      {/* A4 Paper Container Wrapper for Mobile */}
+      <div className="w-full overflow-x-auto pb-8 print:overflow-visible print:pb-0">
+        <div className="w-[210mm] min-w-[210mm] h-[297mm] mx-auto overflow-hidden box-border bg-white text-black font-sans text-[11px] leading-snug border-2 border-black print:border-0 relative flex flex-col">
         {/* Top Header Row */}
         <div className="flex justify-between items-center px-4 py-2 border-b-2 border-black font-bold text-blue-500 tracking-widest text-xs uppercase">
           <div className="flex-1 text-center pl-32">
@@ -378,7 +378,7 @@ export default function InvoicePrint() {
              <p className="text-[10px] text-gray-600">Authorized Signatory</p>
           </div>
         </div>
-
+      </div>
       </div>
     </div>
   );

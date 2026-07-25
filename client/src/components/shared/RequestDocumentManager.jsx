@@ -68,11 +68,11 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
     const fileSub = onSnapshot(query(collection(db, 'files'), where('client_id', '==', clientId)), (snap) => {
       setFiles(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     });
-    const invSub = onSnapshot(query(collection(db, 'invoices'), where('client_id', '==', clientId)), (snap) => {
+    const invSub = isSubAdmin ? () => {} : onSnapshot(query(collection(db, 'invoices'), where('client_id', '==', clientId)), (snap) => {
       setInvoices(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     });
     return () => { reqSub(); fileSub(); invSub(); };
-  }, [clientId]);
+  }, [clientId, isSubAdmin]);
 
   const isRequestFullyPaid = (reqId) => {
     const reqInvoices = invoices.filter(inv => inv.request_id === reqId);

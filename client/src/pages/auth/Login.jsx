@@ -89,22 +89,32 @@ function AppLock({ onUnlock }) {
     try {
       // INSTAGRAM-STYLE INSTANT OFFLINE VERIFICATION
       // We check the PIN instantly and locally without network requests.
-      if (user?.pinHash && user?.phone) {
+      if ((user?.pinHash || user?.pin_hash) && user?.phone) {
         console.log('[TRACE] AppLock verify: Performing offline hash check');
         // We have the user's PIN hash stored securely from their initial login
-        const { hashPIN } = await import('../../services/authService');
+        const { hashPIN, signInWithPIN } = await import('../../services/authService');
         const enteredHash = await hashPIN(user.phone, val);
+        const hashToMatch = user.pinHash || user.pin_hash;
 
-        if (enteredHash === user.pinHash) {
+        if (enteredHash === hashToMatch) {
           console.log('[TRACE] AppLock verify: Offline check SUCCESS');
           onUnlock();
           return;
         } else {
-          console.log('[TRACE] AppLock verify: Offline check FAIL');
-          setError('Invalid PIN');
-          setPin('');
-          setLoading(false);
-          return;
+          console.log('[TRACE] AppLock verify: Offline check FAIL, attempting online fallback...');
+          // Offline check failed (could be salt mismatch). Attempt true Firebase Auth online!
+          try {
+            await signInWithPIN(user.phone, val);
+            console.log('[TRACE] AppLock verify: Online fallback SUCCESS');
+            onUnlock();
+            return;
+          } catch (onlineErr) {
+            console.log('[TRACE] AppLock verify: Online fallback FAIL', onlineErr);
+            setError('Invalid PIN');
+            setPin('');
+            setLoading(false);
+            return;
+          }
         }
       }
 

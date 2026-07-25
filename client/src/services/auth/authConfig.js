@@ -20,7 +20,8 @@ export const AUTH_CONFIG = {
    * Only works for phone numbers registered in Firebase Console → Auth → Test numbers.
    * NEVER true in production — controlled by VITE_AUTH_DEV_MODE env var.
    */
-  devMode: IS_DEV && IS_LOCALHOST,
+  devMode: false, // Disabled so real phone numbers can be tested on localhost
+
 
   /**
    * reCAPTCHA container ID — must match the static div in App.jsx.

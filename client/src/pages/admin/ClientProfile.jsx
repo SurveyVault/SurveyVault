@@ -92,37 +92,54 @@ export default function ClientProfile({ isSubAdmin = false }) {
 
   useEffect(() => {
     const fetchClient = async () => {
-      const dSnap = await getDoc(doc(db, 'users', id));
-      if (dSnap.exists()) {
-        const data = dSnap.data();
-        setClient({ id: dSnap.id, ...data });
-        setStatus(data.status || 'new');
-        setAssignedSubAdmins(data.assigned_subadmins || []);
+      try {
+        console.log(`[ClientProfile] getDoc users/${id}, isSubAdmin=${isSubAdmin}`);
+        const dSnap = await getDoc(doc(db, 'users', id));
+        if (dSnap.exists()) {
+          const data = dSnap.data();
+          setClient({ id: dSnap.id, ...data });
+          setStatus(data.status || 'new');
+          setAssignedSubAdmins(data.assigned_subadmins || []);
+        }
+      } catch (err) {
+        console.error('[ClientProfile] Failed to fetch client user doc:', err.code, err.message);
       }
       setLoading(false);
     };
     fetchClient();
 
-    const unsubReqs = onSnapshot(query(collection(db, 'service_requests'), where('client_id', '==', id)), (snap) => {
-      const reqs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      reqs.sort((a, b) => (b.created_at?.toMillis?.() || 0) - (a.created_at?.toMillis?.() || 0));
-      setRequests(reqs);
-    });
+    const unsubReqs = onSnapshot(
+      query(collection(db, 'service_requests'), where('client_id', '==', id)),
+      (snap) => {
+        const reqs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        reqs.sort((a, b) => (b.created_at?.toMillis?.() || 0) - (a.created_at?.toMillis?.() || 0));
+        setRequests(reqs);
+      },
+      (err) => console.error('[ClientProfile] service_requests listener error:', err.code, err.message)
+    );
 
     let unsubInvs = () => {};
     if (!isSubAdmin) {
-      unsubInvs = onSnapshot(query(collection(db, 'invoices'), where('client_id', '==', id)), (snap) => {
-        const invs = snap.docs.map(d => ({ invoice_id: d.id, ...d.data() }));
-        invs.sort((a, b) => (b.created_at?.toMillis?.() || 0) - (a.created_at?.toMillis?.() || 0));
-        setInvoices(invs);
-      });
+      unsubInvs = onSnapshot(
+        query(collection(db, 'invoices'), where('client_id', '==', id)),
+        (snap) => {
+          const invs = snap.docs.map(d => ({ invoice_id: d.id, ...d.data() }));
+          invs.sort((a, b) => (b.created_at?.toMillis?.() || 0) - (a.created_at?.toMillis?.() || 0));
+          setInvoices(invs);
+        },
+        (err) => console.error('[ClientProfile] invoices listener error:', err.code, err.message)
+      );
     }
 
-    const unsubFiles = onSnapshot(query(collection(db, 'files'), where('client_id', '==', id)), (snap) => {
-      const fs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      fs.sort((a, b) => (b.timestamp?.toMillis?.() || 0) - (a.timestamp?.toMillis?.() || 0));
-      setFiles(fs);
-    });
+    const unsubFiles = onSnapshot(
+      query(collection(db, 'files'), where('client_id', '==', id)),
+      (snap) => {
+        const fs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        fs.sort((a, b) => (b.timestamp?.toMillis?.() || 0) - (a.timestamp?.toMillis?.() || 0));
+        setFiles(fs);
+      },
+      (err) => console.error('[ClientProfile] files listener error:', err.code, err.message)
+    );
 
     const loadVault = async () => {
       if (isSubAdmin) return;
@@ -130,13 +147,13 @@ export default function ClientProfile({ isSubAdmin = false }) {
         const history = await getClientVaultHistory(id);
         setVaultHistory(history);
       } catch (err) {
-        console.error(err);
+        console.error('[ClientProfile] vault history error:', err);
       }
     };
     loadVault();
 
     return () => { unsubReqs(); unsubInvs(); unsubFiles(); };
-  }, [id]);
+  }, [id, isSubAdmin]);
 
   const handleUpdateProfile = async (newStatus) => {
     const s = newStatus || status;

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { initializePayment } from "../../services/paymentService";
 import { useAuth } from "../../hooks/useAuth";
+import { useNavigate } from "react-router-dom";
 
 const STATUS_CONFIG = {
   paid:    { bg: "bg-green-50",  text: "text-green-700",  border: "border-green-200",  label: "Paid",    labelTelugu: "చెల్లించబడింది" },
@@ -23,6 +24,7 @@ function formatDate(ts) {
 
 export default function InvoiceCard({ invoice }) {
   const { user, userProfile }   = useAuth();
+  const navigate                = useNavigate();
   const [paying, setPaying]     = useState(false);
   const [payError, setPayError] = useState("");
   const [paySuccess, setPaySuccess] = useState(false);
@@ -51,35 +53,7 @@ export default function InvoiceCard({ invoice }) {
   };
 
   const handleDownload = () => {
-    // Generate a simple printable invoice in a new tab
-    const html = `
-      <!DOCTYPE html><html><head><title>Invoice #${invoice.invoice_id?.slice(-6)?.toUpperCase()}</title>
-      <style>body{font-family:sans-serif;max-width:500px;margin:40px auto;padding:20px;color:#1e293b}
-      h1{color:#1e40af;margin-bottom:4px}p{margin:4px 0;color:#64748b}
-      table{width:100%;border-collapse:collapse;margin:24px 0}
-      td{padding:10px 0;border-bottom:1px solid #e2e8f0}
-      .total{font-weight:700;font-size:1.1em;color:#1e40af}
-      .badge{display:inline-block;padding:4px 12px;border-radius:99px;font-size:12px;font-weight:600}
-      </style></head><body>
-      <h1>BHARAT LAND SURVEYORS</h1>
-      <p>Invoice #${invoice.invoice_id?.slice(-6)?.toUpperCase() || "—"}</p>
-      <p>Date: ${formatDate(invoice.created_at)}</p>
-      <p>Client: ${invoice.client_name || userProfile?.name || "—"}</p>
-      <hr style="margin:20px 0;border:none;border-top:2px solid #e2e8f0"/>
-      <p><strong>Description:</strong> ${invoice.description || "Survey Services"}</p>
-      <table>
-        <tr><td>Total Amount</td><td style="text-align:right">${formatINR(invoice.total_amount)}</td></tr>
-        <tr><td>Advance Paid</td><td style="text-align:right">${formatINR(invoice.advance_paid)}</td></tr>
-        <tr><td class="total">Balance Due</td><td class="total" style="text-align:right">${formatINR(invoice.balance_due)}</td></tr>
-      </table>
-      <p>Status: <span class="badge" style="background:${isPaid ? "#dcfce7" : "#fff7ed"};color:${isPaid ? "#15803d" : "#c2410c"}">${st.label}</span></p>
-      ${invoice.notes ? `<p style="margin-top:16px;font-style:italic;color:#94a3b8">Note: ${invoice.notes}</p>` : ""}
-      <p style="margin-top:32px;font-size:11px;color:#cbd5e1">Thank you for choosing BHARAT LAND SURVEYORS</p>
-      <script>window.onload=()=>window.print()</script>
-      </body></html>`;
-    const win = window.open("", "_blank");
-    win?.document.write(html);
-    win?.document.close();
+    navigate(`/invoice/${invoice.invoice_id}`);
   };
 
   if (paySuccess) {

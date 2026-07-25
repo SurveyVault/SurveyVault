@@ -58,10 +58,10 @@ import useAuth from '../hooks/useAuth';
 import { App as CapacitorApp } from '@capacitor/app';
 
 function ProtectedRoute({ children, requiredRole }) {
-  const { user, loading, isAuthenticated } = useAuth();
+  const { user, loading, isAuthenticated, authReady } = useAuth();
   const navigate = useNavigate();
 
-  console.log(`[TRACE] ProtectedRoute: loading=${loading}, isAuthenticated=${isAuthenticated}, role=${user?.role}`);
+  console.log(`[TRACE] ProtectedRoute: loading=${loading}, isAuthenticated=${isAuthenticated}, role=${user?.role}, authReady=${authReady}`);
 
   useEffect(() => {
     // Android Hardware Back Button Handler
@@ -107,8 +107,14 @@ function ProtectedRoute({ children, requiredRole }) {
     return <Navigate to="/login" replace />;
   }
 
+  // Wait for Firebase Auth to finish initializing before rendering children.
+  // Without this, components make Firestore calls before the auth token is attached,
+  // causing "permission-denied" errors on page refresh with cached sessions.
+  if (!authReady) {
+    console.log('[TRACE] ProtectedRoute: Waiting for Firebase Auth to initialize...');
+    return <PageLoader />;
+  }
 
-  
   console.log('[TRACE] ProtectedRoute: Success, rendering children');
   return children;
 }
@@ -169,6 +175,7 @@ export default function AppRoutes() {
             <Route path="team" element={<AdminTeam />} />
             <Route path="contacts" element={<AdminContacts />} />
             <Route path="calculator" element={<Calculator />} />
+            <Route path="profile" element={<ClientProfile />} />
             <Route index element={<Navigate to="dashboard" replace />} />
           </Route>
 

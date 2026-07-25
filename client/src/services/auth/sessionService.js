@@ -145,8 +145,18 @@ export async function getUserDataByAuthUser(firebaseUser) {
 
   // 1. Primary lookup by UID (fast path — covers 99% of cases)
   const docRef = doc(db, 'users', firebaseUser.uid);
-  const docSnap = await getDoc(docRef);
-  if (docSnap.exists()) {
+  let docSnap = null;
+  try {
+    docSnap = await getDoc(docRef);
+  } catch (err) {
+    if (err.code === 'permission-denied') {
+      authLog('Primary lookup threw permission-denied. Possible non-existent document during migration.', err.message);
+    } else {
+      throw err;
+    }
+  }
+
+  if (docSnap && docSnap.exists()) {
     console.log(`[TRACE] getUserDataByAuthUser: Primary lookup success for ${firebaseUser.uid}`);
     const data = docSnap.data();
     return { ...data, role: data.role || 'client', uid: firebaseUser.uid, id: firebaseUser.uid };
@@ -164,11 +174,21 @@ export async function getUserDataByAuthUser(firebaseUser) {
   if (rawPhone) {
     authLog('UID not found, searching via auth_users for phone:', rawPhone);
     const authDoc = await getDoc(doc(db, 'auth_users', rawPhone));
+    let oldUid = null;
 
     if (authDoc.exists() && authDoc.data().uid !== firebaseUser.uid) {
-      const oldUid = authDoc.data().uid;
-      const oldDocRef = doc(db, 'users', oldUid);
+      oldUid = authDoc.data().uid;
+    } else {
+      // 3. Bulletproof Fallback: query users collection by phone
+      const q = query(collection(db, 'users'), where('phone', '==', rawPhone));
+      const qs = await getDocs(q);
+      if (!qs.empty) {
+        oldUid = qs.docs[0].id;
+      }
+    }
 
+    if (oldUid && oldUid !== firebaseUser.uid) {
+      const oldDocRef = doc(db, 'users', oldUid);
       try {
         const oldDocSnap = await getDoc(oldDocRef);
         if (oldDocSnap.exists()) {
@@ -185,7 +205,7 @@ export async function getUserDataByAuthUser(firebaseUser) {
           await deleteDoc(oldDocRef);
 
           // Update auth_users with new real UID
-          await updateDoc(doc(db, 'auth_users', rawPhone), { uid: firebaseUser.uid });
+          await setDoc(doc(db, 'auth_users', rawPhone), { uid: firebaseUser.uid }, { merge: true });
 
           return migratedData;
         }

@@ -257,10 +257,13 @@ export default function Invoice() {
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <a href={inv.invoice_pdf_url || `/invoice/${inv.id}?type=request`} target="_blank" rel="noreferrer"
+                      <button onClick={() => {
+                        if (inv.invoice_pdf_url) window.open(inv.invoice_pdf_url, '_blank');
+                        else navigate(`/invoice/${inv.id}?type=request`);
+                      }}
                         className="py-3 px-4 bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200 font-bold rounded-xl text-sm transition-all flex items-center gap-2 whitespace-nowrap">
                         Invoice
-                      </a>
+                      </button>
                       
                       {!isPaid && isPending && (
                         <button
@@ -272,10 +275,13 @@ export default function Invoice() {
                       )}
                       
                       {(isPaid || (inv.advance_paid || 0) > 0) && (
-                        <a href={inv.receipt_pdf_url || `/invoice/${inv.id}?type=receipt`} target="_blank" rel="noreferrer"
+                        <button onClick={() => {
+                          if (inv.receipt_pdf_url) window.open(inv.receipt_pdf_url, '_blank');
+                          else navigate(`/invoice/${inv.id}?type=receipt`);
+                        }}
                           className="py-3 px-4 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold rounded-xl text-sm transition-all flex items-center gap-2 whitespace-nowrap">
                           Receipt
-                        </a>
+                        </button>
                       )}
                     </div>
                   </div>

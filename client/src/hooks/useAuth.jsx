@@ -48,6 +48,10 @@ export const AuthProvider = ({ children }) => {
     }
   });
   const [firebaseUser, setFirebaseUser] = useState(null);
+  // Tracks whether Firebase Auth has completed its initial session check.
+  // Components MUST wait for this before making Firestore calls to avoid
+  // permission-denied errors from unauthenticated requests.
+  const [authReady, setAuthReady] = useState(false);
   
   // Optimistic UI: If we already have a locally cached user, don't block the UI while Firebase initializes.
   const [loading, setLoading] = useState(() => {
@@ -79,7 +83,14 @@ export const AuthProvider = ({ children }) => {
     console.log('[TRACE] useAuth: Setting up onAuthStateChanged');
     const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
       console.log(`[TRACE] useAuth: onAuthStateChanged fired, fbUser=${fbUser?.uid || 'null'}`);
+      
+      // Strict Session Enforcement removed:
+      // Firebase's browserSessionPersistence natively handles tab closures.
+      // This custom check was causing a race condition during OTP login where
+      // onAuthStateChanged fired before sessionStorage was populated, immediately logging the user out.
+
       setFirebaseUser(fbUser);
+      setAuthReady(true);
 
       if (fbUser) {
         try {
@@ -95,6 +106,21 @@ export const AuthProvider = ({ children }) => {
               }, 3000);
               setLoading(false);
               return;
+            }
+
+            // Enforce 24-hour session limit
+            if (fbUser.metadata && fbUser.metadata.lastSignInTime) {
+              const signInTime = new Date(fbUser.metadata.lastSignInTime).getTime();
+              const now = Date.now();
+              const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
+              if (now - signInTime > TWENTY_FOUR_HOURS) {
+                console.warn('[Auth] Session expired (24h limit). Signing out.');
+                await auth.signOut();
+                setUser(null);
+                sessionStorage.removeItem(SESSION_KEY);
+                setLoading(false);
+                return;
+              }
             }
 
             console.log(`[TRACE] useAuth: Profile loaded for ${fbUser.uid}, role=${data.role}`);
@@ -380,6 +406,7 @@ export const AuthProvider = ({ children }) => {
     user,
     firebaseUser,
     loading,
+    authReady,
     error,
 
     // Auth state
