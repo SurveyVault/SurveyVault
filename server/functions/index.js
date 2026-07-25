@@ -24,6 +24,7 @@ const { onUserCreate }         = require('./users/onUserCreate');
 const { onUserStatusChange }   = require('./users/onUserStatusChange');
 const { bulkCreateSubAdmins }  = require('./users/bulkCreateSubAdmins');
 const { deleteUserData }       = require('./users/deleteUserData');
+const { updateUserIdentifiers } = require('./users/updateUserIdentifiers');
 
 // ── Invoice Trigger Functions ─────────────────────────────────────────────────
 const { onInvoiceCreate }      = require('./invoices/onInvoiceCreate');
@@ -43,6 +44,7 @@ exports.updateInvoiceStatus  = functions.region('asia-south1').https.onCall(upda
 exports.sendWhatsAppMessage  = sendWhatsAppMessage;
 exports.bulkCreateSubAdmins  = bulkCreateSubAdmins;
 exports.deleteUserData       = functions.region('asia-south1').https.onCall(deleteUserData);
+exports.updateUserIdentifiers = updateUserIdentifiers;
 
 // ── Export Firestore Triggers ─────────────────────────────────────────────────
 exports.onCreateRequest = onCreateRequest;
