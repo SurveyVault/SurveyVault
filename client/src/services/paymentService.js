@@ -133,7 +133,7 @@ export const initializePayment = async (invoice, user, onSuccess, onError) => {
       receipt: invoice.id || invoice.invoice_id,
       client_id: user.uid,
       phone: safePhone,
-      return_url: `${window.location.origin}/payment-status?order_id={order_id}`
+      return_url: `https://thesurveyvault.com/payment-status?order_id={order_id}`
     });
 
     const cashfree = await getCashfreeInstance(orderData.environment);
@@ -192,7 +192,7 @@ export const initializeTokenPayment = async (amount, user, onSuccess, onError) =
       receipt: 'token_payment',
       client_id: user.uid,
       phone: safePhone,
-      return_url: `${window.location.origin}/payment-status?order_id={order_id}`
+      return_url: `https://thesurveyvault.com/payment-status?order_id={order_id}`
     });
 
     const cashfree = await getCashfreeInstance(orderData.environment);
@@ -257,7 +257,7 @@ export const initializeVaultPayment = async (amount, user, onSuccess, onError) =
       receipt: 'vault_topup',
       client_id: user.uid,
       phone: safePhone,
-      return_url: `${window.location.origin}/payment-status?order_id={order_id}`
+      return_url: `https://thesurveyvault.com/payment-status?order_id={order_id}`
     });
 
     const cashfree = await getCashfreeInstance(orderData.environment);

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { db } from '../../services/firebase';
-import { collection, query, onSnapshot, orderBy, getDocs, doc, setDoc } from 'firebase/firestore';
+import { collection, query, onSnapshot, orderBy, getDocs, doc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { Download, CreditCard, History, TrendingUp, Search, X, CheckCircle2, Settings, Filter, ArrowUpDown, ArrowLeft, Wallet } from 'lucide-react';
 import { resolveTimestamp, formatDate } from '../../utils/helpers';
 import { exportToExcel } from '../../utils/exportExcel';
@@ -33,6 +33,11 @@ export default function AdminPayments() {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [newDiscount, setNewDiscount] = useState(10);
   const [savingSettings, setSavingSettings] = useState(false);
+
+  // Clear Bill Modal State
+  const [clearTarget, setClearTarget] = useState(null);
+  const [clearNote, setClearNote] = useState('');
+  const [clearingId, setClearingId] = useState(null);
 
   // Load Invoices
   useEffect(() => {
@@ -134,12 +139,58 @@ export default function AdminPayments() {
   };
 
   const handleShare = (invId) => {
-    const link = `${window.location.origin}/pay/${invId}`;
+    const link = `https://thesurveyvault.com/pay/${invId}`;
     if (navigator.share) {
       navigator.share({ title: 'Payment Request', text: 'Please pay your invoice using this link:', url: link }).catch(console.error);
     } else {
       navigator.clipboard.writeText(link);
       alert('Payment link copied to clipboard!');
+    }
+  };
+
+  const handleDeleteInvoice = async (invId) => {
+    if (!window.confirm("Are you sure you want to delete this invoice? This cannot be undone.")) return;
+    try {
+      // Use deleteDoc from firestore (already imported? Wait, let's check imports)
+      // I added deleteDoc to imports below
+      await deleteDoc(doc(db, 'invoices', invId));
+    } catch (err) {
+      console.error(err);
+      alert("Failed to delete invoice.");
+    }
+  };
+
+  const handleClearBill = async () => {
+    if (!clearTarget) return;
+    setClearingId(clearTarget.id);
+    try {
+      const inv = clearTarget;
+      const remaining = inv.balance_due || inv.total_amount;
+      const newAdvancePaid = (inv.advance_paid || 0) + remaining;
+
+      await updateDoc(doc(db, 'invoices', inv.id), {
+        advance_paid: newAdvancePaid,
+        paid_amount: newAdvancePaid,
+        balance_due: 0,
+        status: 'paid',
+        payment_status: 'paid',
+        payment_mode: 'offline',
+        notes: clearNote.trim() || inv.notes || `Paid offline`,
+      });
+
+      if (inv.client_id && !inv.client_id.startsWith('CUSTOM_')) {
+        const isFinal = inv.invoice_type === 'final' || inv.payment_stage === 'full' || inv.payment_stage === 'remaining';
+        const newStatus = isFinal ? 'active' : 'in-progress';
+        await updateDoc(doc(db, 'users', inv.client_id), { status: newStatus });
+      }
+
+      setClearTarget(null);
+      setClearNote('');
+    } catch (err) {
+      console.error(err);
+      alert('Failed to clear bill.');
+    } finally {
+      setClearingId(null);
     }
   };
 
@@ -167,17 +218,28 @@ export default function AdminPayments() {
       </div>
       <div className="flex justify-between items-center pt-1">
         <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{formatDate(resolveTimestamp(inv))}</span>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap justify-end items-center gap-2">
+          <button onClick={() => navigate(`/invoice/${inv.id}`)} className="text-[10px] font-black text-slate-700 uppercase tracking-widest hover:underline bg-slate-100 px-2 py-1 rounded">
+            View Invoice
+          </button>
           {(inv.status === 'pending' || inv.status === 'partial') && (
-            <button onClick={() => handleShare(inv.id)} className="text-[10px] font-black text-slate-600 uppercase tracking-widest hover:text-slate-900 transition-colors">
-              Share Link
-            </button>
+            <>
+              <button onClick={() => handleShare(inv.id)} className="text-[10px] font-black text-blue-600 uppercase tracking-widest hover:underline bg-blue-50 px-2 py-1 rounded">
+                Share Link
+              </button>
+              <button onClick={() => { setClearTarget(inv); setClearNote(''); }} className="text-[10px] font-black text-white uppercase tracking-widest hover:bg-slate-800 bg-slate-900 px-2 py-1 rounded">
+                Clear Offline
+              </button>
+            </>
           )}
           {inv.client_id && !inv.client_id.startsWith('CUSTOM_') && (
-            <button onClick={() => navigate(`/admin/client/${inv.client_id}`)} className="text-[10px] font-black text-blue-600 uppercase tracking-widest hover:underline">
+            <button onClick={() => navigate(`/admin/client/${inv.client_id}`)} className="text-[10px] font-black text-blue-600 uppercase tracking-widest hover:underline px-2 py-1">
               View Client →
             </button>
           )}
+          <button onClick={() => handleDeleteInvoice(inv.id)} className="text-[10px] font-black text-red-500 uppercase tracking-widest hover:bg-red-50 px-2 py-1 rounded border border-red-100">
+            Delete
+          </button>
         </div>
       </div>
     </div>
@@ -330,6 +392,40 @@ export default function AdminPayments() {
                 </div>
                 <Button onClick={handleSaveSettings} loading={savingSettings} className="w-full bg-slate-900 text-white font-black py-4 rounded-2xl shadow-lg uppercase tracking-widest">Save Settings</Button>
              </div>
+          </div>
+        </div>
+      )}
+
+      {/* Clear Bill Modal */}
+      {clearTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm" onClick={() => setClearTarget(null)}>
+          <div className="bg-white rounded-3xl shadow-xl w-full max-w-sm p-6" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center gap-3 mb-5">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-100 text-emerald-600 flex items-center justify-center text-xl">💵</div>
+              <div>
+                <h3 className="font-bold text-slate-900">Clear Bill Offline</h3>
+                <p className="text-xs text-slate-500">Record cash/UPI payment</p>
+              </div>
+            </div>
+            
+            <div className="bg-slate-50 rounded-xl border border-slate-100 p-4 mb-5 space-y-2 text-sm">
+              <div className="flex justify-between"><span className="text-slate-500 font-medium">Total Billed</span><span className="font-bold">₹{clearTarget.total_amount?.toLocaleString('en-IN')}</span></div>
+              <div className="flex justify-between"><span className="text-slate-500 font-medium">Already Paid</span><span className="font-bold text-emerald-600">₹{(clearTarget.advance_paid || 0).toLocaleString('en-IN')}</span></div>
+              <div className="flex justify-between pt-2 mt-2 border-t border-slate-200"><span className="text-slate-800 font-bold">Amount to Clear</span><span className="font-black text-amber-600">₹{(clearTarget.balance_due || clearTarget.total_amount).toLocaleString('en-IN')}</span></div>
+            </div>
+            
+            <div className="mb-6">
+              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Payment Note (optional)</label>
+              <input type="text" value={clearNote} onChange={e => setClearNote(e.target.value)} placeholder="e.g. Paid via Cash / UPI"
+                className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none transition-all bg-slate-50 focus:bg-white" />
+            </div>
+            
+            <div className="flex gap-3">
+              <button onClick={() => setClearTarget(null)} className="flex-1 py-3 text-slate-500 font-bold rounded-xl text-sm hover:bg-slate-100 transition-colors">Cancel</button>
+              <button onClick={handleClearBill} disabled={!!clearingId} className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm disabled:opacity-60 transition-colors shadow-sm shadow-emerald-500/30">
+                {clearingId ? 'Clearing...' : 'Confirm Clear'}
+              </button>
+            </div>
           </div>
         </div>
       )}

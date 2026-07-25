@@ -7,49 +7,9 @@ import BiometricService from '../../services/BiometricService';
 import { Preferences } from '@capacitor/preferences';
 import { doc, updateDoc, setDoc } from 'firebase/firestore';
 import { db } from '../../services/firebase';
+import PinInput from '../../components/common/PinInput';
 
-const KEYS = ['1','2','3','4','5','6','7','8','9','','0','⌫'];
 
-function PINKeypad({ onKey, disabled }) {
-  return (
-    <div className="grid grid-cols-3 gap-3">
-      {KEYS.map((key, i) => {
-        if (key === '') return <div key={i} />;
-        const isBackspace = key === '⌫';
-        return (
-          <button
-            key={i}
-            type="button"
-            onClick={() => onKey(key)}
-            disabled={disabled}
-            className={`h-13 py-3.5 rounded-2xl text-xl font-semibold transition-all duration-150 active:scale-95 disabled:opacity-40 ${
-              isBackspace
-                ? 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-                : 'bg-white border border-slate-200 text-slate-800 hover:bg-amber-50 hover:border-amber-300 shadow-sm'
-            }`}
-          >
-            {key}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function PINDots({ value, maxLen = 4 }) {
-  return (
-    <div className="flex items-center justify-center gap-4 my-3">
-      {Array.from({ length: maxLen }).map((_, i) => (
-        <div
-          key={i}
-          className={`w-4 h-4 rounded-full border-2 transition-all duration-200 ${
-            i < value.length ? 'bg-amber-400 border-amber-400 scale-110' : 'bg-transparent border-slate-300'
-          }`}
-        />
-      ))}
-    </div>
-  );
-}
 
 export default function GoogleOnboarding() {
   const navigate = useNavigate();
@@ -185,22 +145,14 @@ export default function GoogleOnboarding() {
     }
   };
 
-  const handlePINKey = (key) => {
+  const handlePinChange = (val) => {
     setError('');
     if (pinMode === 'set') {
-      if (key === '⌫') setPin(p => p.slice(0, -1));
-      else if (pin.length < 4) {
-        const newPin = pin + key;
-        setPin(newPin);
-        if (newPin.length === 4) setTimeout(() => setPinMode('confirm'), 200);
-      }
+      setPin(val);
+      if (val.length === 4) setTimeout(() => setPinMode('confirm'), 200);
     } else {
-      if (key === '⌫') setConfirmPin(p => p.slice(0, -1));
-      else if (confirmPin.length < 4) {
-        const newPin = confirmPin + key;
-        setConfirmPin(newPin);
-        if (newPin.length === 4) setTimeout(() => handleCreateAccount(pin, newPin), 200);
-      }
+      setConfirmPin(val);
+      if (val.length === 4) setTimeout(() => handleCreateAccount(pin, val), 200);
     }
   };
 
@@ -401,11 +353,13 @@ export default function GoogleOnboarding() {
               <p className="text-sm text-slate-500 mb-6">
                 {pinMode === 'set' ? 'Create a 4-digit PIN for quick access.' : 'Re-enter to confirm.'}
               </p>
-              <PINDots value={pinMode === 'set' ? pin : confirmPin} />
+              <PinInput 
+                value={pinMode === 'set' ? pin : confirmPin} 
+                onChange={handlePinChange} 
+                disabled={loading} 
+                maxLength={4} 
+              />
               {error && <p className="text-red-500 text-sm mt-2 mb-4">{error}</p>}
-              <div className="mt-6">
-                <PINKeypad onKey={handlePINKey} disabled={loading} />
-              </div>
             </div>
           )}
         </div>

@@ -17,13 +17,14 @@ import { signInAnonymously } from 'firebase/auth';
 import { doc, setDoc, collection, query, where, getDocs, deleteDoc } from 'firebase/firestore';
 import { Shield, Clock, CheckCircle2, Fingerprint, Map as MapIcon, X, Info, Eye, EyeOff, Mail, MessageSquare, KeyRound, Smartphone } from 'lucide-react';
 import { auth, db } from '../../services/firebase';
-import { signInWithPIN, validatePhoneExists, getUserDataByAuthUser, verifyOTP, verifyEmailOTPApi } from '../../services/authService';
+import { signInWithPIN, hashPIN, validatePhoneExists, getUserDataByAuthUser, verifyOTP, verifyEmailOTPApi } from '../../services/authService';
 import useAuth from '../../hooks/useAuth';
 import AdminProfileModal from '../../components/common/AdminProfileModal';
 import BiometricService from '../../services/BiometricService';
 import { Preferences } from '@capacitor/preferences';
 import BrandLogo from '../../components/common/BrandLogo';
 import { sendWelcomeEmail } from '../../services/emailService';
+import PinInput from '../../components/common/PinInput';
 
 function AppLock({ onUnlock }) {
   console.log('[TRACE] AppLock: Mounting');
@@ -54,21 +55,7 @@ function AppLock({ onUnlock }) {
     tryBio();
   }, []);
 
-  useEffect(() => {
-    const handleGlobalKey = (e) => {
-      if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
 
-      if (e.key === 'Backspace' || e.key === 'Delete') {
-        handlePINKey('⌫');
-        return;
-      }
-      if (/^[0-9]$/.test(e.key)) {
-        handlePINKey(e.key);
-      }
-    };
-    window.addEventListener('keydown', handleGlobalKey);
-    return () => window.removeEventListener('keydown', handleGlobalKey);
-  }, [pin, loading]);
 
   const handlePINKey = (key) => {
     setError('');
@@ -92,7 +79,6 @@ function AppLock({ onUnlock }) {
       if ((user?.pinHash || user?.pin_hash) && user?.phone) {
         console.log('[TRACE] AppLock verify: Performing offline hash check');
         // We have the user's PIN hash stored securely from their initial login
-        const { hashPIN, signInWithPIN } = await import('../../services/authService');
         const enteredHash = await hashPIN(user.phone, val);
         const hashToMatch = user.pinHash || user.pin_hash;
 
@@ -208,54 +194,6 @@ function AppLock({ onUnlock }) {
   );
 }
 
-
-
-// ── PIN Keypad ─────────────────────────────────────────────────────────────
-const KEYS = ['1','2','3','4','5','6','7','8','9','','0','⌫'];
-
-function PINKeypad({ onKey, disabled }) {
-  return (
-    <div className="grid grid-cols-3 gap-3">
-      {KEYS.map((key, i) => {
-        if (key === '') return <div key={i} />;
-        const isBackspace = key === '⌫';
-        return (
-          <button
-            key={i}
-            type="button"
-            onClick={() => onKey(key)}
-            disabled={disabled}
-            className={`py-3.5 rounded-2xl text-xl font-semibold transition-all duration-150 active:scale-95 disabled:opacity-40 ${
-              isBackspace
-                ? 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-                : 'bg-white border border-slate-200 text-slate-800 hover:bg-amber-50 hover:border-amber-300 shadow-sm'
-            }`}
-          >
-            {key}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function PINDots({ value = '', maxLen = 4, showPin = false }) {
-  return (
-    <div className="flex items-center justify-center gap-4 my-3">
-      {Array.from({ length: maxLen }).map((_, i) => (
-        <div
-          key={i}
-          className={`w-4 h-4 rounded-full border-2 transition-all duration-200 flex items-center justify-center ${
-            i < value.length ? 'bg-amber-400 border-amber-400 scale-110' : 'bg-transparent border-slate-300'
-          }`}
-        >
-          {showPin && i < value.length && <span className="text-white text-[10px] font-bold">{value[i]}</span>}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Main Login Component
 // ─────────────────────────────────────────────────────────────────────────────
@@ -339,16 +277,12 @@ export default function Login() {
     e.preventDefault();
     setError('');
 
-
-
     // If it's a number, ensure 10 digits
     if (/^\d+$/.test(identifier) && identifier.length !== 10) {
       return setError('Enter a valid 10-digit mobile number.');
     }
     if (!identifier.trim()) return setError('Please enter your email or mobile number.');
     setLoading(true);
-
-
 
     try {
       const authData = await validatePhoneExists(identifier);
@@ -381,21 +315,6 @@ export default function Login() {
       setError(err.message);
     } finally {
       setLoading(false);
-    }
-  };
-
-  // ── Step 2: PIN keypad input ───────────────────────────────────────────────
-  const handlePINKey = (key) => {
-    if (key === '⌫') {
-      setPin(p => p.slice(0, -1));
-      setError('');
-    } else if (pin.length < 4) {
-      const newPin = pin + key;
-      setPin(newPin);
-      if (newPin.length === 4) {
-        // Auto-submit when 4 digits entered
-        handlePINLogin(newPin);
-      }
     }
   };
 
@@ -457,17 +376,12 @@ export default function Login() {
     }
   };
 
-  const handleOTPKey = (key, type) => {
-    if (key === '⌫') {
-      setOtp(p => p.slice(0, -1));
-      setError('');
-    } else if (otp.length < 6) {
-      const newOtp = otp + key;
-      setOtp(newOtp);
-      if (newOtp.length === 6) {
-        if (type === 'sms') handleSMSOTPLogin(newOtp);
-        else handleEmailOTPLogin(newOtp);
-      }
+  const handleOtpChange = (newOtp, method) => {
+    setOtp(newOtp);
+    setError('');
+    if (newOtp.length === 6) {
+      if (method === 'sms') handleSMSOTPLogin(newOtp);
+      else handleEmailOTPLogin(newOtp);
     }
   };
 
@@ -899,7 +813,7 @@ export default function Login() {
                 </div>
               </div>
 
-              <PINDots value={otp} maxLen={6} showPin={true} />
+              <PinInput value={otp} onChange={(val) => handleOtpChange(val, 'sms')} disabled={loading} maxLength={6} placeholder="••••••" />
 
               {error && (
                 <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl mb-4 mt-3">
@@ -909,15 +823,13 @@ export default function Login() {
               )}
 
               <div className="mt-5">
-                {loading ? (
+                {loading && (
                   <div className="flex items-center justify-center py-10">
                     <div className="flex flex-col items-center gap-3">
                       <div className="w-8 h-8 border-2 border-amber-400/30 border-t-amber-400 rounded-full animate-spin" />
                       <p className="text-slate-400 text-sm">Verifying OTP...</p>
                     </div>
                   </div>
-                ) : (
-                  <PINKeypad onKey={(k) => handleOTPKey(k, 'sms')} disabled={loading} />
                 )}
               </div>
             </div>
@@ -945,7 +857,7 @@ export default function Login() {
                 </div>
               </div>
 
-              <PINDots value={otp} maxLen={6} showPin={true} />
+              <PinInput value={otp} onChange={(val) => handleOtpChange(val, 'email')} disabled={loading} maxLength={6} placeholder="••••••" />
 
               {error && (
                 <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl mb-4 mt-3">
@@ -955,15 +867,13 @@ export default function Login() {
               )}
 
               <div className="mt-5">
-                {loading ? (
+                {loading && (
                   <div className="flex items-center justify-center py-10">
                     <div className="flex flex-col items-center gap-3">
                       <div className="w-8 h-8 border-2 border-amber-400/30 border-t-amber-400 rounded-full animate-spin" />
                       <p className="text-slate-400 text-sm">Verifying OTP...</p>
                     </div>
                   </div>
-                ) : (
-                  <PINKeypad onKey={(k) => handleOTPKey(k, 'email')} disabled={loading} />
                 )}
               </div>
             </div>

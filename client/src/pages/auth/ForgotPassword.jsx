@@ -24,50 +24,9 @@ import { Mail } from 'lucide-react';
 import { signInWithEmailAndPassword, updatePassword } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../../services/firebase';
+import PinInput from '../../components/common/PinInput';
 
-// ── PIN Keypad ─────────────────────────────────────────────────────────────
-const KEYS = ['1','2','3','4','5','6','7','8','9','','0','⌫'];
 
-function PINKeypad({ onKey, disabled }) {
-  return (
-    <div className="grid grid-cols-3 gap-3">
-      {KEYS.map((key, i) => {
-        if (key === '') return <div key={i} />;
-        const isBackspace = key === '⌫';
-        return (
-          <button
-            key={i}
-            type="button"
-            onClick={() => onKey(key)}
-            disabled={disabled}
-            className={`py-3.5 rounded-2xl text-xl font-semibold transition-all duration-150 active:scale-95 disabled:opacity-40 ${
-              isBackspace
-                ? 'bg-slate-200 text-slate-600 hover:bg-slate-300'
-                : 'bg-white border border-slate-200 text-slate-800 hover:bg-amber-50 hover:border-amber-300 shadow-sm'
-            }`}
-          >
-            {key}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function PINDots({ value, maxLen = 4 }) {
-  return (
-    <div className="flex items-center justify-center gap-4 my-3">
-      {Array.from({ length: maxLen }).map((_, i) => (
-        <div
-          key={i}
-          className={`w-4 h-4 rounded-full border-2 transition-all duration-200 ${
-            i < value.length ? 'bg-amber-400 border-amber-400 scale-110' : 'bg-transparent border-slate-300'
-          }`}
-        />
-      ))}
-    </div>
-  );
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 export default function ForgotPassword() {
@@ -225,27 +184,17 @@ export default function ForgotPassword() {
   };
 
   // ── Step 3: PIN keypad ─────────────────────────────────────────────────
-  const handlePINKey = (key) => {
+  const handlePinChange = (val) => {
     setError('');
     if (pinMode === 'set') {
-      if (key === '⌫') {
-        setPin(p => p.slice(0, -1));
-      } else if (pin.length < 4) {
-        const newPin = pin + key;
-        setPin(newPin);
-        if (newPin.length === 4) {
-          setTimeout(() => setPinMode('confirm'), 200);
-        }
+      setPin(val);
+      if (val.length === 4) {
+        setTimeout(() => setPinMode('confirm'), 200);
       }
     } else {
-      if (key === '⌫') {
-        setConfirmPin(p => p.slice(0, -1));
-      } else if (confirmPin.length < 4) {
-        const newConfirm = confirmPin + key;
-        setConfirmPin(newConfirm);
-        if (newConfirm.length === 4) {
-          setTimeout(() => handleResetPIN(newConfirm), 100);
-        }
+      setConfirmPin(val);
+      if (val.length === 4) {
+        setTimeout(() => handleResetPIN(val), 100);
       }
     }
   };
@@ -547,7 +496,12 @@ export default function ForgotPassword() {
                 </p>
               </div>
 
-              <PINDots value={pinMode === 'set' ? pin : confirmPin} />
+              <PinInput 
+                value={pinMode === 'set' ? pin : confirmPin} 
+                onChange={handlePinChange} 
+                disabled={loading} 
+                maxLength={4} 
+              />
 
               {error && (
                 <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl mb-4">
@@ -558,15 +512,13 @@ export default function ForgotPassword() {
                 </div>
               )}
 
-              {loading ? (
+              {loading && (
                 <div className="flex items-center justify-center py-8">
                   <div className="flex flex-col items-center gap-3">
                     <div className="w-8 h-8 border-2 border-amber-400/30 border-t-amber-400 rounded-full animate-spin" />
                     <p className="text-slate-400 text-sm">Updating PIN...</p>
                   </div>
                 </div>
-              ) : (
-                <PINKeypad onKey={handlePINKey} disabled={loading} />
               )}
 
               {pinMode === 'confirm' && !loading && (

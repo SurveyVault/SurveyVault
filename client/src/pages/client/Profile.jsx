@@ -9,6 +9,7 @@ import ClientDataTabs from '../../components/shared/ClientDataTabs';
 import { updatePIN, updatePinHashInFirestore } from '../../services/authService';
 import BiometricService from '../../services/BiometricService';
 import { Fingerprint, X } from 'lucide-react';
+import PinInput from '../../components/common/PinInput';
 
 const FIELDS = [
   { key: 'name', label: 'Full Name', labelTe: 'పూర్తి పేరు', type: 'text', required: true },
@@ -16,37 +17,7 @@ const FIELDS = [
   { key: 'phone', label: 'Phone Number', labelTe: 'ఫోన్ నంబర్', type: 'tel', required: true, readonly: true },
 ];
 
-// ── PIN Change Modal ───────────────────────────────────────────────────────
-const PKEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
 
-function PINKeypad({ onKey, disabled }) {
-  return (
-    <div className="grid grid-cols-3 gap-2.5">
-      {PKEYS.map((key, i) => {
-        if (key === '') return <div key={i} />;
-        const isDel = key === '⌫';
-        return (
-          <button key={i} type="button" onClick={() => onKey(key)} disabled={disabled}
-            className={`py-3 rounded-xl text-lg font-bold font-sora transition-all active:scale-95 disabled:opacity-40 ${isDel ? 'bg-muted text-muted-foreground hover:bg-muted/80' : 'bg-background border border-border text-foreground hover:bg-primary/5 hover:border-primary/50'
-              }`}>
-            {key}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function PINDots({ value }) {
-  return (
-    <div className="flex items-center justify-center gap-4 my-3">
-      {Array.from({ length: 4 }).map((_, i) => (
-        <div key={i} className={`w-3.5 h-3.5 rounded-full border-2 transition-all duration-200 ${i < value.length ? 'bg-primary border-primary scale-110' : 'bg-transparent border-border'
-          }`} />
-      ))}
-    </div>
-  );
-}
 
 function ChangePINModal({ user, onClose }) {
   const [step, setStep] = useState('old'); // 'old' | 'new' | 'confirm'
@@ -59,18 +30,12 @@ function ChangePINModal({ user, onClose }) {
 
   const currentVal = step === 'old' ? oldPin : step === 'new' ? newPin : confirm;
 
-  const handleKey = (key) => {
+  const handlePinChange = (val) => {
     setError('');
     const setter = step === 'old' ? setOldPin : step === 'new' ? setNewPin : setConfirm;
-    const val = currentVal;
-    if (key === '⌫') {
-      setter(v => v.slice(0, -1));
-    } else if (val.length < 4) {
-      const next = val + key;
-      setter(next);
-      if (next.length === 4) {
-        setTimeout(() => advance(next), 150);
-      }
+    setter(val);
+    if (val.length === 4) {
+      setTimeout(() => advance(val), 150);
     }
   };
 
@@ -134,18 +99,21 @@ function ChangePINModal({ user, onClose }) {
               </button>
             </div>
 
-            <PINDots value={currentVal} />
+            <PinInput 
+              value={currentVal} 
+              onChange={handlePinChange} 
+              disabled={loading} 
+              maxLength={4} 
+            />
 
             {error && (
               <div className="text-destructive text-xs text-center mb-3 bg-destructive/10 border border-destructive/20 rounded-lg p-2 font-medium">{error}</div>
             )}
 
-            {loading ? (
+            {loading && (
               <div className="flex justify-center py-6">
                 <div className="w-7 h-7 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
               </div>
-            ) : (
-              <PINKeypad onKey={handleKey} disabled={loading} />
             )}
 
             {step !== 'old' && !loading && (

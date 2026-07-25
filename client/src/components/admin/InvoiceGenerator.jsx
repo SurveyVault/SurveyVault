@@ -240,7 +240,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
   };
 
   const handleShareLink = (invId) => {
-    const link = `${window.location.origin}/pay/${invId}`;
+    const link = `https://thesurveyvault.com/pay/${invId}`;
     if (navigator.share) {
       navigator.share({ title: 'Payment Request', text: 'Please pay your invoice using this link:', url: link }).catch(console.error);
     } else {
@@ -600,8 +600,11 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                         </button>
                       </>
                     )}
-                    <button onClick={() => handleDeleteInvoice(inv.invoice_id)} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-colors" title="Delete Request">
-                      <Trash2Icon />
+                    <button
+                      onClick={() => handleDeleteInvoice(inv.invoice_id)}
+                      className="px-3 py-2 text-red-500 hover:bg-red-50 text-xs font-bold rounded-xl transition-all shadow-sm border border-red-100"
+                    >
+                      Delete
                     </button>
                   </div>
                 </div>

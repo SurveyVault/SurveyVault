@@ -262,7 +262,7 @@ export default function SubAdminLayout() {
         {/* Main Content */}
         <main className="flex-1 relative overflow-x-hidden p-0">
           <div className="animate-fade-in transition-opacity duration-300">
-            <Outlet />
+            <Outlet context={{ user }} />
           </div>
         </main>
       </div>

@@ -13,41 +13,9 @@ import {
 import { auth } from '../../services/firebase';
 import { Map as MapIcon, X, Fingerprint, Shield, Phone, Lock, Smartphone } from 'lucide-react';
 import BiometricService from '../../services/BiometricService';
+import PinInput from '../../components/common/PinInput';
 
-// ── PIN Keypad & Dots ──────────────────────────────────────────────────────
-const KEYS = ['1','2','3','4','5','6','7','8','9','','0','⌫'];
-function PINKeypad({ onKey, disabled }) {
-  return (
-    <div className="grid grid-cols-3 gap-3">
-      {KEYS.map((key, i) => {
-        if (key === '') return <div key={i} />;
-        const isBackspace = key === '⌫';
-        return (
-          <button
-            key={i}
-            type="button"
-            onClick={() => onKey(key)}
-            disabled={disabled}
-            className={`h-13 py-3.5 rounded-2xl text-xl font-semibold transition-all duration-150 active:scale-95 disabled:opacity-40 ${
-              isBackspace ? 'bg-slate-200 text-slate-600' : 'bg-white border border-slate-200 text-slate-800'
-            }`}
-          >
-            {key}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-function PINDots({ value, maxLen = 4 }) {
-  return (
-    <div className="flex items-center justify-center gap-4 my-3">
-      {Array.from({ length: maxLen }).map((_, i) => (
-        <div key={i} className={`w-4 h-4 rounded-full border-2 transition-all duration-200 ${i < value.length ? 'bg-amber-400 border-amber-400' : 'bg-transparent border-slate-300'}`} />
-      ))}
-    </div>
-  );
-}
+
 
 export default function Onboarding() {
   const navigate = useNavigate();
@@ -132,22 +100,14 @@ export default function Onboarding() {
   };
 
   // ── STEP 2: PIN Logic ──────────────────────────────────────────────────
-  const handlePINKey = (key) => {
+  const handlePinChange = (val) => {
     setError('');
     if (pinMode === 'set') {
-      if (key === '⌫') setPin(p => p.slice(0, -1));
-      else if (pin.length < 4) {
-        const next = pin + key;
-        setPin(next);
-        if (next.length === 4) setTimeout(() => setPinMode('confirm'), 200);
-      }
+      setPin(val);
+      if (val.length === 4) setTimeout(() => setPinMode('confirm'), 200);
     } else {
-      if (key === '⌫') setConfirmPin(p => p.slice(0, -1));
-      else if (confirmPin.length < 4) {
-        const next = confirmPin + key;
-        setConfirmPin(next);
-        if (next.length === 4) handleSavePIN(next);
-      }
+      setConfirmPin(val);
+      if (val.length === 4) handleSavePIN(val);
     }
   };
 
@@ -270,12 +230,13 @@ export default function Onboarding() {
               <h1 className="text-2xl font-bold text-slate-900">{pinMode === 'set' ? 'Create Your PIN' : 'Confirm Your PIN'}</h1>
               <p className="text-slate-500 text-sm">Used for fast, secure login without SMS</p>
 
-              <PINDots value={pinMode === 'set' ? pin : confirmPin} />
+              <PinInput 
+                value={pinMode === 'set' ? pin : confirmPin} 
+                onChange={handlePinChange} 
+                disabled={loading} 
+                maxLength={4} 
+              />
               {error && <p className="text-red-500 text-xs font-bold">{error}</p>}
-
-              <div className="pt-4">
-                <PINKeypad onKey={handlePINKey} disabled={loading} />
-              </div>
 
               {pinMode === 'confirm' && (
                 <button onClick={() => { setPinMode('set'); setPin(''); setConfirmPin(''); }} className="text-slate-400 text-sm hover:underline">Re-enter PIN</button>
