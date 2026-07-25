@@ -288,7 +288,7 @@ export default function Login() {
       const authData = await validatePhoneExists(identifier);
 
       if (!authData.pin_hash) {
-        setError('Your account needs a PIN. Please click "Forgot PIN" below to set it up, or use "Continue with Google".');
+        setError('Your account needs a PIN. Please click "Forgot PIN" below to set it up.');
         setLoading(false);
         return;
       }
@@ -304,7 +304,7 @@ export default function Login() {
           const q = query(collection(db, 'users'), where('phone', '==', identifier));
           const snap = await getDocs(q);
           if (!snap.empty) {
-            setError('This phone number is linked to a Google account. Please click "Continue with Google" above to log in.');
+            setError('This phone number is registered but account setup is incomplete. Please contact support.');
             setLoading(false);
             return;
           }

@@ -7,7 +7,6 @@ import ForgotPassword from '../pages/auth/ForgotPassword';
 import OTPVerify from '../pages/auth/OTPVerify';
 import RecoverAccount from '../pages/auth/RecoverAccount';
 import VerifyEmailLink from '../pages/auth/VerifyEmailLink';
-import GoogleOnboarding from '../pages/auth/GoogleOnboarding';
 import Landing from '../pages/public/Landing';
 import ContactUs from '../pages/public/ContactUs';
 import PaymentStatus from '../pages/public/PaymentStatus';
@@ -125,7 +124,6 @@ export default function AppRoutes() {
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/signup" element={<Signup />} />
-          <Route path="/onboarding" element={<GoogleOnboarding />} />
           <Route path="/login" element={<Login />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/recover-account" element={<RecoverAccount />} />

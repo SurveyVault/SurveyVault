@@ -1,12 +1,12 @@
 import { useState, useEffect, useRef } from 'react';
 import { useOutletContext, useNavigate } from 'react-router-dom';
-import { updateUserProfile } from '../../services/userService';
+import { updateUserProfile, updateUserIdentifiers } from '../../services/userService';
 import { getStatusConfig, formatDate } from '../../utils/helpers';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { doc, updateDoc } from 'firebase/firestore';
 import { storage, db } from '../../services/firebase';
 import ClientDataTabs from '../../components/shared/ClientDataTabs';
-import { updatePIN, updatePinHashInFirestore } from '../../services/authService';
+import { updatePIN, updatePinHashInFirestore, sendOTP, verifyOTP } from '../../services/authService';
 import BiometricService from '../../services/BiometricService';
 import { Fingerprint, X } from 'lucide-react';
 import PinInput from '../../components/common/PinInput';
@@ -14,6 +14,7 @@ import PinInput from '../../components/common/PinInput';
 const FIELDS = [
   { key: 'name', label: 'Full Name', labelTe: 'పూర్తి పేరు', type: 'text', required: true },
   { key: 'name_telugu', label: 'Name (Telugu)', labelTe: 'పేరు (తెలుగులో)', type: 'text', required: false },
+  { key: 'email', label: 'Email Address', labelTe: 'ఈమెయిల్ అడ్రస్', type: 'email', required: false },
   { key: 'phone', label: 'Phone Number', labelTe: 'ఫోన్ నంబర్', type: 'tel', required: true, readonly: true },
 ];
 
@@ -130,6 +131,112 @@ function ChangePINModal({ user, onClose }) {
   );
 }
 
+// ── Update Phone Modal ───────────────────────────────────────────────────
+function UpdatePhoneModal({ user, onClose, onUpdate }) {
+  const [step, setStep] = useState(1);
+  const [phone, setPhone] = useState('');
+  const [otp, setOtp] = useState(['', '', '', '', '', '']);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const otpRefs = useRef([]);
+
+  const handleSendOTP = async (e) => {
+    e.preventDefault();
+    setError('');
+    const digits = phone.replace(/\D/g, '').slice(0, 10);
+    if (digits.length !== 10) return setError('Enter a valid 10-digit number.');
+    setLoading(true);
+    try {
+      await sendOTP(digits);
+      setStep(2);
+      setTimeout(() => otpRefs.current[0]?.focus(), 100);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyOTP = async () => {
+    const code = otp.join('');
+    if (code.length !== 6) return;
+    setLoading(true);
+    setError('');
+    try {
+      await verifyOTP(code);
+      const digits = phone.replace(/\D/g, '').slice(0, 10);
+      await updateUserIdentifiers(digits, null);
+      
+      const stored = sessionStorage.getItem('sv_user');
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          sessionStorage.setItem('sv_user', JSON.stringify({ ...parsed, phone: digits }));
+        } catch (e) { /* ignore */ }
+      }
+      
+      onUpdate(digits);
+    } catch (err) {
+      setError(err.message || 'Verification failed');
+      setOtp(['', '', '', '', '', '']);
+      otpRefs.current[0]?.focus();
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div id="recaptcha-container"></div>
+      <div className="bg-surface rounded-3xl p-6 w-full max-w-sm shadow-2xl border border-border">
+        <div className="flex items-center justify-between mb-5">
+          <div>
+            <h3 className="font-bold text-foreground font-sora">Update Phone Number</h3>
+            <p className="text-muted-foreground text-xs mt-0.5">You will need to verify the new number.</p>
+          </div>
+          <button onClick={onClose} className="w-8 h-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground hover:bg-muted/80 hover:text-foreground transition-colors">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {step === 1 ? (
+          <form onSubmit={handleSendOTP} className="space-y-4">
+            <div className="flex">
+              <span className="flex items-center px-3 bg-muted border border-r-0 border-border rounded-l-xl text-muted-foreground text-sm">+91</span>
+              <input type="tel" value={phone} onChange={e => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="10-digit number" className="flex-1 bg-background border border-border rounded-r-xl px-3 py-2.5 text-sm focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary" autoFocus />
+            </div>
+            {error && <p className="text-destructive text-xs font-bold">{error}</p>}
+            <button type="submit" disabled={loading || phone.length !== 10} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-bold py-3 rounded-xl transition-all">
+              {loading ? 'Sending...' : 'Send OTP'}
+            </button>
+          </form>
+        ) : (
+          <div className="space-y-5">
+            <div className="flex justify-between gap-2">
+              {otp.map((d, i) => (
+                <input key={i} ref={el => otpRefs.current[i] = el} type="tel" maxLength={1} value={d} onChange={e => {
+                  const updated = [...otp]; updated[i] = e.target.value.slice(-1); setOtp(updated);
+                  if (e.target.value && i < 5) otpRefs.current[i + 1]?.focus();
+                  if (i === 5 && updated.every(v => v)) setTimeout(() => { handleVerifyOTP() }, 100);
+                }} onKeyDown={e => {
+                  if (e.key === 'Backspace' && !otp[i] && i > 0) otpRefs.current[i - 1]?.focus();
+                }} className="w-10 h-12 text-center text-lg font-bold bg-background border border-border rounded-xl focus:border-primary focus:ring-1 focus:ring-primary" />
+              ))}
+            </div>
+            {error && <p className="text-destructive text-xs text-center font-bold">{error}</p>}
+            <button onClick={() => { setStep(1); setOtp(['', '', '', '', '', '']); setError(''); }} className="text-muted-foreground hover:text-foreground text-xs w-full text-center mt-2 transition-colors">
+              ← Change number
+            </button>
+            <button onClick={handleVerifyOTP} disabled={loading || otp.join('').length !== 6} className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-bold py-3 rounded-xl transition-all">
+              {loading ? 'Verifying...' : 'Verify & Update'}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function Profile() {
   const { user } = useOutletContext();
   const navigate = useNavigate();
@@ -137,6 +244,7 @@ export default function Profile() {
   const [loading, setSaving] = useState(false);
   const [toast, setToast] = useState(null); // { type: 'success'|'error', msg: string }
   const [showPINModal, setShowPINModal] = useState(false);
+  const [showPhoneModal, setShowPhoneModal] = useState(false);
   const [editing, setEditing] = useState(false);
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
@@ -161,6 +269,7 @@ export default function Profile() {
     setForm({
       name: user.name || '',
       name_telugu: user.name_telugu || '',
+      email: user.email || '',
       phone: user.phone || '',
     });
     setImagePreview(user.photo_url || null);
@@ -247,6 +356,7 @@ export default function Profile() {
       // Only include defined, non-empty fields
       const updatePayload = { name: form.name.trim() };
       if (form.name_telugu?.trim()) updatePayload.name_telugu = form.name_telugu.trim();
+      if (form.email?.trim() !== undefined) updatePayload.email = form.email.trim();
       if (photo_url) updatePayload.photo_url = photo_url;
 
       await updateUserProfile(user.uid, updatePayload);
@@ -378,16 +488,27 @@ export default function Profile() {
                     {label} <span className="text-slate-300 font-medium">/ {labelTe}</span>
                     {required && <span className="text-destructive ml-1">*</span>}
                   </label>
-                  <input
-                    type={type}
-                    value={form[key] || ''}
-                    onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-                    disabled={!editing || readonly}
-                    className={`w-full border rounded-xl px-4 py-2.5 text-sm font-medium transition-all focus:outline-none ${!editing || readonly
-                        ? 'bg-muted border-border text-muted-foreground cursor-not-allowed'
-                        : 'bg-background border-border text-foreground focus:ring-2 focus:ring-primary/20 focus:border-primary'
-                      }`}
-                  />
+                  <div className="relative">
+                    <input
+                      type={type}
+                      value={form[key] || ''}
+                      onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                      disabled={!editing || readonly}
+                      className={`w-full border rounded-xl px-4 py-2.5 text-sm font-medium transition-all focus:outline-none ${!editing || readonly
+                          ? 'bg-muted border-border text-muted-foreground cursor-not-allowed'
+                          : 'bg-background border-border text-foreground focus:ring-2 focus:ring-primary/20 focus:border-primary'
+                        } ${key === 'phone' ? 'pr-20' : ''}`}
+                    />
+                    {key === 'phone' && editing && (
+                      <button
+                        type="button"
+                        onClick={() => setShowPhoneModal(true)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 px-3 py-1 bg-primary/10 text-primary text-xs font-bold rounded-lg hover:bg-primary/20 transition-colors"
+                      >
+                        Update
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
               {/* Change PIN */}
@@ -532,6 +653,22 @@ export default function Profile() {
       {/* PIN Change Modal */}
       {showPINModal && (
         <ChangePINModal user={user} onClose={() => setShowPINModal(false)} />
+      )}
+
+      {/* Phone Update Modal */}
+      {showPhoneModal && (
+        <UpdatePhoneModal 
+          user={user} 
+          onClose={() => setShowPhoneModal(false)} 
+          onUpdate={(newPhone) => {
+            setForm({ ...form, phone: newPhone });
+            setShowPhoneModal(false);
+            showToast('success', 'Phone number updated successfully!');
+            // Optional: reload page to ensure all contexts pick up the new phone,
+            // or rely on firestore snapshot listener which handles it.
+            window.location.reload();
+          }} 
+        />
       )}
 
       {/* Biometric Setup Modal */}

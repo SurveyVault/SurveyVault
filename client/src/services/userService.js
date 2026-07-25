@@ -1,5 +1,6 @@
 import { doc, updateDoc, onSnapshot } from 'firebase/firestore';
-import { db } from './firebase';
+import { getFunctions, httpsCallable } from 'firebase/functions';
+import { db, auth } from './firebase';
 
 /**
  * Subscribe to real-time user profile changes.
@@ -60,4 +61,11 @@ export const updateUserProfile = async (uid, data) => {
       .filter(([, v]) => v !== undefined && v !== null)
   );
   await updateDoc(ref, sanitized);
+};
+
+export const updateUserIdentifiers = async (newPhone, newEmail) => {
+  const functions = getFunctions(auth.app, 'asia-south1');
+  const updateFn = httpsCallable(functions, 'updateUserIdentifiers');
+  const result = await updateFn({ newPhone, newEmail });
+  return result.data;
 };
