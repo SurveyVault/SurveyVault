@@ -9,7 +9,7 @@ if (!admin.apps.length) {
 const db = admin.firestore();
 
 exports.createOrder = async (data, context) => {
-  const { amount, receipt, client_id, phone, invoice_id } = data;
+  const { amount, receipt, client_id, phone, invoice_id, return_url } = data;
 
   // 1. Auth & Input validation
   let finalAmount = Number(amount);
@@ -80,27 +80,34 @@ exports.createOrder = async (data, context) => {
         'Accept': 'application/json'
       },
       body: JSON.stringify({
-        order_amount: finalAmount,
+        order_amount: Math.round(finalAmount * 100) / 100, // ensure 2 decimals max
         order_currency: 'INR',
         order_id: orderId,
         customer_details: {
-          customer_id: finalClientId,
-          customer_phone: finalPhone,
-          customer_name: finalName
+          customer_id: finalClientId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 50),
+          customer_phone: finalPhone.replace(/[^0-9]/g, '').slice(-10) || '9999999999',
+          customer_name: finalName.slice(0, 100) || 'Client'
         },
         order_meta: {
-          return_url: 'https://thesurveyvault.com/payment-status?order_id={order_id}',
+          return_url: return_url || 'https://bls.surveyvault.app/payment-status?order_id={order_id}',
           payment_methods: 'cc,dc,ccc,nb,upi'
         },
         order_note: (invoice_id || receipt || 'Payment').slice(0, 40)
       })
     });
 
-    const result = await response.json();
+    const text = await response.text();
+    let result;
+    try {
+      result = JSON.parse(text);
+    } catch (e) {
+      console.error("Non-JSON Cashfree response:", text);
+      throw new Error(`Cashfree responded with invalid JSON: ${response.status} ${text.slice(0, 100)}`);
+    }
 
     if (!response.ok) {
       console.error('Cashfree API error:', result);
-      throw new Error(result.message || 'Cashfree Order creation failed');
+      throw new Error(result.message || JSON.stringify(result));
     }
 
     // Optional: Save pending order ID to invoice to track duplicate attempts
@@ -120,6 +127,6 @@ exports.createOrder = async (data, context) => {
   } catch (error) {
     console.error('Cashfree createOrder error:', error);
     if (error instanceof functions.https.HttpsError) throw error;
-    throw new functions.https.HttpsError('internal', 'Unable to create Cashfree order.');
+    throw new functions.https.HttpsError('internal', `Unable to create Cashfree order: ${error.message}`);
   }
 };

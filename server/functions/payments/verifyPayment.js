@@ -103,7 +103,7 @@ exports.verifyPayment = async (data, context) => {
     });
 
     // Update User
-    if (finalClientId) {
+    if (finalClientId && !finalClientId.startsWith('CUSTOM_')) {
       const userRef = db.collection('users').doc(finalClientId);
       const isCallExpertsToken = inv.payment_stage === 'token' && inv.items && inv.items[0] && inv.items[0].description.includes('call_experts');
       
