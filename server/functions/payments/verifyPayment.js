@@ -1,6 +1,7 @@
 const functions = require('firebase-functions');
 const admin = require('firebase-admin');
 const { FieldValue } = require('firebase-admin/firestore');
+const { notify, notifyAdmins } = require('../utils/notify');
 
 // Ensure admin is initialized
 if (!admin.apps.length) {
@@ -125,12 +126,22 @@ exports.verifyPayment = async (data, context) => {
         notifMsg = `✅ Advance payment of ₹${paid.toLocaleString('en-IN')} received. Your request is in-progress.`;
       }
 
-      await db.collection('notifications').add({
-        userId: finalClientId,
+      // Notify Client (Push + Email)
+      await notify(db, {
+        userIds: [finalClientId],
         title: notifTitle,
         message: notifMsg,
-        read: false,
-        createdAt: FieldValue.serverTimestamp(),
+        type: 'payment_success',
+        link: '/payments',
+        sendEmail: true
+      });
+      
+      // Notify Admins
+      await notifyAdmins(db, {
+        title: 'Payment Received',
+        message: `Payment of ₹${paid.toLocaleString('en-IN')} received for Invoice ${invoice_id}.`,
+        type: 'payment_success',
+        link: '/admin/payments'
       });
     }
 

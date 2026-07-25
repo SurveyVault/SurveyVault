@@ -2,6 +2,8 @@ const functions = require('firebase-functions');
 const admin = require('firebase-admin');
 const axios = require('axios');
 
+const { notifyAdmins } = require('../utils/notify');
+
 const db = admin.firestore();
 
 exports.onUserCreate = functions.firestore
@@ -40,56 +42,18 @@ exports.onUserCreate = functions.firestore
     }
 
     // --- Admin Notifications for New Registration ---
-    const adminPhone = '9494466849';
-    const adminUid = `phone_${adminPhone}`;
-    const adminEmail = 'gademahendrababu@gmail.com';
     const userName = userData.name || 'Unknown User';
     const userPhone = userData.phone || 'Unknown Phone';
 
-    // 1. Send In-App / Push Notification to Admin
     try {
-      await db.collection('notifications').add({
-        userId: adminUid,
+      await notifyAdmins(db, {
         title: 'New Registration Alert',
-        message: `${userName} (${userPhone}) has registered and is pending approval.`,
+        message: `${userName} (+91 ${userPhone}) has registered and is pending approval.`,
         type: 'new_registration',
-        read: false,
-        is_read: false,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
-        created_at: admin.firestore.FieldValue.serverTimestamp(),
         link: '/admin/clients'
       });
-      console.log('Admin push notification queued.');
+      console.log('Admin notifications (Push + Email) queued via notify helper.');
     } catch (err) {
       console.error('Error creating admin notification:', err);
-    }
-
-    // 2. Send Email Notification to Admin via 'mail' collection
-    try {
-      const emailHtml = `
-        <div style="font-family: Arial, sans-serif; padding: 20px;">
-          <h2>New Registration Pending Approval</h2>
-          <p>A new user has registered on SurveyVault and is waiting for approval.</p>
-          <ul>
-            <li><strong>Name:</strong> ${userName}</li>
-            <li><strong>Phone:</strong> ${userPhone}</li>
-            <li><strong>Email:</strong> ${userData.email || 'N/A'}</li>
-          </ul>
-          <p>Please log in to the admin dashboard to review and approve the user.</p>
-        </div>
-      `;
-      
-      await db.collection('mail').add({
-        to: adminEmail,
-        message: {
-          subject: 'New Registration Pending Approval - SurveyVault',
-          html: emailHtml
-        },
-        status: 'pending',
-        createdAt: admin.firestore.FieldValue.serverTimestamp()
-      });
-      console.log('Admin email notification queued.');
-    } catch (err) {
-      console.error('Error creating admin email:', err);
     }
   });

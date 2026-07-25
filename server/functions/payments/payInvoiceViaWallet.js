@@ -1,6 +1,7 @@
 const functions = require('firebase-functions');
 const admin = require('firebase-admin');
 const { FieldValue } = require('firebase-admin/firestore');
+const { notify, notifyAdmins } = require('../utils/notify');
 
 const db = admin.firestore();
 
@@ -141,12 +142,20 @@ exports.payInvoiceViaWallet = async (data, context) => {
       ? `✅ Full payment received via Wallet (Saved ₹${result.discountAmount})! Your account is now ACTIVE.`
       : `✅ Token payment of ₹${result.finalPayable} received via Wallet. Your request is in-progress.`;
 
-    await db.collection('notifications').add({
-      userId: client_id,
+    await notify(db, {
+      userIds: [client_id],
       title: result.invoiceFullyPaid ? 'Wallet Payment Received' : 'Token Paid via Wallet',
       message: notifMsg,
-      read: false,
-      createdAt: FieldValue.serverTimestamp(),
+      type: 'wallet_payment',
+      link: '/payments',
+      sendEmail: true
+    });
+
+    await notifyAdmins(db, {
+      title: 'Wallet Payment Received',
+      message: `Client paid ₹${result.finalPayable} via Wallet for Invoice ${invoice_id}.`,
+      type: 'wallet_payment',
+      link: '/admin/payments'
     });
 
     return { 

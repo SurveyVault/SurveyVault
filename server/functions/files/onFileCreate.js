@@ -1,5 +1,7 @@
 const functions = require('firebase-functions');
 const admin = require('firebase-admin');
+const { notify } = require('../utils/notify');
+const { filesAddedTemplate } = require('../email/templates');
 
 const db = admin.firestore();
 
@@ -8,8 +10,9 @@ exports.onFileCreate = functions.firestore
   .onCreate(async (snap, context) => {
     const fileData = snap.data();
     
-    // Only send email if admin uploaded it (so we don't email clients when they upload their own files)
-    if (fileData.uploaded_by !== 'admin' && fileData.uploadedBy !== 'admin') {
+    // Only send email if admin/subadmin uploaded it
+    if (fileData.uploaded_by !== 'admin' && fileData.uploadedBy !== 'admin' && 
+        fileData.uploaded_by !== 'subadmin' && fileData.uploadedBy !== 'subadmin') {
       return null;
     }
 
@@ -17,22 +20,21 @@ exports.onFileCreate = functions.firestore
       const userDoc = await db.collection('users').doc(fileData.client_id).get();
       if (!userDoc.exists) return null;
       
-      const userData = userDoc.data();
-      if (!userData.email) return null;
+      const requestNumber = fileData.request_number || 'General';
 
-      const { sendEmail } = require('../email/sendEmail');
-      const { filesAddedTemplate } = require('../email/templates');
-
-      await sendEmail(
-        userData.email,
-        `New Document Available - SurveyVault`,
-        filesAddedTemplate(fileData.request_number || 'General', 1),
-        'files_added'
-      );
+      await notify(db, {
+        userIds: [fileData.client_id],
+        title: `New Document Available`,
+        message: `A new document has been uploaded to your vault.`,
+        type: 'files_added',
+        link: '/vault',
+        sendEmail: true,
+        htmlContent: filesAddedTemplate(requestNumber, 1)
+      });
       
       return null;
     } catch (error) {
-      console.error('Error sending file added email:', error);
+      console.error('Error sending file added notification:', error);
       return null;
     }
   });

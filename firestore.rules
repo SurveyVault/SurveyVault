@@ -8,14 +8,39 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isEmailPhoneMatch(phoneStr) {
+      return (('email' in request.auth.token) && (request.auth.token.get('email', '') == '91' + phoneStr + '@bls.surveyvault.app' || request.auth.token.get('email', '') == phoneStr + '@bls.surveyvault.app')) ||
+             (('phone_number' in request.auth.token) && request.auth.token.get('phone_number', '') == '+91' + phoneStr);
+    }
+
     function isAdmin() {
       return isAuthenticated() &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin';
     }
 
     function isSubAdmin() {
       return isAuthenticated() &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'subadmin';
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'subadmin';
+    }
+
+    function getSubAdminPhone() {
+      return string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('phone', ''));
+    }
+
+    function isSubAdminAssignedToClient(clientId) {
+      return isSubAdmin() && (
+        request.auth.uid in getUserData(clientId).get('assigned_subadmins', []) ||
+        ('phone_' + getSubAdminPhone()) in getUserData(clientId).get('assigned_subadmins', [])
+      );
+    }
+
+    function isAssignedSubAdmin(resourceData) {
+      return isSubAdmin() && (
+        request.auth.uid == resourceData.get('assigned_subadmin_id', '') ||
+        ('phone_' + getSubAdminPhone()) == resourceData.get('assigned_subadmin_id', '')
+      );
     }
 
     function isOwner(userId) {
@@ -24,11 +49,11 @@ service cloud.firestore {
 
     function isDataOwner(data) {
       return isAuthenticated() && (
-        request.auth.uid == data.client_id ||
-        request.auth.uid == data.user_id ||
-        request.auth.uid == data.userId ||
-        request.auth.uid == data.uid ||
-        request.auth.uid == data.clientId
+        request.auth.uid == data.get('client_id', '') ||
+        request.auth.uid == data.get('user_id', '') ||
+        request.auth.uid == data.get('userId', '') ||
+        request.auth.uid == data.get('uid', '') ||
+        request.auth.uid == data.get('clientId', '')
       );
     }
 
@@ -38,7 +63,7 @@ service cloud.firestore {
 
     function getUserStatus(userId) {
       return exists(/databases/$(database)/documents/users/$(userId))
-        ? getUserData(userId).status
+        ? getUserData(userId).get('status', 'inactive')
         : 'inactive';
     }
 
@@ -50,42 +75,52 @@ service cloud.firestore {
     match /auth_users/{phone} {
       allow read: if true;
       allow write: if isAdmin() || (
-        isAuthenticated() && (
-          request.resource.data.uid == request.auth.uid ||
-          request.auth.token.phone_number == '+91' + phone
-        )
+        isAuthenticated() && 
+        isEmailPhoneMatch(phone) &&
+        request.resource.data.get('uid', '') == request.auth.uid
       );
     }
 
     // ── Users ─────────────────────────────────────────────────────────────────
     match /users/{userId} {
-      allow read: if isOwner(userId) || isAdmin() ||
-                    (isSubAdmin() && request.auth.uid in resource.data.assigned_subadmins) ||
-                    (isAuthenticated() && resource.data.role == 'admin') ||
-                    (isAuthenticated() && (resource.data.phone == request.auth.token.phone_number || ('+91' + resource.data.phone == request.auth.token.phone_number)));
+      allow read: if isOwner(userId) || isAdmin() || isSubAdmin() ||
+                    (isAuthenticated() && resource != null && resource.data.get('role', '') == 'admin') ||
+                    (isAuthenticated() && resource != null && isEmailPhoneMatch(resource.data.get('phone', ''))) ||
+                    (isAuthenticated() && (
+                       request.auth.uid in resource.data.get('assigned_subadmins', []) ||
+                       (('phone_number' in request.auth.token) && ('phone_' + request.auth.token.get('phone_number', '').replace('+91', '')) in resource.data.get('assigned_subadmins', []))
+                    ));
 
-      allow write: if isOwner(userId) || isAdmin() ||
-                     (isAuthenticated() && (resource.data.phone == request.auth.token.phone_number || ('+91' + resource.data.phone == request.auth.token.phone_number)));
+      allow create: if isOwner(userId) || isAdmin() ||
+                      (isAuthenticated() && isEmailPhoneMatch(request.resource.data.get('phone', '')));
+
+      allow update: if isAdmin() ||
+                      (isOwner(userId) && 
+                        request.resource.data.get('role', '') == resource.data.get('role', '') && 
+                        request.resource.data.get('status', '') == resource.data.get('status', '') && 
+                        request.resource.data.get('vault_balance', 0) == resource.data.get('vault_balance', 0) && 
+                        request.resource.data.get('wallet_balance', 0) == resource.data.get('wallet_balance', 0) && 
+                        request.resource.data.get('assigned_subadmins', []) == resource.data.get('assigned_subadmins', [])
+                      );
+                      
+      allow delete: if isAdmin() || (isAuthenticated() && resource != null && isEmailPhoneMatch(resource.data.get('phone', '')));
     }
 
     // ── Files ─────────────────────────────────────────────────────────────────
     match /files/{fileId} {
-      allow read: if isAdmin() || 
-        (isSubAdmin() && request.auth.uid in getUserData(resource.data.client_id).assigned_subadmins) ||
-        (isDataOwner(resource.data) && (!('visibility' in resource.data) || resource.data.visibility != 'admin_only'));
+      allow read: if isAdmin() || isSubAdmin() || (isActiveUser(request.auth.uid) && isDataOwner(resource.data) && resource.data.get('visibility', 'client_visible') != 'admin_only');
 
-      allow create: if isAdmin() || 
-        (isSubAdmin() && request.auth.uid in getUserData(request.resource.data.client_id).assigned_subadmins && request.resource.data.visibility == 'admin_only') ||
+      allow create: if isAdmin() || isSubAdmin() ||
         isDataOwner(request.resource.data);
 
-      allow update: if isAdmin();
+      allow update: if isAdmin() || isSubAdmin();
 
-      allow delete: if isAdmin() || (
-        isDataOwner(resource.data) && (
-          resource.data.uploaded_by == 'client' ||
-          resource.data.uploadedBy  == 'client'
-        )
-      );
+      allow delete: if isAdmin() || 
+        isSubAdmin() ||
+        (isDataOwner(resource.data) && (
+          resource.data.get('uploaded_by', '') == 'client' ||
+          resource.data.get('uploadedBy', '')  == 'client'
+        ));
     }
 
     // ── Invoices ──────────────────────────────────────────────────────────────
@@ -105,19 +140,23 @@ service cloud.firestore {
 
     // ── Service Requests ──────────────────────────────────────────────────────
     match /service_requests/{requestId} {
-      allow read:   if isAdmin() || isDataOwner(resource.data) ||
-                      (isSubAdmin() && (resource.data.assigned_subadmin_id == request.auth.uid || request.auth.uid in getUserData(resource.data.client_id).assigned_subadmins));
+      allow read:   if isAdmin() || isSubAdmin() || isDataOwner(resource.data) || isAssignedSubAdmin(resource.data);
       allow create: if isAdmin() || isDataOwner(request.resource.data) ||
-                      (isSubAdmin() && request.auth.uid in getUserData(request.resource.data.client_id).assigned_subadmins);
-      allow update: if isAdmin() || isDataOwner(resource.data) || (isSubAdmin() && request.auth.uid in getUserData(resource.data.client_id).assigned_subadmins);
-      allow delete: if isAdmin() || (isSubAdmin() && request.auth.uid in getUserData(resource.data.client_id).assigned_subadmins);
+                      isSubAdminAssignedToClient(request.resource.data.get('client_id', ''));
+      allow update: if isAdmin() || 
+                      isSubAdminAssignedToClient(resource.data.get('client_id', '')) ||
+                      (isDataOwner(resource.data) && 
+                        request.resource.data.get('client_id', '') == resource.data.get('client_id', '') &&
+                        request.resource.data.get('assigned_subadmin_id', '') == resource.data.get('assigned_subadmin_id', '')
+                      );
+      allow delete: if isAdmin() || isSubAdminAssignedToClient(resource.data.get('client_id', ''));
     }
 
     // ── Notifications ─────────────────────────────────────────────────────────
     match /notifications/{notifId} {
-      allow read, update: if isAdmin() || (isAuthenticated() && (resource.data.userId == request.auth.uid || resource.data.user_id == request.auth.uid));
+      allow read, update: if isAdmin() || isSubAdmin() || (isAuthenticated() && (resource.data.get('userId', '') == request.auth.uid || resource.data.get('user_id', '') == request.auth.uid));
       allow create: if isAuthenticated();
-      allow delete: if isAdmin() || (isAuthenticated() && (resource.data.userId == request.auth.uid || resource.data.user_id == request.auth.uid));
+      allow delete: if isAdmin() || isSubAdmin() || (isAuthenticated() && (resource.data.get('userId', '') == request.auth.uid || resource.data.get('user_id', '') == request.auth.uid));
     }
 
     // ── Services ──────────────────────────────────────────────────────────────

@@ -1,5 +1,7 @@
 const functions = require('firebase-functions');
 const admin = require('firebase-admin');
+const { notify } = require('../utils/notify');
+const { invoiceGeneratedTemplate } = require('../email/templates');
 
 const db = admin.firestore();
 
@@ -13,24 +15,22 @@ exports.onInvoiceCreate = functions.firestore
       if (!userDoc.exists) return null;
       
       const userData = userDoc.data();
-      if (!userData.email) return null;
-
-      const { sendEmail } = require('../email/sendEmail');
-      const { invoiceGeneratedTemplate } = require('../email/templates');
-
       const requestNumber = invoiceData.request_id || invoiceData.request_number || 'Unknown';
       const firstName = userData.name ? userData.name.split(' ')[0] : 'Client';
 
-      await sendEmail(
-        userData.email,
-        `New Invoice Generated - ${requestNumber}`,
-        invoiceGeneratedTemplate(requestNumber, invoiceData.total_amount, firstName),
-        'invoice_generated'
-      );
+      await notify(db, {
+        userIds: [invoiceData.client_id],
+        title: `New Invoice Generated - ${requestNumber}`,
+        message: `A new invoice for ₹${invoiceData.total_amount} has been generated.`,
+        type: 'invoice_generated',
+        link: '/payments',
+        sendEmail: true,
+        htmlContent: invoiceGeneratedTemplate(requestNumber, invoiceData.total_amount, firstName)
+      });
       
       return null;
     } catch (error) {
-      console.error('Error sending invoice generated email:', error);
+      console.error('Error sending invoice generated notification:', error);
       return null;
     }
   });

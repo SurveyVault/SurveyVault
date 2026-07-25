@@ -1,5 +1,6 @@
 const functions = require('firebase-functions');
 const admin = require('firebase-admin');
+const { notify } = require('../utils/notify');
 
 const db = admin.firestore();
 
@@ -88,13 +89,13 @@ exports.updateInvoiceStatus = async (data, context) => {
       notifMsg = `✅ Payment of ₹${paid.toLocaleString('en-IN')} confirmed. Your request is in-progress.`;
     }
 
-    await db.collection('notifications').add({
-      userId: client_id,
+    await notify(db, {
+      userIds: [client_id],
       title: notifTitle,
       message: notifMsg,
       type: 'payment_received',
-      read: false,
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      link: '/payments',
+      sendEmail: true
     });
 
     // Activity log

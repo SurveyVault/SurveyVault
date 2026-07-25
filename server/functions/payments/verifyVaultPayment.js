@@ -1,6 +1,7 @@
 const functions = require('firebase-functions');
 const admin = require('firebase-admin');
 const { FieldValue } = require('firebase-admin/firestore');
+const { notify } = require('../utils/notify');
 
 const db = admin.firestore();
 
@@ -77,6 +78,15 @@ exports.verifyVaultPayment = async (data, context) => {
         status: 'completed',
         created_at: FieldValue.serverTimestamp()
       });
+    });
+
+    await notify(db, {
+      userIds: [userId],
+      title: 'Wallet Top-up Successful',
+      message: `Your wallet has been topped up with ₹${paidAmount}.`,
+      type: 'wallet_topup',
+      link: '/wallet',
+      sendEmail: true
     });
 
     return { success: true };
