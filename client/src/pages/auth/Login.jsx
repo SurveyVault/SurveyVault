@@ -17,7 +17,7 @@ import { signInAnonymously } from 'firebase/auth';
 import { doc, setDoc, collection, query, where, getDocs, deleteDoc } from 'firebase/firestore';
 import { Shield, Clock, CheckCircle2, Fingerprint, Map as MapIcon, X, Info, Eye, EyeOff, Mail, MessageSquare, KeyRound, Smartphone } from 'lucide-react';
 import { auth, db } from '../../services/firebase';
-import { signInWithPIN, hashPIN, validatePhoneExists, getUserDataByAuthUser, verifyOTP, verifyEmailOTPApi } from '../../services/authService';
+import { signInWithPIN, hashPIN, validatePhoneExists, getUserDataByAuthUser, verifyOTP, verifyEmailOTPApi, getVerifier } from '../../services/authService';
 import useAuth from '../../hooks/useAuth';
 import AdminProfileModal from '../../components/common/AdminProfileModal';
 import BiometricService from '../../services/BiometricService';
@@ -210,6 +210,7 @@ export default function Login() {
   const [otp, setOtp] = useState('');
   const [step, setStep] = useState('phone'); // 'phone' | 'method-selection' | 'pin' | 'sms-otp' | 'email-otp'
   const [loading, setLoading] = useState(false);
+  const [loadingMethod, setLoadingMethod] = useState('');
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [error, setError] = useState('');
   const [showAdminModal, setShowAdminModal] = useState(false);
@@ -243,6 +244,15 @@ export default function Login() {
       }
     };
     checkBiometric();
+  }, []);
+
+  // Preload reCAPTCHA to eliminate delay if user switches to SMS OTP method
+  useEffect(() => {
+    if (window.grecaptcha === undefined) {
+      getVerifier().catch(() => {
+        // Ignore preload errors, will be handled during actual OTP send
+      });
+    }
   }, []);
 
   const handleBiometricLogin = async () => {
@@ -359,18 +369,18 @@ export default function Login() {
   };
 
   const handleSelectSMSOTP = async () => {
-    setError(''); setLoading(true);
+    setError(''); setLoading(true); setLoadingMethod('sms');
     const success = await sendPhoneOTP(authData.phone);
-    setLoading(false);
+    setLoading(false); setLoadingMethod('');
     if (success) {
       setStep('sms-otp');
     }
   };
 
   const handleSelectEmailOTP = async () => {
-    setError(''); setLoading(true);
+    setError(''); setLoading(true); setLoadingMethod('email');
     const success = await sendEmailOTP(authData.email);
-    setLoading(false);
+    setLoading(false); setLoadingMethod('');
     if (success) {
       setStep('email-otp');
     }
@@ -450,7 +460,7 @@ export default function Login() {
       style={{ fontFamily: "'DM Sans', sans-serif" }}
     >
       {/* Left Sidebar / Quick Links — PayPoint-style cards */}
-      <div className="lg:w-[420px] w-full bg-white lg:bg-slate-50 p-6 lg:p-10 flex flex-col justify-between relative z-20 border-b lg:border-b-0 lg:border-r border-slate-200 shrink-0 lg:min-h-screen">
+      <div className="lg:w-[600px] w-full bg-white lg:bg-slate-50 p-6 lg:p-10 flex flex-col justify-between relative z-20 border-b lg:border-b-0 lg:border-r border-slate-200 shrink-0 lg:min-h-screen">
         {/* Brand */}
         <div className="mb-8 lg:mb-0">
           <div className="flex items-center gap-3 mb-8">
@@ -667,29 +677,57 @@ export default function Login() {
                 </button>
 
                 {authData.phone && (
-                  <button onClick={handleSelectSMSOTP} disabled={loading} className="w-full flex items-center gap-4 p-4 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50 transition-all text-left group">
+                  <button onClick={handleSelectSMSOTP} disabled={loading} className="w-full flex items-center gap-4 p-4 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50 transition-all text-left group disabled:opacity-50 disabled:cursor-not-allowed">
                     <div className="w-10 h-10 rounded-full bg-slate-100 group-hover:bg-amber-100 flex items-center justify-center shrink-0">
-                      <Smartphone className="w-5 h-5 text-slate-600 group-hover:text-amber-600" />
+                      {loadingMethod === 'sms' ? (
+                        <svg className="w-5 h-5 text-slate-600 animate-spin" fill="none" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                        </svg>
+                      ) : (
+                        <Smartphone className="w-5 h-5 text-slate-600 group-hover:text-amber-600" />
+                      )}
                     </div>
                     <div>
                       <h3 className="font-bold text-slate-900 group-hover:text-amber-900">OTP via SMS</h3>
-                      <p className="text-xs text-slate-500 group-hover:text-amber-700">Send code to {authData.phone.replace(/.(?=.{4})/g, '*')}</p>
+                      <p className="text-xs text-slate-500 group-hover:text-amber-700">
+                        {loadingMethod === 'sms' ? 'Sending...' : `Send code to ${authData.phone.replace(/.(?=.{4})/g, '*')}`}
+                      </p>
                     </div>
                   </button>
                 )}
 
                 {authData.email && (
-                  <button onClick={handleSelectEmailOTP} disabled={loading} className="w-full flex items-center gap-4 p-4 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50 transition-all text-left group">
+                  <button onClick={handleSelectEmailOTP} disabled={loading} className="w-full flex items-center gap-4 p-4 rounded-xl border border-slate-200 hover:border-amber-400 hover:bg-amber-50 transition-all text-left group disabled:opacity-50 disabled:cursor-not-allowed">
                     <div className="w-10 h-10 rounded-full bg-slate-100 group-hover:bg-amber-100 flex items-center justify-center shrink-0">
-                      <Mail className="w-5 h-5 text-slate-600 group-hover:text-amber-600" />
+                      {loadingMethod === 'email' ? (
+                        <svg className="w-5 h-5 text-slate-600 animate-spin" fill="none" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                        </svg>
+                      ) : (
+                        <Mail className="w-5 h-5 text-slate-600 group-hover:text-amber-600" />
+                      )}
                     </div>
                     <div>
                       <h3 className="font-bold text-slate-900 group-hover:text-amber-900">OTP via Email</h3>
-                      <p className="text-xs text-slate-500 group-hover:text-amber-700">Send code to {authData.email.split('@')[0].slice(0, 3)}***@{authData.email.split('@')[1]}</p>
+                      <p className="text-xs text-slate-500 group-hover:text-amber-700">
+                        {loadingMethod === 'email' ? 'Sending...' : `Send code to ${authData.email.split('@')[0].slice(0, 3)}***@${authData.email.split('@')[1]}`}
+                      </p>
                     </div>
                   </button>
                 )}
               </div>
+
+              {loading && loadingMethod && (
+                <div className="absolute inset-0 bg-white/60 backdrop-blur-sm flex flex-col items-center justify-center z-10 rounded-xl">
+                  <svg className="w-10 h-10 animate-spin text-amber-500 mb-2" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                  </svg>
+                  <p className="text-amber-700 font-bold text-sm">Loading...</p>
+                </div>
+              )}
             </div>
           )}
 

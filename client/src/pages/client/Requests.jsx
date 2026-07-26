@@ -243,7 +243,7 @@ export default function Requests() {
 
                     {req.message && (
                       <div className="mt-4 pl-16 pr-4">
-                        <p className="text-foreground text-sm bg-background/50 rounded-xl px-4 py-3 border border-border font-medium italic">
+                        <p className="text-foreground text-sm bg-background/50 rounded-xl px-4 py-3 border border-border font-medium italic break-words">
                           "{req.message}"
                         </p>
                       </div>
@@ -282,9 +282,9 @@ export default function Requests() {
                                 </h4>
                                 <div className="space-y-3">
                                   {Object.entries(req.applicationDetails).map(([key, val]) => val && (
-                                    <div key={key} className="flex flex-col">
-                                      <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">{key.replace(/_/g, ' ')}</span>
-                                      <span className="text-sm font-semibold text-foreground break-words mt-0.5">{val}</span>
+                                    <div key={key} className="flex flex-col min-w-0">
+                                      <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider truncate">{key.replace(/_/g, ' ')}</span>
+                                      <span className="text-sm font-semibold text-foreground break-words mt-0.5 whitespace-pre-wrap">{val}</span>
                                     </div>
                                   ))}
                                 </div>
@@ -297,9 +297,9 @@ export default function Requests() {
                                 </h4>
                                 <div className="space-y-3">
                                   {Object.entries(req.locationDetails).map(([key, val]) => val && !key.startsWith('boundary_') && (
-                                    <div key={key} className="flex flex-col">
-                                      <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider">{key.replace(/_/g, ' ')}</span>
-                                      <span className="text-sm font-semibold text-foreground break-words mt-0.5">{val}</span>
+                                    <div key={key} className="flex flex-col min-w-0">
+                                      <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-wider truncate">{key.replace(/_/g, ' ')}</span>
+                                      <span className="text-sm font-semibold text-foreground break-words mt-0.5 whitespace-pre-wrap">{val}</span>
                                     </div>
                                   ))}
                                 </div>

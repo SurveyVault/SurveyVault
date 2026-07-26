@@ -190,8 +190,18 @@ export default function ClientProfile({ isSubAdmin = false }) {
   const handleUpdateTabs = async (data) => {
     setSaving(true);
     try {
-      await updateDoc(doc(db, 'users', id), data);
-      setClient(prev => ({ ...prev, ...data }));
+      const { applicationDetails, locationDetails, dynamicAppFields } = data;
+      const updates = { applicationDetails, locationDetails };
+      
+      if (dynamicAppFields && applicationDetails) {
+        const nameField = dynamicAppFields.find(f => f.label.toLowerCase().includes('name') || f.key.toLowerCase().includes('name'));
+        if (nameField && applicationDetails[nameField.key]) {
+          updates.name = applicationDetails[nameField.key].trim();
+        }
+      }
+
+      await updateDoc(doc(db, 'users', id), updates);
+      setClient(prev => ({ ...prev, ...updates }));
       alert('Details saved successfully!');
     } catch (error) {
       console.error(error);

@@ -1,6 +1,6 @@
 import { PushNotifications } from '@capacitor/push-notifications';
 import { Capacitor } from '@capacitor/core';
-import { doc, setDoc, arrayUnion, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, arrayUnion, arrayRemove, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { db } from './firebase';
 
 /**
@@ -63,6 +63,7 @@ class PushNotificationService {
       // 4. Listen for registration success (provides the token)
       PushNotifications.addListener('registration', async (token) => {
         console.log('[Push] Token registration success:', token.value);
+        localStorage.setItem('fcm_token', token.value);
         await this.saveTokenToFirestore(userId, token.value);
       });
 
@@ -110,6 +111,28 @@ class PushNotificationService {
   async removeListeners() {
     if (Capacitor.getPlatform() !== 'web') {
       await PushNotifications.removeAllListeners();
+    }
+  }
+
+  /**
+   * Remove the current FCM token from the user's document upon logout.
+   */
+  async removeTokenFromFirestore(userId) {
+    if (Capacitor.getPlatform() === 'web') return;
+    if (!userId) return;
+
+    try {
+      const token = localStorage.getItem('fcm_token');
+      if (token) {
+         const userRef = doc(db, 'users', userId);
+         await updateDoc(userRef, {
+           fcmTokens: arrayRemove(token)
+         });
+         localStorage.removeItem('fcm_token');
+         console.log('[Push] Token removed from Firestore on logout.');
+      }
+    } catch (e) {
+      console.warn('[Push] Error in removeTokenFromFirestore', e);
     }
   }
 }

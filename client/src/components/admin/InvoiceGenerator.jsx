@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   collection,
   addDoc,
@@ -23,13 +24,14 @@ function formatINR(amount) {
 }
 
 export default function InvoiceGenerator({ clientId, clientName, clientPhone, clientAddress, clientVaultBalance = 0, onCreated }) {
+  const navigate = useNavigate();
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
 
   // Form fields for "Create Payment Request"
-  const [requestType] = useState('full'); // always 'full'
+  const [requestType, setRequestType] = useState('full'); // 'full' or 'token'
   
   // Dynamic Items Array
   const [items, setItems] = useState([
@@ -340,11 +342,36 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
             <div className="flex flex-wrap gap-2 mb-6">
               <button
                 type="button"
-                className="px-4 py-2 rounded-xl text-sm font-bold border bg-blue-600 text-white border-blue-600 shadow-md"
+                onClick={() => setRequestType('full')}
+                className={`px-4 py-2 rounded-xl text-sm font-bold border shadow-md transition-all ${
+                  requestType === 'full' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                }`}
               >
                 Full Upfront Payment
               </button>
+              <button
+                type="button"
+                onClick={() => setRequestType('token')}
+                className={`px-4 py-2 rounded-xl text-sm font-bold border shadow-md transition-all ${
+                  requestType === 'token' ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                Partial Payment
+              </button>
             </div>
+
+            {requestType === 'token' && (
+              <div className="mb-6 bg-amber-50 p-4 rounded-xl border border-amber-200">
+                <label className="block text-xs font-bold text-amber-800 uppercase tracking-wider mb-2">Partial Payment Amount (₹)</label>
+                <input
+                  type="number"
+                  value={tokenAmount}
+                  onChange={e => setTokenAmount(e.target.value)}
+                  className="w-full max-w-xs px-4 py-2 border border-amber-300 rounded-lg text-sm font-bold focus:ring-2 focus:ring-amber-500 outline-none bg-white text-slate-800"
+                  placeholder="Enter amount to request now"
+                />
+              </div>
+            )}
 
             <div className="grid grid-cols-1 xl:grid-cols-3 gap-8 items-start">
               

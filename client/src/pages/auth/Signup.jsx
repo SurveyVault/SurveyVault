@@ -9,7 +9,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { sendOTP, verifyOTP, createPINAccount, createUserInFirestore, validatePhoneExists, sendEmailOTPApi, verifyEmailOTPApi } from '../../services/authService';
+import { sendOTP, verifyOTP, createPINAccount, createUserInFirestore, validatePhoneExists, sendEmailOTPApi, verifyEmailOTPApi, getVerifier } from '../../services/authService';
 import { User, Award, Shield, Clock, CheckCircle2, Map as MapIcon, X, Fingerprint, Mail } from 'lucide-react';
 import useAuth from '../../hooks/useAuth';
 import { doc, getDoc } from 'firebase/firestore';
@@ -37,7 +37,7 @@ export default function Signup() {
   const navigate = useNavigate();
 
   const [step, setStep]   = useState(1); // 1: details, 2: OTP, 3: set PIN
-  const [form, setForm]   = useState({ name: '', phone: '', email: '' });
+  const [form, setForm]   = useState({ phone: '', email: '' });
   const [appDetails, setAppDetails] = useState({});
   const [dynamicFields, setDynamicFields] = useState([]);
   const [otp, setOtp]     = useState(['', '', '', '', '', '']);
@@ -48,6 +48,15 @@ export default function Signup() {
   const [loading, setLoading] = useState(false);
   const [error, setError]   = useState('');
   const [resendTimer, setResendTimer] = useState(0);
+
+  // Preload reCAPTCHA to eliminate delay when user clicks "Send OTP"
+  useEffect(() => {
+    if (window.grecaptcha === undefined) {
+      getVerifier().catch(() => {
+        // Ignore preload errors, will be handled during actual OTP send
+      });
+    }
+  }, []);
   const [showBioModal, setShowBioModal] = useState(false);
   const [tempUser, setTempUser] = useState(null);
   const [bioAvailable, setBioAvailable] = useState(false);
@@ -94,7 +103,7 @@ export default function Signup() {
   const handleSendOTP = async (e) => {
     e.preventDefault();
     setError('');
-    if (!form.name.trim()) return setError('Please enter your full name.');
+    // Name is now captured via dynamic fields
     if (!form.email.trim() || !/^\S+@\S+\.\S+$/.test(form.email)) return setError('Please enter a valid email address.');
     if (!/^[6-9]\d{9}$/.test(form.phone)) return setError('Enter a valid 10-digit Indian mobile number.');
 
@@ -223,8 +232,11 @@ export default function Signup() {
     setLoading(true);
     try {
       const { uid, pinHash } = await createPINAccount(form.phone, pin);
+      const nameField = dynamicFields.find(f => f.label.toLowerCase().includes('name') || f.id.toLowerCase().includes('name'));
+      const applicantName = nameField ? appDetails[nameField.id] : (Object.values(appDetails)[0] || 'Applicant');
+
       const userData = await createUserInFirestore(uid, {
-        name:    form.name.trim(),
+        name:    applicantName.trim(),
         email:   form.email.trim().toLowerCase(),
         phone:   form.phone,
         pinHash,
@@ -299,7 +311,7 @@ export default function Signup() {
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row relative overflow-x-hidden overflow-y-auto" style={{ fontFamily: "'DM Sans', sans-serif" }}>
 
       {/* Brand Panel */}
-      <div className="flex w-full lg:w-[420px] bg-slate-900 text-white p-8 lg:p-10 flex-col justify-between shrink-0 relative overflow-hidden">
+      <div className="flex w-full lg:w-[600px] bg-slate-900 text-white p-8 lg:p-10 flex-col justify-between shrink-0 relative overflow-hidden">
         <div className="absolute inset-0 overflow-hidden pointer-events-none">
           <div className="absolute -top-24 -left-24 w-64 h-64 bg-amber-500/15 rounded-full blur-3xl" />
           <div className="absolute bottom-10 -right-10 w-48 h-48 bg-amber-500/10 rounded-full blur-3xl" />
@@ -350,10 +362,6 @@ export default function Signup() {
               <form onSubmit={handleSendOTP} className="space-y-5">
                 {/* Core fields — 2 column grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Full Name *</label>
-                    <input type="text" value={form.name} onChange={(e) => { setError(''); setForm({ ...form, name: e.target.value }); }} placeholder="Enter your full name" className="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-sm" autoComplete="name" />
-                  </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Email Address *</label>
                     <input type="email" value={form.email} onChange={(e) => { setError(''); setForm({ ...form, email: e.target.value.toLowerCase().trim() }); }} placeholder="Enter email address" className="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-sm" autoComplete="email" />
@@ -424,9 +432,29 @@ export default function Signup() {
                   </div>
                 )}
 
-                <button type="submit" disabled={loading} className="w-full bg-amber-500 hover:bg-amber-600 disabled:opacity-40 text-white font-bold rounded-lg py-3 text-sm transition-all shadow-sm mt-2">
-                  {loading ? 'Sending OTP...' : 'Create Your Account'}
-                </button>
+                {/* Submit Button */}
+                <div className="pt-2 relative">
+                  {loading && (
+                    <div className="absolute inset-0 bg-white/60 backdrop-blur-sm flex flex-col items-center justify-center z-10 rounded-lg">
+                      <svg className="w-6 h-6 animate-spin text-amber-500 mb-1" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                      </svg>
+                      <p className="text-amber-700 font-bold text-xs">Sending OTP...</p>
+                    </div>
+                  )}
+                  <button type="submit" disabled={loading} className="w-full bg-amber-500 hover:bg-amber-600 disabled:opacity-70 disabled:cursor-not-allowed text-white font-bold rounded-lg py-3 text-sm transition-all shadow-sm flex items-center justify-center mt-2">
+                    {loading ? (
+                      <>
+                        <svg className="w-4 h-4 animate-spin mr-2" fill="none" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                        </svg>
+                        Sending OTP...
+                      </>
+                    ) : 'Create Your Account'}
+                  </button>
+                </div>
               </form>
 
               <div className="mt-5 text-center text-sm text-slate-600 font-medium">

@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { db } from '../../services/firebase';
+import { doc, getDoc } from 'firebase/firestore';
 import RequestDocumentManager from './RequestDocumentManager';
 
 export const APP_FIELDS = [
@@ -35,13 +37,39 @@ export default function ClientDataTabs({ user, onSave, isSaving, readOnly = fals
   
   const [appData, setAppData] = useState(user?.applicationDetails || {});
   const [locData, setLocData] = useState(user?.locationDetails || {});
+  
+  const [dynamicAppFields, setDynamicAppFields] = useState(APP_FIELDS); // fallback to hardcoded
+  
+  useEffect(() => {
+    const fetchFields = async () => {
+      try {
+        const dSnap = await getDoc(doc(db, 'settings', 'service_request_form'));
+        if (dSnap.exists()) {
+          const fields = dSnap.data().applicant_fields || [];
+          const enabledFields = fields.filter(f => f.enabled).sort((a, b) => a.order - b.order).map(f => ({
+            key: f.id,
+            label: f.label,
+            type: f.type || 'text',
+            required: f.required,
+            options: f.options || []
+          }));
+          if (enabledFields.length > 0) {
+            setDynamicAppFields(enabledFields);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to fetch applicant fields", err);
+      }
+    };
+    fetchFields();
+  }, []);
 
   const handleAppChange = (k, v) => setAppData(p => ({ ...p, [k]: v }));
   const handleLocChange = (k, v) => setLocData(p => ({ ...p, [k]: v }));
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (onSave) onSave({ applicationDetails: appData, locationDetails: locData });
+    if (onSave) onSave({ applicationDetails: appData, locationDetails: locData, dynamicAppFields });
   };
 
   const renderFields = (fields, data, onChange) => (
@@ -109,7 +137,7 @@ export default function ClientDataTabs({ user, onSave, isSaving, readOnly = fals
       <div className="p-6">
         {activeTab === 'application' && (
           <form onSubmit={handleSubmit} className="space-y-6">
-            {renderFields(APP_FIELDS, appData, handleAppChange)}
+            {renderFields(dynamicAppFields, appData, handleAppChange)}
             {!readOnly && (
               <div className="flex justify-end pt-4">
                 <button type="submit" disabled={isSaving} className="px-6 py-3 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl transition-all shadow-sm shadow-amber-500/20 disabled:opacity-50">

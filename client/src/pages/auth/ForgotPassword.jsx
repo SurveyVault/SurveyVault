@@ -19,6 +19,7 @@ import {
   verifyEmailOTPApi,
   hashPIN,
   createPINAccount,
+  getVerifier,
 } from '../../services/authService';
 import { Mail } from 'lucide-react';
 import { signInWithEmailAndPassword, updatePassword } from 'firebase/auth';
@@ -48,6 +49,15 @@ export default function ForgotPassword() {
 
   const otpRefs  = useRef([]);
   const timerRef = useRef(null);
+
+  // Preload reCAPTCHA to eliminate delay when user clicks "Send OTP"
+  useEffect(() => {
+    if (window.grecaptcha === undefined) {
+      getVerifier().catch(() => {
+        // Ignore preload errors, will be handled during actual OTP send
+      });
+    }
+  }, []);
 
   useEffect(() => () => clearInterval(timerRef.current), []);
 

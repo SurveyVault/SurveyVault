@@ -54,7 +54,7 @@ export {
 } from './auth/sessionService';
 
 // ── reCAPTCHA (used only by OTP pages) ────────────────────────────────────
-export { hardReset as resetRecaptcha } from './auth/recaptchaService';
+export { hardReset as resetRecaptcha, getVerifier } from './auth/recaptchaService';
 
 // ── Config ─────────────────────────────────────────────────────────────────
 export { AUTH_CONFIG } from './auth/authConfig';

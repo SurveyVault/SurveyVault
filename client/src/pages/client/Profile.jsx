@@ -12,8 +12,6 @@ import { Fingerprint, X } from 'lucide-react';
 import PinInput from '../../components/common/PinInput';
 
 const FIELDS = [
-  { key: 'name', label: 'Full Name', labelTe: 'పూర్తి పేరు', type: 'text', required: true },
-  { key: 'name_telugu', label: 'Name (Telugu)', labelTe: 'పేరు (తెలుగులో)', type: 'text', required: false },
   { key: 'email', label: 'Email Address', labelTe: 'ఈమెయిల్ అడ్రస్', type: 'email', required: false },
   { key: 'phone', label: 'Phone Number', labelTe: 'ఫోన్ నంబర్', type: 'tel', required: true, readonly: true },
 ];

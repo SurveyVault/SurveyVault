@@ -182,7 +182,7 @@ export default function AdminLayout() {
       </aside>
 
       {/* ── Main Content Area ── */}
-      <div className={`flex-1 flex flex-col min-h-screen transition-all duration-300 ease-in-out pb-0 ${isCollapsed ? 'lg:pl-20' : 'lg:pl-64'}`}>
+      <div className={`flex-1 flex flex-col min-h-screen transition-all duration-300 ease-in-out pb-0 min-w-0 overflow-x-hidden ${isCollapsed ? 'lg:pl-20' : 'lg:pl-64'}`}>
         
         {/* Sticky Header */}
         <header 
@@ -297,8 +297,8 @@ export default function AdminLayout() {
 
         {/* Main Content */}
         <UpdateBanner />
-        <main className="flex-1 relative overflow-x-hidden p-4 md:p-6 lg:p-8 pb-24 lg:pb-8">
-          <div className="max-w-7xl mx-auto">
+        <main className="flex-1 relative overflow-x-hidden p-4 md:p-6 lg:p-8 pb-24 lg:pb-8 min-w-0">
+          <div className="max-w-7xl mx-auto min-w-0 overflow-x-hidden">
             <Outlet context={{ user }} />
           </div>
         </main>

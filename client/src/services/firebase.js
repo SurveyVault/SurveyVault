@@ -1,9 +1,10 @@
 import { initializeApp } from 'firebase/app';
-import { initializeAuth, browserLocalPersistence, browserPopupRedirectResolver } from 'firebase/auth';
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
+import { initializeAuth, browserSessionPersistence, indexedDBLocalPersistence, browserPopupRedirectResolver } from 'firebase/auth';
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentSingleTabManager } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 import { getAnalytics } from 'firebase/analytics';
+import { Capacitor } from '@capacitor/core';
 
 const firebaseConfig = {
   apiKey:            "AIzaSyCDD4yEg8iSx1UTRT0jOx-nwdYCdRiU_OI", // Hardcoded for Capacitor build stability
@@ -17,16 +18,16 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 
-// Explicit persistence — sessions survive refresh and tab closes
+// Use indexedDB for Native Apps to survive backgrounding, browserSession for Web to logout on tab close
 export const auth = initializeAuth(app, {
-  persistence: browserLocalPersistence,
+  persistence: Capacitor.isNativePlatform() ? indexedDBLocalPersistence : browserSessionPersistence,
   popupRedirectResolver: browserPopupRedirectResolver
 });
 
-// Use long polling for Capacitor Android WebView stability, and offline persistence for faster loads
+// Use offline persistence for faster loads (WebSockets enabled by default)
+// Capacitor handles backgrounding poorly with multiple tab managers
 export const db = initializeFirestore(app, {
-  experimentalForceLongPolling: true,
-  localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+  localCache: persistentLocalCache({ tabManager: persistentSingleTabManager() })
 });
 export const storage = getStorage(app);
 

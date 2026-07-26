@@ -3,8 +3,8 @@ import { createServiceRequest } from '../../services/requestService';
 import { db, storage } from '../../services/firebase';
 import { doc, updateDoc, collection, getDocs, getDoc } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { initializePayment } from '../../services/paymentService';
-import { processVaultTransaction } from '../../services/vaultService';
+import { initializePayment, payViaWallet } from '../../services/paymentService';
+import { processVaultTransaction } from '../../services/vaultService'; // Keep for now in case it's used elsewhere in the file
 import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import imageCompression from 'browser-image-compression';
@@ -549,18 +549,17 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         applicationDetails: app,
         locationDetails: loc,
         attachments,
-        pendingPayment: false // Wallet pays instantly
+        pendingPayment: true // Let the invoice be created as pending so the wallet function can process it
       });
 
-      // Process wallet deduction
-      await processVaultTransaction(
-        user.uid, 
-        user.uid, 
-        Number(tokenAmountToPay), 
-        'debit', 
-        serviceType === 'call_experts' ? 'Payment for Expert Consultation' : 'Token Payment for Service', 
-        resultData.invoice_id
-      );
+      // Process wallet deduction via Cloud Function to bypass security rules
+      await new Promise((resolve, reject) => {
+        payViaWallet(
+          resultData.invoice_id,
+          (data) => resolve(data),
+          (err) => reject(new Error(err))
+        );
+      });
 
       // Update user & request
       const updateData = {
@@ -582,7 +581,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
 
     } catch (err) {
       console.error("Failed to process wallet payment", err);
-      setError('Failed to process payment. Please try again.');
+      setError(err.message || 'Failed to process payment. Please try again.');
       setLoading(false);
     }
   };
@@ -638,14 +637,14 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto" onClick={handleAttemptClose}>
+    <div className="fixed inset-0 z-[60] flex flex-col items-center justify-start p-4 pt-[5vh] bg-black/60 backdrop-blur-sm overflow-y-auto" onClick={handleAttemptClose}>
       <div 
         ref={modalRef} 
         role="dialog" 
         aria-modal="true" 
         tabIndex="-1" 
         aria-labelledby="service-modal-title"
-        className="w-full max-w-3xl bg-surface border border-border rounded-2xl shadow-2xl flex flex-col max-h-[94vh]" 
+        className="w-full max-w-3xl bg-surface border border-border rounded-2xl shadow-2xl flex flex-col max-h-[90vh] my-auto" 
         onClick={e => e.stopPropagation()}
       >
 

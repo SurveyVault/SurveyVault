@@ -6,7 +6,7 @@ import Input from "../common/Input";
 import Button from "../common/Button";
 
 const FIELDS = [
-  { key: "name",              label: "Full Name",          telugu: "పూర్తి పేరు",            type: "text",  required: true,  placeholder: "Enter your full name" },
+  { key: "name",              label: "Applicant Name",          telugu: "దరఖాస్తుదారు పేరు",            type: "text",  required: true,  placeholder: "Enter applicant name" },
   { key: "name_telugu",       label: "Name in Telugu",     telugu: "తెలుగులో పేరు",           type: "text",  required: false, placeholder: "మీ పేరు నమోదు చేయండి" },
   { key: "survey_no",         label: "Survey Number",      telugu: "సర్వే నంబర్",             type: "text",  required: true,  placeholder: "e.g. 123/A" },
   { key: "village",           label: "Village / Town",     telugu: "గ్రామం / పట్టణం",         type: "text",  required: true,  placeholder: "Enter village or town" },

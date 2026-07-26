@@ -410,6 +410,17 @@ export async function adminCreateSubAdmin(name, phone) {
 // ── Sign Out ───────────────────────────────────────────────────────────────
 export async function logoutUser() {
   authLog('Logging out user');
+  
+  // Clear FCM token from Firestore before signing out, to stop push notifications
+  if (auth.currentUser?.uid) {
+    try {
+      const PushNotificationService = (await import('../PushNotificationService')).default;
+      await PushNotificationService.removeTokenFromFirestore(auth.currentUser.uid);
+    } catch (e) {
+      console.warn('Failed to remove FCM token on logout:', e);
+    }
+  }
+
   await signOut(auth);
 
   if (Capacitor.getPlatform() !== 'web') {

@@ -229,7 +229,7 @@ export default function ClientLayout() {
       </aside>
 
       {/* ── Main Content Area ── */}
-      <div className={`flex-1 flex flex-col min-h-screen transition-all duration-400 ease-in-out pb-20 lg:pb-0 ${isCollapsed ? 'lg:pl-20' : 'lg:pl-64'}`}>
+      <div className={`flex-1 flex flex-col min-h-screen min-w-0 transition-all duration-400 ease-in-out pb-20 lg:pb-0 ${isCollapsed ? 'lg:pl-20' : 'lg:pl-64'}`}>
         
         {/* Sticky Header */}
         <header 
@@ -346,14 +346,14 @@ export default function ClientLayout() {
 
         {/* Main Content */}
         <UpdateBanner />
-        <main className="flex-1 relative overflow-x-hidden p-4 md:p-6 lg:p-8 pb-20">
+        <main className="flex-1 relative overflow-x-hidden p-4 md:p-6 lg:p-8 pb-20 min-w-0">
           {user?.status === 'blocked' && (
             <div className="bg-red-500/10 text-red-600 border border-red-500/20 p-4 rounded-lg mb-6 text-center text-sm font-medium">
               Your account has been blocked. Your data will be deleted in 15 days. Please backup your data to save in future.
             </div>
           )}
           
-          <div className="max-w-7xl mx-auto">
+          <div className="max-w-7xl mx-auto min-w-0 overflow-x-hidden">
             <Outlet context={{ user }} />
           </div>
         </main>

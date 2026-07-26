@@ -11,9 +11,11 @@ import { db } from './firebase';
  * @returns unsubscribe function
  */
 export const subscribeToNotifications = (userId, callback) => {
+  const { limit } = require('firebase/firestore');
   const q = query(
     collection(db, 'notifications'),
-    where('userId', '==', userId)
+    where('userId', '==', userId),
+    limit(50)
   );
 
   return onSnapshot(q, (snap) => {
