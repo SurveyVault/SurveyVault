@@ -8,6 +8,12 @@ const admin = require('firebase-admin');
  * signs in as the phone auth user, and then calls this function with the new PIN hash.
  * This function updates the synthetic Email/Password account's password.
  */
+function phoneToEmail(phone) {
+    const digits = String(phone).replace(/\D/g, '');
+    const local  = digits.startsWith('91') && digits.length === 12 ? digits.slice(2) : digits;
+    return `91${local}@bls.surveyvault.app`;
+}
+
 exports.resetUserPIN = functions.region('asia-south1').https.onCall(async (data, context) => {
     if (!context.auth) {
         throw new functions.https.HttpsError('unauthenticated', 'You must be signed in via OTP to reset your PIN.');
@@ -47,16 +53,21 @@ exports.resetUserPIN = functions.region('asia-south1').https.onCall(async (data,
     }
 
     try {
+        // Find the synthetic email account used for PIN login
+        const syntheticEmail = phoneToEmail(phone);
+        const userRecord = await admin.auth().getUserByEmail(syntheticEmail);
+        const realUid = userRecord.uid;
+
         // 1. Update Firebase Auth password for the synthetic email account
-        await admin.auth().updateUser(emailAuthUid, {
+        await admin.auth().updateUser(realUid, {
             password: newPinHash
         });
 
         // 2. Update Firestore pin_hash in both collections
-        await db.collection('auth_users').doc(phone).update({ pin_hash: newPinHash });
-        await db.collection('users').doc(emailAuthUid).update({ pin_hash: newPinHash });
+        await db.collection('auth_users').doc(phone).update({ pin_hash: newPinHash, uid: realUid });
+        await db.collection('users').doc(realUid).update({ pin_hash: newPinHash });
 
-        console.log(`Successfully reset PIN for phone ${phone}, uid: ${emailAuthUid}`);
+        console.log(`Successfully reset PIN for phone ${phone}, uid: ${realUid}`);
         return { success: true };
     } catch (err) {
         console.error('Failed to reset PIN:', err);

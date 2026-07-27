@@ -52,9 +52,9 @@ exports.payInvoiceViaWallet = async (data, context) => {
       }
 
       // 3. Determine amount to pay and discount
-      // Note: We use a shared constant concept here. Token is usually 500.
-      const isAdvance = inv.invoice_type === 'advance' || inv.payment_stage === 'token';
+      const isAdvance = inv.invoice_type === 'advance' || inv.payment_stage === 'token' || inv.service_type === 'call_experts';
       const isTokenPayment = isAdvance && (inv.advance_paid || 0) === 0;
+      const isCallExperts = inv.service_id === 'call_experts' || inv.service_type === 'call_experts';
 
       const originalAmountToPay = isTokenPayment
         ? (inv.token_amount || inv.balance_due || 0)
@@ -64,8 +64,8 @@ exports.payInvoiceViaWallet = async (data, context) => {
       let finalPayable = originalAmountToPay;
       let appliedDiscountPercent = 0;
 
-      // Discount is applied to remaining balance or full payments (NOT token payment)
-      if (!isTokenPayment) {
+      // Discount is applied to remaining balance or full payments (NOT token payment and NOT call experts)
+      if (!isTokenPayment && !isCallExperts) {
         appliedDiscountPercent = globalDiscountPercent;
         discountAmount = Math.round(originalAmountToPay * (appliedDiscountPercent / 100));
         finalPayable = originalAmountToPay - discountAmount;
