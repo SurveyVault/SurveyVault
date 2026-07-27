@@ -1,6 +1,6 @@
 import {
   collection, query, where, onSnapshot, orderBy,
-  doc, updateDoc, addDoc, serverTimestamp, writeBatch,
+  doc, updateDoc, addDoc, serverTimestamp, writeBatch, limit
 } from 'firebase/firestore';
 import { db } from './firebase';
 
@@ -11,7 +11,6 @@ import { db } from './firebase';
  * @returns unsubscribe function
  */
 export const subscribeToNotifications = (userId, callback) => {
-  const { limit } = require('firebase/firestore');
   const q = query(
     collection(db, 'notifications'),
     where('userId', '==', userId),
