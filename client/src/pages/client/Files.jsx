@@ -7,9 +7,6 @@ export default function Files() {
   const { user } = useOutletContext();
   const navigate = useNavigate();
 
-  if (user?.status === 'new') {
-    return <PendingApprovalState />;
-  }
 
   return (
     <div className="px-4 lg:px-8 py-6 max-w-6xl mx-auto pb-24">

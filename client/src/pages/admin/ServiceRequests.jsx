@@ -135,20 +135,28 @@ export default function AdminServiceRequests() {
     };
     fetchConfig();
 
-    const q = query(collection(db, 'service_requests'), orderBy('created_at', 'desc'), limit(limitCount));
-    const unsub = onSnapshot(q, (snap) => {
-      setRequests(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-      setLoading(false);
-    });
-
     import('firebase/firestore').then(({ where }) => {
       const sq = query(collection(db, 'users'), where('role', '==', 'subadmin'));
       onSnapshot(sq, snap => {
         setSubadmins(snap.docs.map(d => ({ id: d.id, name: d.data().name })));
       });
     });
+  }, []);
 
-    return () => unsub();
+  useEffect(() => {
+    let unsub;
+    const timer = setTimeout(() => {
+      const q = query(collection(db, 'service_requests'), orderBy('created_at', 'desc'), limit(limitCount));
+      unsub = onSnapshot(q, (snap) => {
+        setRequests(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        setLoading(false);
+      });
+    }, 50);
+
+    return () => {
+      clearTimeout(timer);
+      if (unsub) unsub();
+    };
   }, [limitCount]);
 
   const processedRequests = React.useMemo(() => {

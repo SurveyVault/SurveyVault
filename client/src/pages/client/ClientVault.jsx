@@ -157,7 +157,6 @@ export default function ClientVault() {
   const uniqueInvStatuses = [...new Set(invoices.map(inv => inv.status))];
 
   if (!user) return <div className="p-10 text-center text-slate-500">Loading vault...</div>;
-  if (user?.status === 'new') return <PendingApprovalState />;
 
   return (
     <div className="max-w-6xl mx-auto space-y-8 pb-20 px-4 md:px-0">

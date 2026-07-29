@@ -3,7 +3,7 @@ import { useOutletContext, useNavigate } from 'react-router-dom';
 import { updateUserProfile, updateUserIdentifiers } from '../../services/userService';
 import { getStatusConfig, formatDate } from '../../utils/helpers';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, updateDoc, getDoc } from 'firebase/firestore';
 import { storage, db } from '../../services/firebase';
 import ClientDataTabs from '../../components/shared/ClientDataTabs';
 import { updatePIN, updatePinHashInFirestore, sendOTP, verifyOTP } from '../../services/authService';
@@ -257,6 +257,24 @@ export default function Profile() {
   const [setupError, setSetupError] = useState('');
   const fileInputRef = useRef(null);
 
+  const [dynamicFields, setDynamicFields] = useState([]);
+  const [appDetails, setAppDetails] = useState({});
+
+  useEffect(() => {
+    const fetchFields = async () => {
+      try {
+        const formDoc = await getDoc(doc(db, 'settings', 'service_request_form'));
+        if (formDoc.exists()) {
+          const fields = formDoc.data().applicant_fields || [];
+          setDynamicFields(fields.filter(f => f.enabled));
+        }
+      } catch (err) {
+        console.error("Failed to fetch applicant fields", err);
+      }
+    };
+    fetchFields();
+  }, []);
+
   const showToast = (type, msg) => {
     setToast({ type, msg });
     setTimeout(() => setToast(null), 3500);
@@ -270,6 +288,7 @@ export default function Profile() {
       email: user.email || '',
       phone: user.phone || '',
     });
+    setAppDetails(user.applicationDetails || {});
     setImagePreview(user.photo_url || null);
     if (!user.profile_completed) setEditing(true);
 
@@ -352,7 +371,7 @@ export default function Profile() {
       }
 
       // Only include defined, non-empty fields
-      const updatePayload = { name: form.name.trim() };
+      const updatePayload = { name: form.name.trim(), applicationDetails: appDetails };
       if (form.name_telugu?.trim()) updatePayload.name_telugu = form.name_telugu.trim();
       if (form.email?.trim() !== undefined) updatePayload.email = form.email.trim();
       if (photo_url) updatePayload.photo_url = photo_url;
@@ -611,23 +630,90 @@ export default function Profile() {
         </div>
 
         {/* Application Details */}
-        {user.applicationDetails && Object.keys(user.applicationDetails).length > 0 && (
+        {(Object.keys(appDetails).length > 0 || dynamicFields.length > 0) && (
           <div className="bg-muted/30 border border-border rounded-2xl p-5">
-            <h3 className="text-foreground font-bold text-sm mb-4 flex items-center gap-2">
-              <span className="w-6 h-6 bg-amber-500/10 border border-amber-500/20 rounded-lg flex items-center justify-center text-xs">📋</span>
-              Applicant Details
+            <h3 className="text-foreground font-bold text-sm mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-6 h-6 bg-amber-500/10 border border-amber-500/20 rounded-lg flex items-center justify-center text-xs">📋</span>
+                Applicant Details
+              </div>
+              {!editing && (
+                <button type="button" onClick={() => {
+                  setEditing(true);
+                  setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 100);
+                }} className="text-primary text-xs font-bold hover:underline">
+                  Edit Details
+                </button>
+              )}
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {Object.entries(user.applicationDetails).map(([key, value]) => {
-                if (!value) return null;
-                const label = key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-                return (
-                  <div key={key}>
-                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{label}</p>
-                    <p className="text-foreground font-semibold text-sm">{value}</p>
-                  </div>
-                );
-              })}
+              {editing ? (
+                (dynamicFields.length > 0 ? dynamicFields : Object.keys(appDetails).map(k => ({ id: k, label: k.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) }))).map(field => {
+                  const val = appDetails[field.id] || '';
+                  const onChange = (e) => setAppDetails(p => ({ ...p, [field.id]: e.target.value }));
+                  const lowerId = field.id.toLowerCase();
+                  const lowerLabel = field.label?.toLowerCase() || '';
+                  const isDisabled = lowerId.includes('name') || lowerLabel.includes('name') || 
+                                     lowerId.includes('relationship') || lowerLabel.includes('relationship') ||
+                                     lowerId.includes('dob') || lowerLabel.includes('dob') || 
+                                     lowerId.includes('date of birth') || lowerLabel.includes('date of birth') ||
+                                     lowerId.includes('c/o') || lowerLabel.includes('c/o') ||
+                                     lowerId.includes('care of') || lowerLabel.includes('care of') ||
+                                     lowerId.includes('gender') || lowerLabel.includes('gender');
+                  const isFullWidth = field.type === 'textarea';
+                  
+                  return (
+                    <div key={field.id} className={isFullWidth ? 'sm:col-span-2' : ''}>
+                      <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">
+                        {field.label}
+                      </label>
+                      {field.type === 'select' || field.id === 'gender' || field.id === 'relationship' || field.label?.toLowerCase().includes('relationship') ? (
+                        <select 
+                          value={val} 
+                          onChange={onChange}
+                          disabled={isDisabled}
+                          className={`w-full border rounded-xl px-4 py-2.5 text-sm font-medium transition-all focus:outline-none ${isDisabled ? 'bg-muted border-border text-muted-foreground cursor-not-allowed' : 'bg-background border-border text-foreground focus:ring-2 focus:ring-primary/20 focus:border-primary'}`}
+                        >
+                          <option value="">Select...</option>
+                          {(field.options?.length > 0 ? field.options : (
+                            field.id === 'gender' ? ['Male', 'Female', 'Others'] :
+                            ['Son of', 'Care of', 'Daughter of', 'Wife of', 'Husband of']
+                          )).map(opt => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      ) : field.type === 'textarea' ? (
+                        <textarea
+                          value={val}
+                          onChange={onChange}
+                          disabled={isDisabled}
+                          rows={2}
+                          className={`w-full border rounded-xl px-4 py-2.5 text-sm font-medium transition-all focus:outline-none resize-none ${isDisabled ? 'bg-muted border-border text-muted-foreground cursor-not-allowed' : 'bg-background border-border text-foreground focus:ring-2 focus:ring-primary/20 focus:border-primary'}`}
+                        />
+                      ) : (
+                        <input
+                          type={field.type || 'text'}
+                          value={val}
+                          onChange={onChange}
+                          disabled={isDisabled}
+                          className={`w-full border rounded-xl px-4 py-2.5 text-sm font-medium transition-all focus:outline-none ${isDisabled ? 'bg-muted border-border text-muted-foreground cursor-not-allowed' : 'bg-background border-border text-foreground focus:ring-2 focus:ring-primary/20 focus:border-primary'}`}
+                        />
+                      )}
+                    </div>
+                  );
+                })
+              ) : (
+                Object.entries(user.applicationDetails || {}).map(([key, value]) => {
+                  if (!value) return null;
+                  const label = key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                  return (
+                    <div key={key}>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{label}</p>
+                      <p className="text-foreground font-semibold text-sm">{value}</p>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         )}

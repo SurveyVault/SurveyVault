@@ -59,11 +59,17 @@ export default function Requests() {
 
   useEffect(() => {
     if (!user?.uid) return;
-    const unsub = subscribeToClientRequests(user.uid, limitCount, (data) => {
-      setRequests(data);
-      setLoading(false);
-    });
-    return () => unsub();
+    let unsub = () => {};
+    const timer = setTimeout(() => {
+      unsub = subscribeToClientRequests(user.uid, limitCount, (data) => {
+        setRequests(data);
+        setLoading(false);
+      });
+    }, 50);
+    return () => {
+      clearTimeout(timer);
+      unsub();
+    };
   }, [user?.uid, limitCount]);
 
   const FILTERS = ['all', ...requestStatuses.map(s => s.id)];

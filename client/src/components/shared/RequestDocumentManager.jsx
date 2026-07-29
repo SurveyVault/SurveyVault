@@ -51,6 +51,7 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
   const [activeReqTab, setActiveReqTab] = useState({}); // { reqId: 'client_uploads' }
   const [uploading, setUploading] = useState({}); // { [reqId_catId]: progress }
   const fileInputRef = useRef(null);
+  const activeUploadContextRef = useRef(null);
   const [activeUploadContext, setActiveUploadContext] = useState(null); // { reqId, catId }
 
   useEffect(() => {
@@ -84,10 +85,11 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
 
   const handleFileSelect = async (e) => {
     const file = e.target.files[0];
-    if (!file || !activeUploadContext) return;
+    const context = activeUploadContextRef.current || activeUploadContext;
+    if (!file || !context) return;
     e.target.value = null;
 
-    const { reqId, catId } = activeUploadContext;
+    const { reqId, catId } = context;
     const ext = file.name.split('.').pop().toLowerCase();
     const uploadKey = reqId + '_' + catId;
     setUploading(prev => ({ ...prev, [uploadKey]: { progress: 0, file: file.name } }));
@@ -192,12 +194,12 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
       ) : (
         requests.map(req => {
           const isExpanded = expandedReqs[req.id];
-          const activeTab = activeReqTab[req.id] || 'client_uploads';
           const reqFiles = files.filter(f => f.request_id === req.id || f.request_id === req.request_id || (!f.request_id && f.timestamp?.toMillis?.() > (req.created_at?.toMillis?.() || 0) - 86400000 && f.timestamp?.toMillis?.() < (req.created_at?.toMillis?.() || 0) + 86400000));
           // fallback grouping for old files without request_id
 
           const clientUploads = reqFiles.filter(f => f.uploaded_by === 'client' || f.uploadedBy === 'client');
           const adminUploads = reqFiles.filter(f => f.uploaded_by === 'admin' || f.uploaded_by === 'subadmin' || f.uploadedBy === 'admin');
+          const activeTab = activeReqTab[req.id] || (adminUploads.length > 0 && clientUploads.length === 0 ? 'admin_uploads' : 'client_uploads');
 
           return (
             <div key={req.id} className="bg-surface rounded-2xl border border-border shadow-subtle overflow-hidden">
@@ -222,7 +224,7 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
                       <button
                         key={tabId}
                         onClick={() => changeTab(req.id, tabId)}
-                        className={`px-4 py-3 text-sm font-bold whitespace-nowrap transition-colors border-b-2 ${activeReqTab[req.id] === tabId ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+                        className={`px-4 py-3 text-sm font-bold whitespace-nowrap transition-colors border-b-2 ${activeTab === tabId ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
                       >
                         {tabId === 'client_uploads' ? 'Client Uploads' : 'Survey Team Uploads'}
                         <span className="ml-2 px-2 py-0.5 rounded-full text-[10px] bg-muted text-muted-foreground">
@@ -254,7 +256,9 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
                               {(!readOnly || (isAdmin && activeTab === 'admin_uploads') || (!isAdmin && activeTab === 'client_uploads')) && (
                                 <button
                                   onClick={() => {
-                                    setActiveUploadContext({ reqId: req.id, catId: category.id });
+                                    const ctx = { reqId: req.id, catId: category.id };
+                                    activeUploadContextRef.current = ctx;
+                                    setActiveUploadContext(ctx);
                                     setTimeout(() => fileInputRef.current?.click(), 0);
                                   }}
                                   disabled={!!isUp}

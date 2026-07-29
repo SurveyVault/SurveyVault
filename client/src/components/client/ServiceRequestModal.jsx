@@ -110,7 +110,18 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
 
         // Process Form Config
         if (formDoc.exists()) {
-          setFormConfig(formDoc.data());
+          const config = formDoc.data();
+          // Ensure state field exists in land_fields
+          if (config.land_fields && !config.land_fields.find(f => f.id === 'land_state' || f.id === 'state')) {
+            config.land_fields.push({
+              id: 'land_state',
+              label: 'State / రాష్ట్రం',
+              type: 'text',
+              enabled: true,
+              required: true
+            });
+          }
+          setFormConfig(config);
         }
 
         // Process Document Rules
@@ -196,7 +207,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
   
   const currentStepRef = useRef(1);
   const [currentStep, setCurrentStep] = useState(1);
-  const totalSteps = 5;
+  const totalSteps = 4;
 
   const handleAttemptClose = () => {
     if (isDirty) setShowConfirmClose(true);
@@ -247,14 +258,6 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         return setError('Please select a service type.');
       }
     } else if (currentStep === 2) {
-      // Validate dynamic Applicant fields
-      for (const field of formConfig.applicant_fields.filter(f => f.enabled)) {
-        if (field.required && !app[field.id]) {
-          document.getElementById(field.id)?.focus();
-          return setError(`Please fill the required field: ${field.label}`);
-        }
-      }
-    } else if (currentStep === 3) {
       // Validate dynamic Land fields
       for (const field of formConfig.land_fields.filter(f => f.enabled)) {
         if (field.required && !loc[field.id]) {
@@ -262,7 +265,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
           return setError(`Please fill the required field: ${field.label}`);
         }
       }
-    } else if (currentStep === 4) {
+    } else if (currentStep === 3) {
       // Validate dynamic Document Rules
       const serviceRules = documentRules.find(r => r.id === serviceType)?.rules || [];
       for (const rule of serviceRules) {
@@ -310,10 +313,12 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
       const data = await res.json();
       const addr = data.address || {};
       
+      const state = addr.state || '';
       const district = addr.state_district || addr.county || '';
-      const mandal = addr.suburb || addr.city_district || addr.town || '';
-      const village = addr.village || addr.city || addr.town || '';
+      const mandal = addr.county || addr.suburb || addr.city_district || '';
+      const village = addr.village || addr.suburb || addr.town || addr.city || '';
 
+      if (state) { setLoc('state', state); setLoc('land_state', state); }
       if (district) { setLoc('district', district); setLoc('land_district', district); }
       if (mandal) { setLoc('mandal', mandal); setLoc('land_mandal', mandal); }
       if (village) { setLoc('village', village); setLoc('land_village', village); }
@@ -335,10 +340,10 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     if (currentStep !== totalSteps) return;
 
     // Validate phone number
-    let clientPhone = (app['phone'] || user?.phone || '').replace(/\D/g, '');
+    let clientPhone = (user?.phone || '').replace(/\D/g, '');
     if (clientPhone.startsWith('91') && clientPhone.length > 10) clientPhone = clientPhone.substring(2);
     if (!/^[6-9]\d{9}$/.test(clientPhone)) {
-      return setError('Please provide a valid 10-digit mobile number in the Applicant Details step.');
+      return setError('Please provide a valid 10-digit mobile number in your profile.');
     }
 
     setLoading(true);
@@ -355,7 +360,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     }
 
     // Use dynamic name/phone if available, else user default
-    const clientName = app['name'] || user?.name || 'Client';
+    const clientName = user?.name || 'Client';
 
     if (isAdmin) {
       await createServiceRequest({
@@ -479,10 +484,10 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     if (currentStep !== totalSteps) return;
 
     // Validate phone number
-    let clientPhone = (app['phone'] || user?.phone || '').replace(/\D/g, '');
+    let clientPhone = (user?.phone || '').replace(/\D/g, '');
     if (clientPhone.startsWith('91') && clientPhone.length > 10) clientPhone = clientPhone.substring(2);
     if (!/^[6-9]\d{9}$/.test(clientPhone)) {
-      return setError('Please provide a valid 10-digit mobile number in the Applicant Details step.');
+      return setError('Please provide a valid 10-digit mobile number in your profile.');
     }
 
     const selectedSvcObj = services.find(s => s.id === serviceType);
@@ -500,7 +505,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     setLoading(true);
     setError('');
 
-    const clientName = app['name'] || user?.name || 'Client';
+    const clientName = user?.name || 'Client';
 
     // 1. Upload files first
     const attachments = [];
@@ -679,7 +684,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
               <div className="flex items-center justify-between relative">
                 <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-1 bg-slate-200 rounded-full"></div>
                 <div className="absolute left-0 top-1/2 -translate-y-1/2 h-1 bg-inactive rounded-full transition-all duration-300" style={{ width: `${((currentStep - 1) / (totalSteps - 1)) * 100}%` }}></div>
-                {[1, 2, 3, 4, 5].map(step => (
+                {[1, 2, 3, 4].map(step => (
                   <div key={step} className={`relative z-10 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${currentStep >= step ? 'bg-inactive text-white shadow-md' : 'bg-white border-2 border-border text-muted-foreground/80'}`}>
                     {step}
                   </div>
@@ -687,10 +692,9 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
               </div>
               <div className="flex justify-between mt-2 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
                 <span className={currentStep >= 1 ? 'text-inactive' : ''}>Service</span>
-                <span className={currentStep >= 2 ? 'text-inactive' : ''}>Applicant</span>
-                <span className={currentStep >= 3 ? 'text-inactive' : ''}>Land</span>
-                <span className={currentStep >= 4 ? 'text-inactive' : ''}>Files</span>
-                <span className={currentStep >= 5 ? 'text-inactive' : ''}>Preview</span>
+                <span className={currentStep >= 2 ? 'text-inactive' : ''}>Land</span>
+                <span className={currentStep >= 3 ? 'text-inactive' : ''}>Files</span>
+                <span className={currentStep >= 4 ? 'text-inactive' : ''}>Preview</span>
               </div>
             </div>
 
@@ -719,39 +723,12 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                   </div>
                 </div>
 
-                {/* STEP 2: APPLICANT */}
+                {/* STEP 2: LAND DETAILS */}
                 <div className={currentStep === 2 ? 'block space-y-7' : 'hidden'}>
-                  <div className="space-y-4">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="w-6 h-6 rounded-full bg-inactive text-white text-xs font-bold flex items-center justify-center">2</span>
-                      <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider">Applicant Details</h4>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                      <Field label={<>Phone Number <span className="text-red-500">*</span></>}>
-                        <input 
-                          id="phone" 
-                          type="tel" 
-                          value={app['phone'] || user?.phone || ''} 
-                          onChange={e => { setApp('phone', e.target.value); setIsDirty(true); }} 
-                          className={inputCls} 
-                          placeholder="Enter mobile number" 
-                        />
-                      </Field>
-                      {formConfig.applicant_fields.filter(f => f.enabled).map(field => (
-                        <Field key={field.id} label={<>{field.label} {field.required && <span className="text-red-500">*</span>}</>}>
-                          {renderDynamicInput(field, app, setApp)}
-                        </Field>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* STEP 3: LAND DETAILS */}
-                <div className={currentStep === 3 ? 'block space-y-7' : 'hidden'}>
                   <div className="space-y-4">
                     <div className="flex items-center justify-between mb-1">
                       <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded-full bg-inactive text-white text-xs font-bold flex items-center justify-center">3</span>
+                        <span className="w-6 h-6 rounded-full bg-inactive text-white text-xs font-bold flex items-center justify-center">2</span>
                         <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider">Land Details</h4>
                       </div>
                       <div className="flex gap-2">
@@ -834,11 +811,11 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                   </div>
                 </div>
 
-                {/* STEP 4: DOCUMENTS */}
-                <div className={currentStep === 4 ? 'block space-y-7' : 'hidden'}>
+                {/* STEP 3: DOCUMENTS */}
+                <div className={currentStep === 3 ? 'block space-y-7' : 'hidden'}>
                   <div className="space-y-4">
                     <div className="flex items-center gap-2 mb-1">
-                      <span className="w-6 h-6 rounded-full bg-inactive text-white text-xs font-bold flex items-center justify-center">4</span>
+                      <span className="w-6 h-6 rounded-full bg-inactive text-white text-xs font-bold flex items-center justify-center">3</span>
                       <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider">Supporting Documents</h4>
                     </div>
                     
@@ -892,10 +869,10 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                   </div>
                 </div>
 
-                {/* STEP 5: PREVIEW */}
-                <div className={currentStep === 5 ? 'block space-y-6' : 'hidden'}>
+                {/* STEP 4: PREVIEW */}
+                <div className={currentStep === 4 ? 'block space-y-6' : 'hidden'}>
                   <div className="flex items-center gap-2 mb-1">
-                    <span className="w-6 h-6 rounded-full bg-active text-white text-xs font-bold flex items-center justify-center">5</span>
+                    <span className="w-6 h-6 rounded-full bg-active text-white text-xs font-bold flex items-center justify-center">4</span>
                     <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider">Preview & Confirm</h4>
                   </div>
                   

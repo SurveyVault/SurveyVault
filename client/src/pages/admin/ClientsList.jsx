@@ -39,12 +39,19 @@ export default function AdminClients() {
   const [addError, setAddError] = useState('');
 
   useEffect(() => {
-    const q = query(collection(db, 'users'), where('role', '==', 'client'), orderBy('created_at', 'desc'), limit(limitCount));
-    const unsub = onSnapshot(q, (snap) => {
-      setClients(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-      setLoading(false);
-    });
-    return () => unsub();
+    let unsub;
+    const timer = setTimeout(() => {
+      const q = query(collection(db, 'users'), where('role', '==', 'client'), orderBy('created_at', 'desc'), limit(limitCount));
+      unsub = onSnapshot(q, (snap) => {
+        setClients(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        setLoading(false);
+      });
+    }, 50);
+
+    return () => {
+      clearTimeout(timer);
+      if (unsub) unsub();
+    };
   }, [limitCount]);
 
   const handleAddClient = async (e) => {
