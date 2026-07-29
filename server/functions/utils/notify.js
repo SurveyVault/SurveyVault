@@ -80,7 +80,7 @@ async function notify(db, {
  */
 async function notifyAdmins(db, params) {
   const adminsSnap = await db.collection('users')
-    .where('role', 'in', ['admin', 'subadmin'])
+    .where('role', '==', 'admin')
     .get();
   
   const adminIds = adminsSnap.docs.map(d => d.id);

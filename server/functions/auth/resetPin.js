@@ -56,18 +56,18 @@ exports.resetUserPIN = functions.region('asia-south1').https.onCall(async (data,
         // Find the synthetic email account used for PIN login
         const syntheticEmail = phoneToEmail(phone);
         const userRecord = await admin.auth().getUserByEmail(syntheticEmail);
-        const realUid = userRecord.uid;
+        const syntheticUid = userRecord.uid;
 
         // 1. Update Firebase Auth password for the synthetic email account
-        await admin.auth().updateUser(realUid, {
+        await admin.auth().updateUser(syntheticUid, {
             password: newPinHash
         });
 
-        // 2. Update Firestore pin_hash in both collections
-        await db.collection('auth_users').doc(phone).update({ pin_hash: newPinHash, uid: realUid });
-        await db.collection('users').doc(realUid).update({ pin_hash: newPinHash });
+        // 2. Update Firestore pin_hash in both collections using the CURRENT UID
+        await db.collection('auth_users').doc(phone).update({ pin_hash: newPinHash });
+        await db.collection('users').doc(emailAuthUid).update({ pin_hash: newPinHash });
 
-        console.log(`Successfully reset PIN for phone ${phone}, uid: ${realUid}`);
+        console.log(`Successfully reset PIN for phone ${phone}, syntheticUid: ${syntheticUid}, firestoreUid: ${emailAuthUid}`);
         return { success: true };
     } catch (err) {
         console.error('Failed to reset PIN:', err);
