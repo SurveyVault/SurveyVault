@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { db, storage, functions } from '../../services/firebase';
-import { doc, getDoc, updateDoc, collection, query, where, onSnapshot, deleteDoc, serverTimestamp, addDoc, getDocs, setDoc } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, collection, query, where, onSnapshot, deleteDoc, serverTimestamp, addDoc, getDocs, setDoc, orderBy, limit } from 'firebase/firestore';
 import { ref, deleteObject, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { getAuth } from 'firebase/auth';
 import { httpsCallable } from 'firebase/functions';
@@ -47,6 +47,7 @@ export default function ClientProfile({ isSubAdmin = false }) {
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [limitCount, setLimitCount] = useState(50);
 
   // Vault form state
   const [vaultAmount, setVaultAmount] = useState('');
@@ -109,7 +110,7 @@ export default function ClientProfile({ isSubAdmin = false }) {
     fetchClient();
 
     const unsubReqs = onSnapshot(
-      query(collection(db, 'service_requests'), where('client_id', '==', id)),
+      query(collection(db, 'service_requests'), where('client_id', '==', id), orderBy('created_at', 'desc'), limit(limitCount)),
       (snap) => {
         const reqs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         reqs.sort((a, b) => (b.created_at?.toMillis?.() || 0) - (a.created_at?.toMillis?.() || 0));
@@ -121,7 +122,7 @@ export default function ClientProfile({ isSubAdmin = false }) {
     let unsubInvs = () => {};
     if (!isSubAdmin) {
       unsubInvs = onSnapshot(
-        query(collection(db, 'invoices'), where('client_id', '==', id)),
+        query(collection(db, 'invoices'), where('client_id', '==', id), orderBy('created_at', 'desc'), limit(limitCount)),
         (snap) => {
           const invs = snap.docs.map(d => ({ invoice_id: d.id, ...d.data() }));
           invs.sort((a, b) => (b.created_at?.toMillis?.() || 0) - (a.created_at?.toMillis?.() || 0));
@@ -132,7 +133,7 @@ export default function ClientProfile({ isSubAdmin = false }) {
     }
 
     const unsubFiles = onSnapshot(
-      query(collection(db, 'files'), where('client_id', '==', id)),
+      query(collection(db, 'files'), where('client_id', '==', id), orderBy('timestamp', 'desc'), limit(limitCount)),
       (snap) => {
         const fs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         fs.sort((a, b) => (b.timestamp?.toMillis?.() || 0) - (a.timestamp?.toMillis?.() || 0));
@@ -153,7 +154,7 @@ export default function ClientProfile({ isSubAdmin = false }) {
     loadVault();
 
     return () => { unsubReqs(); unsubInvs(); unsubFiles(); };
-  }, [id, isSubAdmin]);
+  }, [id, isSubAdmin, limitCount]);
 
   const handleUpdateProfile = async (newStatus) => {
     const s = newStatus || status;
@@ -823,6 +824,14 @@ export default function ClientProfile({ isSubAdmin = false }) {
           {/* COMMUNICATIONS TAB */}
           {activeTab === 'communications' && (
             <AdminCommunicationsTab client={client} adminUser={adminUser} clientId={id} />
+          )}
+
+          {['documents', 'payments', 'requests'].includes(activeTab) && (
+            <div className="flex justify-center mt-8 pb-8">
+              <button onClick={() => setLimitCount(p => p + 50)} className="px-6 py-2.5 bg-muted text-foreground hover:bg-muted/80 rounded-xl font-bold text-sm transition-colors border border-border shadow-sm">
+                Load Older Records
+              </button>
+            </div>
           )}
 
         </div>

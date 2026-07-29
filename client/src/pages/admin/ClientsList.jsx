@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { db } from '../../services/firebase';
-import { collection, query, where, onSnapshot, doc, updateDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, doc, updateDoc, limit, orderBy } from 'firebase/firestore';
 import { Link, useNavigate } from 'react-router-dom';
 import { adminCreateClient } from '../../services/authService';
 import { Search, Plus, UserPlus, Phone, MessageSquare, X, Check, ArrowLeft } from 'lucide-react';
@@ -21,6 +21,7 @@ export default function AdminClients() {
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [limitCount, setLimitCount] = useState(100);
   const [selectedClients, setSelectedClients] = useState(new Set());
   const [bulkStatus, setBulkStatus] = useState('');
   const [updatingBulk, setUpdatingBulk] = useState(false);
@@ -38,13 +39,13 @@ export default function AdminClients() {
   const [addError, setAddError] = useState('');
 
   useEffect(() => {
-    const q = query(collection(db, 'users'), where('role', '==', 'client'));
+    const q = query(collection(db, 'users'), where('role', '==', 'client'), orderBy('created_at', 'desc'), limit(limitCount));
     const unsub = onSnapshot(q, (snap) => {
       setClients(snap.docs.map(d => ({ id: d.id, ...d.data() })));
       setLoading(false);
     });
     return () => unsub();
-  }, []);
+  }, [limitCount]);
 
   const handleAddClient = async (e) => {
     e.preventDefault();
@@ -151,6 +152,12 @@ export default function AdminClients() {
            </div>
          ))
         }
+      </div>
+
+      <div className="flex justify-center mt-8">
+        <button onClick={() => setLimitCount(p => p + 100)} className="px-6 py-2.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-xl font-bold text-sm transition-colors border border-slate-200 shadow-sm">
+          Load Older Clients
+        </button>
       </div>
 
       {/* MODALS - Fixed Centering */}

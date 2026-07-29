@@ -22,6 +22,7 @@ export default function Requests() {
   const [showModal, setShowModal] = useState(false);
   const [filter, setFilter] = useState('all');
   const [expandedReq, setExpandedReq] = useState(null);
+  const [limitCount, setLimitCount] = useState(50);
   
   // Date and sort filters
   const [fromDate, setFromDate] = useState('');
@@ -58,12 +59,12 @@ export default function Requests() {
 
   useEffect(() => {
     if (!user?.uid) return;
-    const unsub = subscribeToClientRequests(user.uid, (data) => {
+    const unsub = subscribeToClientRequests(user.uid, limitCount, (data) => {
       setRequests(data);
       setLoading(false);
     });
     return () => unsub();
-  }, [user?.uid]);
+  }, [user?.uid, limitCount]);
 
   const FILTERS = ['all', ...requestStatuses.map(s => s.id)];
   const filtered = requests.filter((r) => {
@@ -341,6 +342,13 @@ export default function Requests() {
           </AnimatePresence>
         </div>
       )}
+
+      {/* Load More */}
+      <div className="flex justify-center mt-8">
+        <button onClick={() => setLimitCount(p => p + 50)} className="px-6 py-2.5 bg-surface text-foreground hover:bg-muted border border-border rounded-xl font-bold text-sm transition-colors shadow-sm">
+          Load Older Requests
+        </button>
+      </div>
 
       {showModal && (
         <ServiceRequestModal

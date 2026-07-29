@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { db, functions, storage } from '../../services/firebase';
-import { collection, query, onSnapshot, updateDoc, doc, orderBy, addDoc, serverTimestamp, getDocs, deleteDoc, getDoc, where } from 'firebase/firestore';
+import { collection, query, onSnapshot, updateDoc, doc, orderBy, addDoc, serverTimestamp, getDocs, deleteDoc, getDoc, where, limit } from 'firebase/firestore';
 import { ref, deleteObject } from 'firebase/storage';
 import { httpsCallable } from 'firebase/functions';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
@@ -17,6 +17,7 @@ import { useNavigate } from 'react-router-dom';
 export default function AdminServiceRequests() {
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [limitCount, setLimitCount] = useState(100);
   const [servicesMap, setServicesMap] = useState({});
   const [updating, setUpdating] = useState(null);
   const [selectedRequest, setSelectedRequest] = useState(null);
@@ -134,7 +135,7 @@ export default function AdminServiceRequests() {
     };
     fetchConfig();
 
-    const q = query(collection(db, 'service_requests'), orderBy('created_at', 'desc'));
+    const q = query(collection(db, 'service_requests'), orderBy('created_at', 'desc'), limit(limitCount));
     const unsub = onSnapshot(q, (snap) => {
       setRequests(snap.docs.map(d => ({ id: d.id, ...d.data() })));
       setLoading(false);
@@ -148,7 +149,7 @@ export default function AdminServiceRequests() {
     });
 
     return () => unsub();
-  }, []);
+  }, [limitCount]);
 
   const processedRequests = React.useMemo(() => {
     let res = [...requests].filter(r => r.service_type !== 'call_experts' && r.serviceType !== 'call_experts');
@@ -256,6 +257,12 @@ export default function AdminServiceRequests() {
         {loading ? [...Array(6)].map((_, i) => <div key={i} className="h-40 bg-slate-100 rounded-3xl animate-pulse" />) :
          processedRequests.map(req => <RequestCard key={req.id} req={req} />)
         }
+      </div>
+
+      <div className="flex justify-center mt-8">
+        <button onClick={() => setLimitCount(p => p + 100)} className="px-6 py-2.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-xl font-bold text-sm transition-colors border border-slate-200 shadow-sm">
+          Load Older Requests
+        </button>
       </div>
 
       {/* Modal - Centered */}

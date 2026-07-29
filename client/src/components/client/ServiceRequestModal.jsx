@@ -92,8 +92,15 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        // Fetch Services
-        const snap = await getDocs(collection(db, 'services'));
+        // Fetch all required data concurrently
+        const [snap, formDoc, rulesSnap, paymentDoc] = await Promise.all([
+          getDocs(collection(db, 'services')),
+          getDoc(doc(db, 'settings', 'service_request_form')),
+          getDocs(collection(db, 'service_document_rules')),
+          getDoc(doc(db, 'settings', 'payment'))
+        ]);
+
+        // Process Services
         const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         const enabledServices = data.filter(s => s.enabled !== false).sort((a, b) => {
           if (a.order !== undefined && b.order !== undefined) return a.order - b.order;
@@ -101,19 +108,16 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         });
         setServices(enabledServices);
 
-        // Fetch Form Config
-        const formDoc = await getDoc(doc(db, 'settings', 'service_request_form'));
+        // Process Form Config
         if (formDoc.exists()) {
           setFormConfig(formDoc.data());
         }
 
-        // Fetch Document Rules
-        const rulesSnap = await getDocs(collection(db, 'service_document_rules'));
+        // Process Document Rules
         const rules = rulesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
         setDocumentRules(rules);
 
-        // Fetch Payment Config
-        const paymentDoc = await getDoc(doc(db, 'settings', 'payment'));
+        // Process Payment Config
         if (paymentDoc.exists()) {
           setPaymentConfig(paymentDoc.data());
         }

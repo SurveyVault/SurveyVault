@@ -1,6 +1,6 @@
 import {
   collection, query, where, onSnapshot, addDoc, getDocs,
-  orderBy, serverTimestamp, doc, runTransaction
+  orderBy, serverTimestamp, doc, runTransaction, limit
 } from 'firebase/firestore';
 import { db } from './firebase';
 
@@ -120,11 +120,12 @@ export const createServiceRequest = async ({
 };
 
 
-export const subscribeToClientRequests = (clientId, callback) => {
+export const subscribeToClientRequests = (clientId, limitCount = 50, callback) => {
   const q = query(
     collection(db, 'service_requests'),
     where('client_id', '==', clientId),
-    orderBy('created_at', 'desc')
+    orderBy('created_at', 'desc'),
+    limit(limitCount)
   );
   return onSnapshot(q, (snap) => {
     const requests = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
