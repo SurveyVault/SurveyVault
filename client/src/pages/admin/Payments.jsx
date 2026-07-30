@@ -39,6 +39,9 @@ export default function AdminPayments() {
   const [clearNote, setClearNote] = useState('');
   const [clearingId, setClearingId] = useState(null);
 
+  // Custom Payment Client ID
+  const [customClientId, setCustomClientId] = useState(`CUSTOM_${Date.now()}`);
+
   // Load Invoices
   useEffect(() => {
     const q = query(collection(db, 'invoices'), orderBy('created_at', 'desc'));
@@ -360,12 +363,13 @@ export default function AdminPayments() {
         {activeTab === 'custom_requests' && (
           <div className="max-w-4xl">
              <InvoiceGenerator 
-               clientId={`CUSTOM_${Date.now()}`} 
+               clientId={customClientId} 
                clientName="" 
                clientPhone="" 
                clientAddress="" 
                onCreated={() => {
                   alert('Custom payment request created successfully!');
+                  setCustomClientId(`CUSTOM_${Date.now()}`);
                   setActiveTab('invoices');
                }} 
              />
