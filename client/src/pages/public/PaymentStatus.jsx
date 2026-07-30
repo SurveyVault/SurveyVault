@@ -29,7 +29,7 @@ export default function PaymentStatus() {
         // we'll try the generic verifyPayment first. If the backend webhook already
         // verified it, this will just return { success: true, message: 'Already processed' }
         // or something similar.
-        const appId = import.meta.env.VITE_CASHFREE_APP_ID || "TEST11087924b0c6eb08a25c959a6e1b42978011";
+        const appId = import.meta.env.CASHFREE_APP_ID || import.meta.env.VITE_CASHFREE_APP_ID || "12930774796114f6be179a4a3a17703921";
         
         // We can just rely on the webhook doing the heavy lifting, but to show
         // instant feedback to the user on this page, we can poll Cashfree status directly or just wait.

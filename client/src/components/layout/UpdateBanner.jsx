@@ -11,7 +11,13 @@ export default function UpdateBanner() {
       setUpdateText(text);
       if (text) setIsDismissed(false); // Reset dismissal on new text
     });
-    return () => unsubscribe();
+    return () => {
+      try {
+        if (typeof unsubscribe === 'function') unsubscribe();
+      } catch (err) {
+        console.warn('Firestore unsubscribe warning:', err);
+      }
+    };
   }, []);
 
   if (!updateText || isDismissed) return null;

@@ -62,7 +62,7 @@ export default function PayInvoice() {
     setPayLoading(true);
     
     try {
-      const appId = import.meta.env.VITE_CASHFREE_APP_ID || "";
+      const appId = import.meta.env.CASHFREE_APP_ID || import.meta.env.VITE_CASHFREE_APP_ID || "12930774796114f6be179a4a3a17703921";
       const isProd = appId && !appId.startsWith("TEST");
       const cashfree = window.Cashfree({ mode: isProd ? "production" : "sandbox" });
       

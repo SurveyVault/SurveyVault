@@ -46,7 +46,7 @@ const getCashfreeInstance = async (mode = null) => {
   if (mode) {
     return window.Cashfree({ mode });
   }
-  const appId = import.meta.env.VITE_CASHFREE_APP_ID || "TEST11087924b0c6eb08a25c959a6e1b42978011";
+  const appId = import.meta.env.CASHFREE_APP_ID || import.meta.env.VITE_CASHFREE_APP_ID || "12930774796114f6be179a4a3a17703921";
   const isProd = appId && !appId.startsWith("TEST");
   return window.Cashfree({
     mode: isProd ? "production" : "sandbox"
