@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { initializeAuth, browserSessionPersistence, indexedDBLocalPersistence, browserPopupRedirectResolver } from 'firebase/auth';
-import { getFirestore, initializeFirestore, persistentLocalCache, persistentSingleTabManager } from 'firebase/firestore';
+import { getFirestore, initializeFirestore, persistentLocalCache, persistentSingleTabManager, persistentMultipleTabManager } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import { getFunctions, connectFunctionsEmulator } from 'firebase/functions';
 import { getAnalytics } from 'firebase/analytics';
@@ -18,16 +18,18 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 
-// Use indexedDB for Native Apps to survive backgrounding, browserSession for Web to logout on tab close
+// Use indexedDB to survive backgrounding on Native and to share auth state across tabs on Web
 export const auth = initializeAuth(app, {
-  persistence: Capacitor.isNativePlatform() ? indexedDBLocalPersistence : browserSessionPersistence,
+  persistence: indexedDBLocalPersistence,
   popupRedirectResolver: browserPopupRedirectResolver
 });
 
 // Use offline persistence for faster loads (WebSockets enabled by default)
 // Capacitor handles backgrounding poorly with multiple tab managers
 export const db = initializeFirestore(app, {
-  localCache: persistentLocalCache({ tabManager: persistentSingleTabManager() })
+  localCache: persistentLocalCache({ 
+    tabManager: Capacitor.isNativePlatform() ? persistentSingleTabManager() : persistentMultipleTabManager() 
+  })
 });
 export const storage = getStorage(app);
 

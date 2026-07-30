@@ -63,7 +63,6 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
       // auto expand the latest one if none expanded
       if (rs.length > 0) {
         setExpandedReqs(prev => Object.keys(prev).length === 0 ? { [rs[0].id]: true } : prev);
-        setActiveReqTab(prev => Object.keys(prev).length === 0 ? { [rs[0].id]: 'client_uploads' } : prev);
       }
     });
     const fileSub = onSnapshot(query(collection(db, 'files'), where('client_id', '==', clientId)), (snap) => {
@@ -76,7 +75,7 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
   }, [clientId, isSubAdmin]);
 
   const isRequestFullyPaid = (reqId) => {
-    const reqInvoices = invoices.filter(inv => inv.request_id === reqId);
+    const reqInvoices = invoices.filter(inv => inv.request_id === reqId || (inv.request_ids && inv.request_ids.includes(reqId)));
     if (reqInvoices.length === 0) return false;
     const hasFinal = reqInvoices.some(inv => inv.invoice_type === 'final' || inv.invoice_type === 'balance');
     const remainingDue = reqInvoices.reduce((sum, inv) => sum + ((inv.total_amount || 0) - (inv.advance_paid || inv.paid_amount || 0)), 0);

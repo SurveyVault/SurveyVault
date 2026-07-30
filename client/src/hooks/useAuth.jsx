@@ -140,7 +140,10 @@ export const AuthProvider = ({ children }) => {
           // Don't wipe 'user' yet if it exists in sessionStorage.
         }
       } else {
-        console.log('[Auth] onAuthStateChanged fired with null — keeping cached session if exists');
+        console.log('[Auth] onAuthStateChanged fired with null — clearing local session');
+        setUser(null);
+        sessionStorage.removeItem(SESSION_KEY);
+        sessionStorage.removeItem('sv_last_unlocked');
       }
 
       setLoading(false);
@@ -194,6 +197,7 @@ export const AuthProvider = ({ children }) => {
       }
 
       setUser(userData);
+      sessionStorage.setItem('sv_last_unlocked', Date.now().toString());
       return { success: true, role: userData.role };
     } catch (err) {
       const msg = err.message || 'Login failed. Please try again.';
@@ -211,6 +215,7 @@ export const AuthProvider = ({ children }) => {
       if (!userData) throw new Error('Account not found.');
       if (userData.status === 'blocked') throw new Error('Your account is blocked.');
       setUser(userData);
+      sessionStorage.setItem('sv_last_unlocked', Date.now().toString());
       return { success: true, role: userData.role };
     } catch (err) {
       const msg = err.message || 'OTP login failed. Please try again.';
@@ -228,6 +233,7 @@ export const AuthProvider = ({ children }) => {
       if (!userData) throw new Error('Account not found.');
       if (userData.status === 'blocked') throw new Error('Your account is blocked.');
       setUser(userData);
+      sessionStorage.setItem('sv_last_unlocked', Date.now().toString());
       return { success: true, role: userData.role };
     } catch (err) {
       const msg = err.message || 'Email OTP login failed. Please try again.';
@@ -268,6 +274,7 @@ export const AuthProvider = ({ children }) => {
       }
 
       setUser({ ...userData, uid });
+      sessionStorage.setItem('sv_last_unlocked', Date.now().toString());
       return { success: true, role: userData.role };
     } catch (err) {
       const msg = err.message || 'Signup failed. Please try again.';

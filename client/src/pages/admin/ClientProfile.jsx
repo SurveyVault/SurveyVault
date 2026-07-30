@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { db, storage, functions } from '../../services/firebase';
 import { doc, getDoc, updateDoc, collection, query, where, onSnapshot, deleteDoc, serverTimestamp, addDoc, getDocs, setDoc, orderBy, limit } from 'firebase/firestore';
 import { ref, deleteObject, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
@@ -34,9 +34,16 @@ export default function ClientProfile({ isSubAdmin = false }) {
     : ALL_TABS;
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const adminUser = getAuth().currentUser;
 
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState(location.state?.openInvoice ? 'payments' : 'overview');
+
+  useEffect(() => {
+    if (location.state?.openInvoice) {
+      window.history.replaceState({}, document.title);
+    }
+  }, [location.state]);
 
   const [client, setClient] = useState(null);
   const [requests, setRequests] = useState([]);
@@ -675,6 +682,7 @@ export default function ClientProfile({ isSubAdmin = false }) {
                     : ''
                 }
                 clientVaultBalance={client.vault_balance || 0}
+                prefillRequestIds={location.state?.prefillData?.from_request ? [location.state.prefillData.from_request] : []}
               />
             </div>
           )}

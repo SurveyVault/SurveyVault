@@ -23,7 +23,7 @@ function formatINR(amount) {
   }).format(amount || 0);
 }
 
-export default function InvoiceGenerator({ clientId, clientName, clientPhone, clientAddress, clientVaultBalance = 0, onCreated }) {
+export default function InvoiceGenerator({ clientId, clientName, clientPhone, clientAddress, clientVaultBalance = 0, onCreated, prefillRequestIds = [] }) {
   const navigate = useNavigate();
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -59,6 +59,27 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
   const [clearNote, setClearNote] = useState('');
   const [clearTarget, setClearTarget] = useState(null); // invoice object
   const [useVault, setUseVault] = useState(false);
+
+  // Link requests state
+  const [selectedRequests, setSelectedRequests] = useState(prefillRequestIds || []);
+  const [clientRequests, setClientRequests] = useState([]);
+
+  useEffect(() => {
+    if (prefillRequestIds && prefillRequestIds.length > 0) {
+      setSelectedRequests(prefillRequestIds);
+    }
+  }, [prefillRequestIds]);
+
+  useEffect(() => {
+    if (!clientId) return;
+    const q = query(collection(db, "service_requests"), where("client_id", "==", clientId));
+    const unsub = onSnapshot(q, (snap) => {
+      const reqs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      reqs.sort((a, b) => (b.created_at?.seconds || 0) - (a.created_at?.seconds || 0));
+      setClientRequests(reqs);
+    });
+    return unsub;
+  }, [clientId]);
 
   // Real-time invoice listener
   useEffect(() => {
@@ -132,6 +153,9 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
         client_phone: editPhone.trim() || '',
         client_address: editAddress.trim() || '',
         
+        request_ids: selectedRequests,
+        request_id: selectedRequests.length === 1 ? selectedRequests[0] : null,
+        
         items: cleanedItems,
         
         invoice_type: requestType === 'token' ? 'advance' : 'final',
@@ -170,6 +194,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
       setItems([{ id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0 }]);
       setTokenAmount('');
       setNotes('');
+      setSelectedRequests([]);
       setShowForm(false);
       onCreated?.();
     } catch (err) {
@@ -378,6 +403,34 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
               {/* Left Column: Form Elements */}
               <div className="space-y-6 xl:col-span-2">
                 
+                {/* Linked Surveys Selection */}
+                <div className="space-y-3 bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+                  <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider border-b border-slate-100 pb-2 mb-3">Linked Surveys (Optional)</h4>
+                  <div className="flex flex-col gap-2 max-h-40 overflow-y-auto">
+                    {clientRequests.length === 0 ? (
+                      <p className="text-xs text-slate-400">No surveys found for this client.</p>
+                    ) : (
+                      clientRequests.map(req => (
+                        <label key={req.id} className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer p-1 hover:bg-slate-50 rounded transition-colors">
+                          <input 
+                            type="checkbox" 
+                            checked={selectedRequests.includes(req.id)} 
+                            onChange={(e) => {
+                              if (e.target.checked) setSelectedRequests([...selectedRequests, req.id]);
+                              else setSelectedRequests(selectedRequests.filter(id => id !== req.id));
+                            }} 
+                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer" 
+                          />
+                          <span className="flex-1 truncate font-medium">{req.service_type || 'Service Request'} - {req.created_at?.toDate?.()?.toLocaleDateString()}</span>
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase ${req.status === 'pending' ? 'bg-orange-100 text-orange-700' : 'bg-blue-100 text-blue-700'}`}>
+                            {req.status}
+                          </span>
+                        </label>
+                      ))
+                    )}
+                  </div>
+                </div>
+
                 {/* Customer Details Editing */}
                 <div className="space-y-3 bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
                   <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider border-b border-slate-100 pb-2 mb-3">Customer Details</h4>
