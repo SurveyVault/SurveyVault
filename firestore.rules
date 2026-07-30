@@ -108,7 +108,7 @@ service cloud.firestore {
 
     // ── Files ─────────────────────────────────────────────────────────────────
     match /files/{fileId} {
-      allow read: if isAdmin() || isSubAdmin() || (isActiveUser(request.auth.uid) && isDataOwner(resource.data) && resource.data.get('visibility', 'client_visible') != 'admin_only');
+      allow read: if isAdmin() || isSubAdmin() || (isAuthenticated() && isDataOwner(resource.data) && resource.data.get('visibility', 'client_visible') != 'admin_only');
 
       allow create: if isAdmin() || isSubAdmin() ||
         isDataOwner(request.resource.data);

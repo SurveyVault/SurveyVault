@@ -60,8 +60,8 @@ exports.createOrder = async (data, context) => {
   }
 
   // 2. Credential guard
-  const appId = process.env.CASHFREE_APP_ID || "TEST11087924b0c6eb08a25c959a6e1b42978011";
-  const secretKey = process.env.CASHFREE_SECRET_KEY || "cfsk_ma_test_8e2905a6941a532b2a10636e54685139_e863aa90";
+  const appId = process.env.CASHFREE_APP_ID || "12930774796114f6be179a4a3a17703921";
+  const secretKey = process.env.CASHFREE_SECRET_KEY || "cfsk_ma_prod_4068e1f2bfde3ecc5face1daed767856_d3a3532b";
   
   const isProd = appId && !appId.startsWith("TEST");
   const baseUrl = isProd ? 'https://api.cashfree.com/pg' : 'https://sandbox.cashfree.com/pg';

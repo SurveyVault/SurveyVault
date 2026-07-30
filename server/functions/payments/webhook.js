@@ -16,7 +16,7 @@ exports.cashfreeWebhook = functions.region('asia-south1').https.onRequest(async 
     const rawBody = req.rawBody; // stringified body
     const signature = req.headers['x-webhook-signature'];
     const timestamp = req.headers['x-webhook-timestamp'];
-    const secretKey = process.env.CASHFREE_SECRET_KEY || "cfsk_ma_test_8e2905a6941a532b2a10636e54685139_e863aa90";
+    const secretKey = process.env.CASHFREE_SECRET_KEY || "cfsk_ma_prod_4068e1f2bfde3ecc5face1daed767856_d3a3532b";
 
     // 1. Verify Signature
     if (signature && timestamp) {
@@ -39,7 +39,7 @@ exports.cashfreeWebhook = functions.region('asia-south1').https.onRequest(async 
       const orderId = orderData.order_id;
       
       // Fetch full order details securely from Cashfree API
-      const appId = process.env.CASHFREE_APP_ID || "TEST11087924b0c6eb08a25c959a6e1b42978011";
+      const appId = process.env.CASHFREE_APP_ID || "12930774796114f6be179a4a3a17703921";
       const isProd = appId && !appId.startsWith("TEST");
       const baseUrl = isProd ? 'https://api.cashfree.com/pg' : 'https://sandbox.cashfree.com/pg';
       const response = await fetch(`${baseUrl}/orders/${orderId}`, {
