@@ -29,23 +29,39 @@ export default function PaymentStatus() {
         // we'll try the generic verifyPayment first. If the backend webhook already
         // verified it, this will just return { success: true, message: 'Already processed' }
         // or something similar.
-        const appId = import.meta.env.CASHFREE_APP_ID || import.meta.env.VITE_CASHFREE_APP_ID || "12930774796114f6be179a4a3a17703921";
+        const type = searchParams.get('type');
+        const id = searchParams.get('id');
+        const amount = searchParams.get('amount');
         
-        // We can just rely on the webhook doing the heavy lifting, but to show
-        // instant feedback to the user on this page, we can poll Cashfree status directly or just wait.
-        // For security, we'll just show success if order_id is present, but remind them 
-        // it may take a minute to reflect if the webhook is slightly delayed.
-        
-        // Give the webhook a few seconds to process if it hasn't already
-        setTimeout(() => {
+        let result;
+
+        if (type === 'invoice') {
+          if (!id) throw new Error('Invoice ID missing');
+          const verifyPayment = httpsCallable(functions, 'verifyPayment');
+          result = await verifyPayment({ order_id: orderId, invoice_id: id, amount_paid: Number(amount) });
+        } else if (type === 'token') {
+          const verifyPayment = httpsCallable(functions, 'verifyPayment');
+          result = await verifyPayment({ order_id: orderId, is_token: true });
+        } else if (type === 'vault') {
+          const verifyVaultPayment = httpsCallable(functions, 'verifyVaultPayment');
+          result = await verifyVaultPayment({ order_id: orderId, amount_paid: Number(amount) });
+        } else {
+           // Fallback to old timeout if no type is provided
+           await new Promise(resolve => setTimeout(resolve, 2000));
+           result = { data: { success: true } };
+        }
+
+        if (result.data && result.data.success) {
            setStatus('success');
-           setMessage('Payment processed successfully. Your account will be updated shortly.');
-        }, 2000);
+           setMessage('Payment processed successfully. Your account has been updated.');
+        } else {
+           throw new Error(result.data?.message || 'Verification returned failure.');
+        }
 
       } catch (err) {
         console.error("Payment status error:", err);
         setStatus('error');
-        setMessage('We could not verify your payment immediately. If money was deducted, it will be updated soon.');
+        setMessage(err.message || 'We could not verify your payment immediately. If money was deducted, it will be updated soon.');
       }
     };
 

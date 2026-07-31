@@ -9,7 +9,7 @@ import {
   LayoutDashboard, Layers, Folder, FileText, ClipboardList, 
   User as UserIcon, Link as LinkIcon, CalculatorIcon, Menu, Bell, 
   Map as MapIcon, ChevronLeft, LogOut, CheckCheck, X, PhoneCall,
-  ArrowLeft
+  ArrowLeft, Gift
 } from 'lucide-react';
 import UpdateBanner from './UpdateBanner';
 import useAuth from '../../hooks/useAuth';
@@ -24,6 +24,7 @@ const NAV = [
   { to: '/client/vault',      label: 'Vault',      labelTe: 'వాల్ట్',         icon: <Folder strokeWidth={2} className="w-5 h-5" /> }, // Vault uses folder/box
   { to: '/client/profile',    label: 'Profile',    labelTe: 'ప్రొఫైల్',        icon: <UserIcon strokeWidth={2} className="w-5 h-5" /> },
   { to: '/client/calculator', label: 'Calculator', labelTe: 'క్యాలిక్యులేటర్',   icon: <CalculatorIcon strokeWidth={2} className="w-5 h-5" /> },
+  { to: '/client/referrals',  label: 'Referrals',  labelTe: 'రిఫరల్స్',        icon: <Gift strokeWidth={2} className="w-5 h-5" /> },
   { to: '/client/govt-links', label: 'Govt Services', labelTe: 'ప్రభుత్వ సేవలు', icon: <LinkIcon strokeWidth={2} className="w-5 h-5" /> },
   { to: '/client/call-experts', label: 'Call Experts', labelTe: 'నిపుణులను పిలవండి', icon: <PhoneCall strokeWidth={2} className="w-5 h-5" /> },
 ];

@@ -7,7 +7,12 @@ const config: CapacitorConfig = {
   server: {
     androidScheme: 'https',
     cleartext: false,
-    hostname: 'thesurveyvault.com'
+    hostname: 'thesurveyvault.com',
+    allowNavigation: [
+      'payments.cashfree.com',
+      'api.cashfree.com',
+      'sandbox.cashfree.com'
+    ]
   },
   plugins: {
     SplashScreen: {
@@ -34,7 +39,8 @@ const config: CapacitorConfig = {
   },
   // Ensure Android status bar matches your brand color
   android: {
-    backgroundColor: "#af941eff"
+    backgroundColor: "#af941eff",
+    overrideUserAgent: "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36"
   }
 };
 

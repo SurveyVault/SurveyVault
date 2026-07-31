@@ -37,7 +37,7 @@ export default function Signup() {
   const navigate = useNavigate();
 
   const [step, setStep]   = useState(1); // 1: details, 2: OTP, 3: set PIN
-  const [form, setForm]   = useState({ phone: '', email: '' });
+  const [form, setForm]   = useState({ phone: '', email: '', referralCode: new URLSearchParams(window.location.search).get('ref') || '' });
   const [appDetails, setAppDetails] = useState({});
   const [dynamicFields, setDynamicFields] = useState([]);
   const [otp, setOtp]     = useState(['', '', '', '', '', '']);
@@ -240,7 +240,11 @@ export default function Signup() {
         email:   form.email.trim().toLowerCase(),
         phone:   form.phone,
         pinHash,
-        applicationDetails: appDetails
+        applicationDetails: appDetails,
+        referredBy: form.referralCode ? form.referralCode.toUpperCase() : null,
+        referralCode: form.phone,
+        hasTriggeredReferralReward: false,
+        totalPointsBalance: 0
       });
 
       // Send Welcome Email
@@ -372,6 +376,10 @@ export default function Signup() {
                       <span className="flex items-center px-3 bg-slate-50 border border-r-0 border-slate-200 rounded-l-lg text-slate-500 text-sm font-medium">+91</span>
                       <input type="tel" value={form.phone} onChange={(e) => { setError(''); setForm({ ...form, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }); }} placeholder="10-digit number" className="flex-1 bg-white border border-slate-200 rounded-r-lg px-3.5 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-sm" inputMode="numeric" autoComplete="tel" />
                     </div>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Referral Code (Optional)</label>
+                    <input type="text" value={form.referralCode} onChange={(e) => setForm({ ...form, referralCode: e.target.value.trim().toUpperCase() })} placeholder="Have a referral code? Enter it here" className="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-sm font-bold tracking-widest text-amber-700" />
                   </div>
                 </div>
 

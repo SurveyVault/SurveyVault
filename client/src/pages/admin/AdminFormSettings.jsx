@@ -29,6 +29,13 @@ export default function AdminFormSettings() {
   const [editStatus, setEditStatus] = useState(null);
   const [editDocRule, setEditDocRule] = useState(null);
 
+  const [referralConfig, setReferralConfig] = useState({
+    pointsPerReferral: 500,
+    expiryDurationMonths: 3,
+    conversionRateToCash: 1,
+    gifts: []
+  });
+
   const [paymentConfig, setPaymentConfig] = useState({
     use_global_token_amount: true,
     global_token_amount: 500,
@@ -42,7 +49,22 @@ export default function AdminFormSettings() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const formDoc = await getDoc(doc(db, 'settings', 'service_request_form'));
+      const [
+        formDoc,
+        paymentDoc,
+        referralDoc,
+        statusDoc,
+        svcSnap,
+        rulesSnap
+      ] = await Promise.all([
+        getDoc(doc(db, 'settings', 'service_request_form')),
+        getDoc(doc(db, 'settings', 'payment')),
+        getDoc(doc(db, 'settings', 'referrals')),
+        getDoc(doc(db, 'settings', 'request_statuses')),
+        getDocs(collection(db, 'services')),
+        getDocs(collection(db, 'service_document_rules'))
+      ]);
+
       if (formDoc.exists()) {
         const data = formDoc.data();
         setGlobalConfig({
@@ -52,16 +74,11 @@ export default function AdminFormSettings() {
         });
       }
 
-      const paymentDoc = await getDoc(doc(db, 'settings', 'payment'));
       if (paymentDoc.exists()) setPaymentConfig(paymentDoc.data());
-
-      const statusDoc = await getDoc(doc(db, 'settings', 'request_statuses'));
+      if (referralDoc.exists()) setReferralConfig(referralDoc.data());
       if (statusDoc.exists()) setRequestStatuses(statusDoc.data().statuses || []);
 
-      const svcSnap = await getDocs(collection(db, 'services'));
       setServices(svcSnap.docs.map(d => ({ id: d.id, ...d.data() })));
-
-      const rulesSnap = await getDocs(collection(db, 'service_document_rules'));
       setDocumentRules(rulesSnap.docs.map(d => ({ id: d.id, ...d.data() })));
     } catch (err) {
       console.error(err);
@@ -75,6 +92,7 @@ export default function AdminFormSettings() {
     try {
       await setDoc(doc(db, 'settings', 'service_request_form'), globalConfig);
       await setDoc(doc(db, 'settings', 'payment'), paymentConfig);
+      await setDoc(doc(db, 'settings', 'referrals'), referralConfig);
       // Let's ensure we also save statuses if they weren't saved inline, but they are.
       alert('Global configuration saved.');
     } catch (err) {
@@ -201,8 +219,8 @@ export default function AdminFormSettings() {
 
       {/* Tabs */}
       <div className="flex gap-1.5 p-1.5 bg-slate-100 rounded-2xl w-fit overflow-x-auto no-scrollbar max-w-full">
-        {['global', 'fields', 'documents', 'statuses'].map(t => (
-          <button key={t} onClick={() => setActiveTab(t)} className={`px-5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${activeTab === t ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>{t}</button>
+        {['global', 'fields', 'documents', 'statuses', 'referrals'].map(t => (
+          <button key={t} onClick={() => setActiveTab(t)} className={`shrink-0 whitespace-nowrap px-5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${activeTab === t ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>{t}</button>
         ))}
       </div>
 
@@ -322,6 +340,68 @@ export default function AdminFormSettings() {
              <button onClick={() => setEditStatus({ id: '', label: '', color: '#3b82f6', order: requestStatuses.length + 1, isNew: true })} className="p-6 border-2 border-dashed border-slate-200 rounded-2xl flex flex-col items-center justify-center text-slate-400 hover:border-amber-400 hover:text-amber-500 transition-all uppercase font-black text-xs tracking-widest gap-2">
                 <Plus size={24} /> New Status
              </button>
+          </div>
+        )}
+
+        {activeTab === 'referrals' && (
+          <div className="space-y-8 animate-fade-in">
+             <div className="space-y-6">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Points Per Referral</label>
+                    <input type="number" value={referralConfig.pointsPerReferral} onChange={e => setReferralConfig({...referralConfig, pointsPerReferral: Number(e.target.value)})} className="w-full p-4 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none font-bold" />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Expiry (Months)</label>
+                    <input type="number" value={referralConfig.expiryDurationMonths} onChange={e => setReferralConfig({...referralConfig, expiryDurationMonths: Number(e.target.value)})} className="w-full p-4 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none font-bold" />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Conversion (1 Point = ? Rs)</label>
+                    <input type="number" value={referralConfig.conversionRateToCash} onChange={e => setReferralConfig({...referralConfig, conversionRateToCash: Number(e.target.value)})} className="w-full p-4 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none font-bold" />
+                  </div>
+                </div>
+
+                <div className="pt-6 border-t border-slate-200">
+                  <div className="flex justify-between items-center mb-4">
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest">Gifts Configuration</label>
+                    <button onClick={() => setReferralConfig({...referralConfig, gifts: [...(referralConfig.gifts || []), { id: Date.now().toString(), name: '', pointsRequired: 0, imageUrl: '' }]})} className="text-[10px] font-black bg-blue-600 text-white px-3 py-1.5 rounded-lg uppercase tracking-widest">+ Add Gift</button>
+                  </div>
+                  <div className="space-y-4">
+                    {referralConfig.gifts && referralConfig.gifts.length === 0 && (
+                       <p className="text-sm text-slate-500 italic">No gifts added. Users will see "Admin will contact you" when redeeming as gift.</p>
+                    )}
+                    {referralConfig.gifts && referralConfig.gifts.map((gift, i) => (
+                      <div key={i} className="flex flex-col sm:flex-row gap-4 p-4 border border-slate-200 rounded-xl bg-slate-50 relative">
+                        <button onClick={() => setReferralConfig({...referralConfig, gifts: referralConfig.gifts.filter((_, idx) => idx !== i)})} className="absolute top-2 right-2 text-slate-400 hover:text-red-500"><X size={16}/></button>
+                        <div className="flex-1">
+                          <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Gift Name</label>
+                          <input type="text" value={gift.name} onChange={e => {
+                            const newGifts = [...referralConfig.gifts];
+                            newGifts[i].name = e.target.value;
+                            setReferralConfig({...referralConfig, gifts: newGifts});
+                          }} className="w-full p-2 border border-slate-200 rounded outline-none text-sm" placeholder="e.g. Amazon Voucher" />
+                        </div>
+                        <div className="w-32">
+                          <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Points Req</label>
+                          <input type="number" value={gift.pointsRequired} onChange={e => {
+                            const newGifts = [...referralConfig.gifts];
+                            newGifts[i].pointsRequired = Number(e.target.value);
+                            setReferralConfig({...referralConfig, gifts: newGifts});
+                          }} className="w-full p-2 border border-slate-200 rounded outline-none text-sm" />
+                        </div>
+                        <div className="flex-1">
+                          <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Image URL (Optional)</label>
+                          <input type="text" value={gift.imageUrl} onChange={e => {
+                            const newGifts = [...referralConfig.gifts];
+                            newGifts[i].imageUrl = e.target.value;
+                            setReferralConfig({...referralConfig, gifts: newGifts});
+                          }} className="w-full p-2 border border-slate-200 rounded outline-none text-sm" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+             </div>
           </div>
         )}
       </div>

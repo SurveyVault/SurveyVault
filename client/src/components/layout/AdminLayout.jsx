@@ -8,7 +8,7 @@ import {
   LayoutDashboard, Users, ClipboardList, CreditCard, Tag, 
   Settings, Link as LinkIcon, CalculatorIcon, Menu, Bell, 
   Map as MapIcon, ChevronLeft, LogOut, CheckCheck, X, PhoneCall,
-  ArrowLeft, Contact
+  ArrowLeft, Contact, Gift
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import UpdateBanner from './UpdateBanner';
@@ -22,6 +22,7 @@ const NAV = [
   { to: '/admin/requests', label: 'Service Requests', icon: <ClipboardList strokeWidth={2} className="w-4.5 h-4.5" /> },
   { to: '/admin/services', label: 'Manage Services', icon: <Settings strokeWidth={2} className="w-4.5 h-4.5" /> },
   { to: '/admin/form-settings', label: 'Form Settings', icon: <Settings strokeWidth={2} className="w-4.5 h-4.5" /> },
+  { to: '/admin/gift-requests', label: 'Gift Requests', icon: <Gift strokeWidth={2} className="w-4.5 h-4.5" /> },
   { to: '/admin/payments', label: 'Payments', icon: <CreditCard strokeWidth={2} className="w-4.5 h-4.5" /> },
   { to: '/admin/govt-links', label: 'Govt Services', icon: <LinkIcon strokeWidth={2} className="w-4.5 h-4.5" /> },
   { to: '/admin/call-experts', label: 'Call Experts', icon: <PhoneCall strokeWidth={2} className="w-4.5 h-4.5" /> },

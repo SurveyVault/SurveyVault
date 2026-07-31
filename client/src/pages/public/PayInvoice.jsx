@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams, useNavigate } from 'react-router-dom';
 import { httpsCallable } from 'firebase/functions';
 import { functions } from '../../services/firebase';
 import { formatCurrency, formatDate } from '../../utils/helpers';
 import { Shield, Loader2, CheckCircle, XCircle } from 'lucide-react';
 import { loadCashfreeScript } from '../../services/paymentService';
-
 export default function PayInvoice() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const [invoice, setInvoice] = useState(null);
   const [loading, setLoading] = useState(true);
   const [payLoading, setPayLoading] = useState(false);
@@ -15,6 +16,7 @@ export default function PayInvoice() {
   const [success, setSuccess] = useState(false);
   const [paymentSessionId, setPaymentSessionId] = useState(null);
   const [orderId, setOrderId] = useState(null);
+  const [paymentLink, setPaymentLink] = useState(null);
   
   // Track if we auto-launched
   const [hasAutoLaunched, setHasAutoLaunched] = useState(false);
@@ -23,6 +25,21 @@ export default function PayInvoice() {
     const fetchAndInitialize = async () => {
       try {
         setLoading(true);
+        
+        const returnOrderId = searchParams.get('order_id');
+        if (returnOrderId) {
+           // Verify returning payment
+           const verifyPayment = httpsCallable(functions, 'verifyPayment');
+           await verifyPayment({
+             order_id: returnOrderId,
+             invoice_id: id
+           });
+           setSuccess(true);
+           setInvoice({ id, status: 'paid', balance_due: 0 }); // Mock minimal state for success UI
+           setLoading(false);
+           return;
+        }
+
         // Load Cashfree SDK immediately
         const isLoaded = await loadCashfreeScript();
         if (!isLoaded) {
@@ -30,15 +47,28 @@ export default function PayInvoice() {
         }
 
         // Call the secure cloud function to fetch invoice and generate session
+        const returnUrl = `${window.location.origin}/pay/${id}?order_id={order_id}`;
         const createOrder = httpsCallable(functions, 'createOrder');
-        const { data } = await createOrder({ invoice_id: id });
+        const { data } = await createOrder({ 
+           invoice_id: id,
+           return_url: returnUrl 
+        });
         
         if (data.invoiceData) {
           setInvoice({ id, ...data.invoiceData });
         }
         
+        
         setPaymentSessionId(data.payment_session_id);
         setOrderId(data.order_id);
+        
+        const appId = import.meta.env.CASHFREE_APP_ID || import.meta.env.VITE_CASHFREE_APP_ID || "12930774796114f6be179a4a3a17703921";
+        const isProd = appId && !appId.startsWith("TEST");
+        const fallbackLink = isProd 
+          ? `https://payments.cashfree.com/order/#${data.payment_session_id}`
+          : `https://sandbox.cashfree.com/pg/order/#${data.payment_session_id}`;
+        
+        setPaymentLink(data.payment_link || fallbackLink);
 
       } catch (err) {
         console.error(err);
@@ -57,18 +87,20 @@ export default function PayInvoice() {
   }, [id]);
 
   const handlePay = async () => {
-    if (!paymentSessionId || !window.Cashfree) return;
+    if ((!paymentSessionId && !paymentLink) || (!window.Cashfree && !paymentLink)) return;
     
     setPayLoading(true);
     
     try {
+      const isMobile = window.innerWidth <= 768 || /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+      
       const appId = import.meta.env.CASHFREE_APP_ID || import.meta.env.VITE_CASHFREE_APP_ID || "12930774796114f6be179a4a3a17703921";
       const isProd = appId && !appId.startsWith("TEST");
       const cashfree = window.Cashfree({ mode: isProd ? "production" : "sandbox" });
       
       const checkoutOptions = {
         paymentSessionId: paymentSessionId,
-        redirectTarget: "_modal"
+        redirectTarget: isMobile ? "_self" : "_modal"
       };
 
       cashfree.checkout(checkoutOptions).then(async (result) => {
@@ -128,7 +160,7 @@ export default function PayInvoice() {
           </div>
           <h2 className="text-xl font-bold text-slate-800 mb-2">Access Denied</h2>
           <p className="text-slate-600 text-sm mb-6">{error}</p>
-          <button onClick={() => window.location.reload()} className="px-6 py-2 bg-slate-100 text-slate-700 font-bold rounded-xl hover:bg-slate-200">
+          <button onClick={() => navigate(`/pay/${id}`, { replace: true })} className="px-6 py-2 bg-slate-100 text-slate-700 font-bold rounded-xl hover:bg-slate-200">
             Try Again
           </button>
         </div>

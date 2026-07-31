@@ -110,7 +110,8 @@ const setupPaymentMonitor = async (verifyPayload, onSuccessCallback, verifyFunct
       isComplete = true;
       if (appListener) appListener.remove();
     },
-    isComplete: () => isComplete
+    isComplete: () => isComplete,
+    checkPayment
   };
 };
 
@@ -133,15 +134,8 @@ export const initializePayment = async (invoice, user, onSuccess, onError) => {
       receipt: invoice.id || invoice.invoice_id,
       client_id: user.uid,
       phone: safePhone,
-      return_url: `https://thesurveyvault.com/payment-status?order_id={order_id}`
+      return_url: `https://thesurveyvault.com/payment-status?order_id={order_id}&type=invoice&id=${invoice.id || invoice.invoice_id}&amount=${amountToPay}`
     });
-
-    const cashfree = await getCashfreeInstance(orderData.environment);
-
-    const checkoutOptions = {
-      paymentSessionId: orderData.payment_session_id,
-      redirectTarget: "_modal"
-    };
 
     monitor = await setupPaymentMonitor({
       order_id: orderData.order_id,
@@ -151,6 +145,14 @@ export const initializePayment = async (invoice, user, onSuccess, onError) => {
     }, () => {
       if (onSuccess) onSuccess();
     });
+
+    const isMobile = window.innerWidth <= 768 || /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    const cashfree = await getCashfreeInstance(orderData.environment);
+    
+    const checkoutOptions = {
+      paymentSessionId: orderData.payment_session_id,
+      redirectTarget: isMobile ? "_self" : "_modal"
+    };
 
     cashfree.checkout(checkoutOptions).then(async (result) => {
       if (result.error) {
@@ -192,15 +194,8 @@ export const initializeTokenPayment = async (amount, user, onSuccess, onError) =
       receipt: 'token_payment',
       client_id: user.uid,
       phone: safePhone,
-      return_url: `https://thesurveyvault.com/payment-status?order_id={order_id}`
+      return_url: `https://thesurveyvault.com/payment-status?order_id={order_id}&type=token`
     });
-
-    const cashfree = await getCashfreeInstance(orderData.environment);
-
-    const checkoutOptions = {
-      paymentSessionId: orderData.payment_session_id,
-      redirectTarget: "_modal"
-    };
 
     monitor = await setupPaymentMonitor({
       order_id: orderData.order_id,
@@ -213,6 +208,14 @@ export const initializeTokenPayment = async (amount, user, onSuccess, onError) =
         signature: "cashfree_verified"
       });
     });
+
+    const isMobile = window.innerWidth <= 768 || /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    const cashfree = await getCashfreeInstance(orderData.environment);
+    
+    const checkoutOptions = {
+      paymentSessionId: orderData.payment_session_id,
+      redirectTarget: isMobile ? "_self" : "_modal"
+    };
 
     cashfree.checkout(checkoutOptions).then(async (result) => {
       if (result.error) {
@@ -257,15 +260,8 @@ export const initializeVaultPayment = async (amount, user, onSuccess, onError) =
       receipt: 'vault_topup',
       client_id: user.uid,
       phone: safePhone,
-      return_url: `https://thesurveyvault.com/payment-status?order_id={order_id}`
+      return_url: `https://thesurveyvault.com/payment-status?order_id={order_id}&type=vault&amount=${amount}`
     });
-
-    const cashfree = await getCashfreeInstance(orderData.environment);
-
-    const checkoutOptions = {
-      paymentSessionId: orderData.payment_session_id,
-      redirectTarget: "_modal"
-    };
 
     monitor = await setupPaymentMonitor({
       order_id: orderData.order_id,
@@ -273,6 +269,14 @@ export const initializeVaultPayment = async (amount, user, onSuccess, onError) =
     }, () => {
       if (onSuccess) onSuccess();
     }, 'verifyVaultPayment');
+
+    const isMobile = window.innerWidth <= 768 || /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    const cashfree = await getCashfreeInstance(orderData.environment);
+    
+    const checkoutOptions = {
+      paymentSessionId: orderData.payment_session_id,
+      redirectTarget: isMobile ? "_self" : "_modal"
+    };
 
     cashfree.checkout(checkoutOptions).then(async (result) => {
       if (result.error) {

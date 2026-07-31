@@ -129,7 +129,7 @@ export default function AdminClients() {
       <div className="space-y-4">
         <div className="flex gap-1.5 p-1.5 bg-slate-100 rounded-2xl w-fit overflow-x-auto no-scrollbar max-w-full">
           {['all', 'pending', 'new', 'in-progress', 'active', 'inactive', 'blocked', 'rejected'].map(f => (
-            <button key={f} onClick={() => setFilter(f)} className={`px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${filter === f ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>{f}</button>
+            <button key={f} onClick={() => setFilter(f)} className={`shrink-0 whitespace-nowrap px-5 py-2 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${filter === f ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>{f}</button>
           ))}
         </div>
         <div className="relative">
