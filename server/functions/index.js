@@ -79,3 +79,7 @@ exports.resetUserPIN = resetUserPIN;
 // ── Email Trigger Functions ───────────────────────────────────────────────────
 const { onMailCreate } = require('./email/onMailCreate');
 exports.onMailCreate = onMailCreate;
+
+// ── Referral Functions ───────────────────────────────────────────────────────
+const { redeemPoints } = require('./referrals/redeemPoints');
+exports.redeemPoints = functions.region('asia-south1').https.onCall(redeemPoints);

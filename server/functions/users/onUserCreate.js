@@ -2,7 +2,7 @@ const functions = require('firebase-functions');
 const admin = require('firebase-admin');
 const axios = require('axios');
 
-const { notifyAdmins } = require('../utils/notify');
+const { notifyAdmins, notify } = require('../utils/notify');
 
 const db = admin.firestore();
 
@@ -55,5 +55,39 @@ exports.onUserCreate = functions.firestore
       console.log('Admin notifications (Push + Email) queued via notify helper.');
     } catch (err) {
       console.error('Error creating admin notification:', err);
+    }
+
+    // --- Create Pending Referral Record ---
+    if (userData.referredBy) {
+      try {
+        const referrersSnapshot = await db.collection('users')
+          .where('referralCode', '==', userData.referredBy)
+          .limit(1)
+          .get();
+
+        if (!referrersSnapshot.empty) {
+          const referrerDoc = referrersSnapshot.docs[0];
+          await db.collection('referrals').add({
+            referrerId: referrerDoc.id,
+            refereeId: context.params.userId,
+            refereeName: userName,
+            status: 'pending',
+            pointsGranted: 0,
+            createdAt: admin.firestore.FieldValue.serverTimestamp()
+          });
+          console.log(`Created pending referral record for referrer ${referrerDoc.id}`);
+
+          // Send notification to referrer
+          await notify(db, {
+            userIds: [referrerDoc.id],
+            title: 'New Referral Signup! 🎉',
+            message: `${userName} just signed up using your link! You will earn points once they complete their first service request.`,
+            type: 'referral_signup',
+            link: '/client/referrals'
+          });
+        }
+      } catch (err) {
+        console.error('Error creating pending referral:', err);
+      }
     }
   });

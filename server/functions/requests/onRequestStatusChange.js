@@ -2,6 +2,7 @@ const functions = require('firebase-functions');
 const admin = require('firebase-admin');
 const { notify } = require('../utils/notify');
 const { requestApprovedTemplate, requestRejectedTemplate, surveyCompletedTemplate } = require('../email/templates');
+const { handleReferralReward } = require('../utils/referrals');
 
 const db = admin.firestore();
 
@@ -33,6 +34,12 @@ exports.onRequestStatusChange = functions.firestore
           title = `Survey Completed - ${requestNumber}`;
           message = `Your survey for request ${requestNumber} has been completed.`;
           htmlContent = surveyCompletedTemplate(requestNumber);
+          
+          try {
+            await handleReferralReward(afterData.client_id, requestId);
+          } catch (e) {
+            console.error('Referral reward error:', e);
+          }
         } else if (afterData.status === 'in_progress') {
           title = `Service Request In Progress - ${requestNumber}`;
           message = `Your service request ${requestNumber} is now in progress.`;

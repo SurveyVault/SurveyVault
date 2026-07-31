@@ -121,6 +121,7 @@ exports.createOrder = async (data, context) => {
     return {
       order_id: result.order_id,
       payment_session_id: result.payment_session_id,
+      payment_link: result.payment_link || (isProd ? `https://payments.cashfree.com/order/#${result.payment_session_id}` : `https://sandbox.cashfree.com/pg/order/#${result.payment_session_id}`),
       environment: isProd ? 'production' : 'sandbox',
       invoiceData: invoiceData ? { ...invoiceData } : null // Send safe data back if needed
     };
