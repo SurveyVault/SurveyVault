@@ -21,11 +21,24 @@ if (fs.existsSync(pluginPath)) {
         }`;
 
     content = content.replace(oldCode, newCode);
-    fs.writeFileSync(pluginPath, content);
-    console.log('SharePlugin.java patched successfully.');
-  } else {
-    console.log('SharePlugin.java already patched or incompatible version.');
+    console.log('SharePlugin.java load() method patched successfully.');
   }
+
+  // Patch the share() method to fix the Android 14 PendingIntent FLAG_MUTABLE crash
+  if (content.includes('PendingIntent pi = PendingIntent.getBroadcast(getContext(), 0, new Intent(Intent.EXTRA_CHOSEN_COMPONENT), flags);')) {
+    console.log('Patching SharePlugin.java share() method for Android 14 FLAG_MUTABLE crash...');
+    
+    const oldShareCode = `            PendingIntent pi = PendingIntent.getBroadcast(getContext(), 0, new Intent(Intent.EXTRA_CHOSEN_COMPONENT), flags);`;
+    const newShareCode = `            Intent actionIntent = new Intent(Intent.EXTRA_CHOSEN_COMPONENT);
+            actionIntent.setPackage(getContext().getPackageName());
+            PendingIntent pi = PendingIntent.getBroadcast(getContext(), 0, actionIntent, flags);
+            /* Patched by SurveyVault for Android 14+ */`;
+
+    content = content.replace(oldShareCode, newShareCode);
+    console.log('SharePlugin.java share() method patched successfully.');
+  }
+
+  fs.writeFileSync(pluginPath, content);
 } else {
   console.error('Could not find SharePlugin.java at:', pluginPath);
 }

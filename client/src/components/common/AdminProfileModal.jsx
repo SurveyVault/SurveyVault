@@ -1,8 +1,30 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { collection, query, where, getDocs } from 'firebase/firestore';
+import { db } from '../../services/firebase';
 
 const ADMIN_PHONE = import.meta.env.VITE_ADMIN_PHONE || '9494466849';
 
 export default function AdminProfileModal({ onClose }) {
+  const [adminPhoto, setAdminPhoto] = useState(null);
+
+  useEffect(() => {
+    const fetchAdminPhoto = async () => {
+      try {
+        const q = query(collection(db, 'users'), where('phone', '==', ADMIN_PHONE));
+        const snapshot = await getDocs(q);
+        if (!snapshot.empty) {
+          const adminDoc = snapshot.docs[0].data();
+          if (adminDoc.photo_url) {
+            setAdminPhoto(adminDoc.photo_url);
+          }
+        }
+      } catch (err) {
+        console.error('Error fetching admin photo:', err);
+      }
+    };
+    fetchAdminPhoto();
+  }, []);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="bg-surface border border-border w-full max-w-md rounded-3xl overflow-hidden shadow-2xl relative animate-in zoom-in-95 duration-200">
@@ -22,12 +44,16 @@ export default function AdminProfileModal({ onClose }) {
         <div className="px-6 pb-6 relative">
           {/* Avatar */}
           <div className="absolute -top-16 left-6">
-            <div className="w-28 h-28 rounded-2xl border-4 border-surface bg-muted overflow-hidden shadow-lg">
-              <img
-                src="https://ui-avatars.com/api/?name=Admin&background=0f172a&color=fff&size=256"
-                alt="Admin"
-                className="w-full h-full object-cover"
-              />
+            <div className="w-28 h-28 rounded-2xl border-4 border-surface bg-muted overflow-hidden shadow-lg flex items-center justify-center text-3xl">
+              {adminPhoto ? (
+                <img
+                  src={adminPhoto}
+                  alt="Admin"
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span className="text-muted-foreground">👤</span>
+              )}
             </div>
           </div>
 

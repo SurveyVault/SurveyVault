@@ -4,6 +4,10 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../services/firebase';
 import { QRCodeSVG } from 'qrcode.react';
 import numWords from 'num-words';
+import { Capacitor } from '@capacitor/core';
+import { Filesystem, Directory } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
+import html2pdf from 'html2pdf.js';
 
 // Utility for precise currency formatting without symbol
 const fmt = (num) => Number(num || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -16,6 +20,7 @@ export default function InvoicePrint() {
   
   const [invoice, setInvoice] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [isPrinting, setIsPrinting] = useState(false);
 
   useEffect(() => {
     const fetchInvoice = async () => {
@@ -66,6 +71,52 @@ export default function InvoicePrint() {
   // Dates
   const invoiceDate = invoice.created_at?.toDate?.()?.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) || "—";
 
+  const handlePrint = async () => {
+    if (Capacitor.getPlatform() === 'web') {
+      window.print();
+      return;
+    }
+
+    setIsPrinting(true);
+    try {
+      const element = document.getElementById('invoice-content');
+      if (!element) throw new Error('Invoice content not found');
+      
+      const fileName = `Invoice_${invoice.invoice_id || invoice.id.slice(0,8).toUpperCase()}.pdf`;
+      const opt = {
+        margin: 0,
+        filename: fileName,
+        image: { type: 'jpeg', quality: 0.98 },
+        html2canvas: { scale: 2, useCORS: true },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+      };
+
+      const pdfBase64 = await html2pdf().set(opt).from(element).outputPdf('datauristring');
+      
+      // html2pdf outputs data:application/pdf;filename=generated.pdf;base64,....
+      const base64Data = pdfBase64.split(',')[1];
+      
+      const savedFile = await Filesystem.writeFile({
+        path: fileName,
+        data: base64Data,
+        directory: Directory.Cache
+      });
+      
+      await Share.share({
+        title: 'Invoice',
+        text: 'Here is your invoice from Bharat Land Surveyors.',
+        url: savedFile.uri,
+        dialogTitle: 'Share or Download Invoice'
+      });
+      
+    } catch (err) {
+      console.error('Print error:', err);
+      alert('Failed to generate PDF. Please try again.');
+    } finally {
+      setIsPrinting(false);
+    }
+  };
+
   return (
     <div className="bg-gray-100 min-h-screen py-8 flex justify-center print:bg-white print:py-0 print:m-0">
       <style>{`
@@ -76,7 +127,7 @@ export default function InvoicePrint() {
       `}</style>
 
       {/* Floating Action Bar (Hidden when printing) */}
-      <div className="fixed top-4 right-4 flex gap-4 print:hidden z-50">
+      <div className="fixed top-4 right-4 flex gap-4 print:hidden z-50" data-html2canvas-ignore="true">
         <button 
           onClick={() => {
             if (window.history.length > 1) {
@@ -90,16 +141,17 @@ export default function InvoicePrint() {
           Back
         </button>
         <button 
-          onClick={() => window.print()} 
-          className="px-6 py-2.5 bg-blue-600 text-white text-sm font-bold rounded-lg shadow-lg hover:bg-blue-700 transition-colors"
+          onClick={handlePrint} 
+          disabled={isPrinting}
+          className="px-6 py-2.5 bg-blue-600 text-white text-sm font-bold rounded-lg shadow-lg hover:bg-blue-700 transition-colors disabled:opacity-50"
         >
-          Print Invoice
+          {isPrinting ? 'Generating...' : 'Print Invoice'}
         </button>
       </div>
 
       {/* A4 Paper Container Wrapper for Mobile */}
       <div className="w-full overflow-x-auto pb-8 print:overflow-visible print:pb-0">
-        <div className="w-[210mm] min-w-[210mm] h-[297mm] mx-auto overflow-hidden box-border bg-white text-black font-sans text-[11px] leading-snug border-2 border-black print:border-0 relative flex flex-col">
+        <div id="invoice-content" className="w-[210mm] min-w-[210mm] h-[297mm] mx-auto overflow-hidden box-border bg-white text-black font-sans text-[11px] leading-snug border-2 border-black print:border-0 relative flex flex-col">
         {/* Top Header Row */}
         <div className="flex justify-between items-center px-4 py-2 border-b-2 border-black font-bold text-blue-500 tracking-widest text-xs uppercase">
           <div className="flex-1 text-center pl-32">

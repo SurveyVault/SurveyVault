@@ -24,6 +24,12 @@
     min-width: 0;
   }
 
+  /* Hide the reCAPTCHA badge as it covers UI elements on mobile */
+  .grecaptcha-badge {
+    visibility: hidden !important;
+    display: none !important;
+  }
+
   /* Force word-break on all text to prevent overflow */
   p, span, h1, h2, h3, h4, h5, h6, td, th, label, a {
     overflow-wrap: break-word;
