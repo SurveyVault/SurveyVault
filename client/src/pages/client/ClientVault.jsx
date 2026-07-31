@@ -22,6 +22,7 @@ export default function ClientVault() {
   const [loading, setLoading] = useState(true);
 
   const [showModal, setShowModal] = useState(false);
+  const [minTopup, setMinTopup] = useState(500);
   const [amount, setAmount] = useState('500');
   const [processing, setProcessing] = useState(false);
   
@@ -59,18 +60,27 @@ export default function ClientVault() {
         setWalletDiscount(docSnap.data().discount_percentage);
       }
     });
+
+    const unsubPaymentSettings = onSnapshot(doc(db, 'settings', 'payment'), (docSnap) => {
+      if (docSnap.exists() && docSnap.data().min_wallet_topup !== undefined) {
+        setMinTopup(docSnap.data().min_wallet_topup);
+        // Only update input if it hasn't been touched or is less than new min
+        setAmount(prev => Number(prev) < docSnap.data().min_wallet_topup ? String(docSnap.data().min_wallet_topup) : prev);
+      }
+    });
     
     return () => {
       unsubTx();
       unsubInv();
       unsubSettings();
+      unsubPaymentSettings();
     };
   }, [user]);
 
   const handleAddFunds = async (e) => {
     e.preventDefault();
     const addAmount = Number(amount);
-    if (addAmount < 500) return alert('Minimum amount is ₹500');
+    if (addAmount < minTopup) return alert(`Minimum amount is ₹${minTopup}`);
 
     setProcessing(true);
     
@@ -79,7 +89,7 @@ export default function ClientVault() {
       user,
       () => {
         setShowModal(false);
-        setAmount('500');
+        setAmount(String(minTopup));
         alert(`Successfully added ₹${addAmount.toLocaleString('en-IN')} to your Wallet!`);
         setProcessing(false);
       },
@@ -564,18 +574,18 @@ export default function ClientVault() {
                     <input
                       type="number"
                       required
-                      min="500"
+                      min={minTopup}
                       value={amount}
                       onChange={(e) => setAmount(e.target.value)}
                       disabled={processing}
                       className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 text-lg font-bold text-slate-900 disabled:opacity-50"
                     />
                   </div>
-                  <p className="text-xs text-slate-500 mt-2">Minimum top up amount is ₹500.</p>
+                  <p className="text-xs text-slate-500 mt-2">Minimum top up amount is ₹{minTopup}.</p>
                 </div>
                 
                 <div className="flex gap-2">
-                  {[500, 1000, 2000, 5000].map(val => (
+                  {[minTopup, minTopup * 2, minTopup * 4, minTopup * 10].map(val => (
                     <button
                       key={val}
                       type="button"

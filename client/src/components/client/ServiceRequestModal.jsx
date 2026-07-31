@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { createServiceRequest } from '../../services/requestService';
 import { db, storage } from '../../services/firebase';
-import { doc, updateDoc, collection, getDocs, getDoc } from 'firebase/firestore';
+import { doc, updateDoc, collection, getDocs, getDoc, onSnapshot } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { initializePayment, payViaWallet } from '../../services/paymentService';
 import { processVaultTransaction } from '../../services/vaultService'; // Keep for now in case it's used elsewhere in the file
@@ -93,10 +93,9 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     const fetchData = async () => {
       try {
         // Fetch all required data concurrently
-        const [snap, formDoc, rulesSnap, paymentDoc] = await Promise.all([
+        const [snap, formDoc, paymentDoc] = await Promise.all([
           getDocs(collection(db, 'services')),
           getDoc(doc(db, 'settings', 'service_request_form')),
-          getDocs(collection(db, 'service_document_rules')),
           getDoc(doc(db, 'settings', 'payment'))
         ]);
 
@@ -124,10 +123,6 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
           setFormConfig(config);
         }
 
-        // Process Document Rules
-        const rules = rulesSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-        setDocumentRules(rules);
-
         // Process Payment Config
         if (paymentDoc.exists()) {
           setPaymentConfig(paymentDoc.data());
@@ -138,6 +133,12 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
       }
     };
     fetchData();
+
+    const unsubRules = onSnapshot(collection(db, 'service_document_rules'), (snap) => {
+      setDocumentRules(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+
+    return () => unsubRules();
   }, []);
 
   const draftKey = `draft_service_request_${user?.uid || 'guest'}`;
@@ -267,9 +268,24 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
       }
     } else if (currentStep === 3) {
       // Validate dynamic Document Rules
-      const serviceRules = documentRules.find(r => r.id === serviceType)?.rules || [];
-      for (const rule of serviceRules) {
-        if (rule.required && (!categoryFiles[rule.id] || categoryFiles[rule.id].length === 0)) {
+      let serviceRules = [];
+      const specificRuleDoc = documentRules.find(r => r.id === serviceType);
+      
+      if (specificRuleDoc) {
+        serviceRules = specificRuleDoc.rules || [];
+      } else {
+        const globalRuleDoc = documentRules.find(r => r.id === 'global');
+        if (globalRuleDoc) {
+          serviceRules = globalRuleDoc.rules || [];
+        } else {
+          serviceRules = DOCUMENT_CATEGORIES;
+        }
+      }
+
+      for (let i = 0; i < serviceRules.length; i++) {
+        const rule = serviceRules[i];
+        const ruleId = rule.id || String(i);
+        if (rule.required && (!categoryFiles[ruleId] || categoryFiles[ruleId].length === 0)) {
           return setError(`Please upload required document: ${rule.label}`);
         }
       }
@@ -463,8 +479,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
          await updateDoc(doc(db, 'users', user.uid), {
            name: clientName,
            applicationDetails: app,
-           locationDetails: loc,
-           status: 'in-progress'
+           locationDetails: loc
          });
          await updateDoc(doc(db, 'service_requests', resultData.req_doc_id), {
            status: 'pending'
@@ -574,8 +589,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
       const updateData = {
         name: clientName,
         applicationDetails: app,
-        locationDetails: loc,
-        status: 'in-progress'
+        locationDetails: loc
       };
       
       if (serviceType === 'call_experts') {
@@ -820,10 +834,15 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                     </div>
                     
                     <div className="space-y-3">
-                      {(documentRules.find(r => r.id === serviceType)?.rules?.length > 0 
-                          ? documentRules.find(r => r.id === serviceType).rules 
-                          : DOCUMENT_CATEGORIES
-                      ).map((rule, idx) => {
+                      {(() => {
+                          const specificRuleDoc = documentRules.find(r => r.id === serviceType);
+                          if (specificRuleDoc) return specificRuleDoc.rules || [];
+                          
+                          const globalRuleDoc = documentRules.find(r => r.id === 'global');
+                          if (globalRuleDoc) return globalRuleDoc.rules || [];
+
+                          return DOCUMENT_CATEGORIES;
+                      })().map((rule, idx) => {
                         const ruleId = rule.id || String(idx);
                         const accept = rule.accepts || rule.accept || '*';
                         const uploadedFiles = categoryFiles[ruleId] || [];

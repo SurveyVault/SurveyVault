@@ -204,7 +204,17 @@ export default function DocumentManager({ clientId, readOnly = false, isAdmin = 
         accept={activeCategory ? DOCUMENT_CATEGORIES.find(c => c.id === activeCategory)?.accepts : '*'}
       />
 
-      {DOCUMENT_CATEGORIES.map(category => {
+      {(() => {
+        const activeCategories = [...DOCUMENT_CATEGORIES];
+        const uploadedCatIds = [...new Set(files.map(f => f.category))];
+        
+        uploadedCatIds.forEach(catId => {
+           if (!activeCategories.find(c => c.id === catId)) {
+              activeCategories.push({ id: catId, label: catId, accepts: '*' });
+           }
+        });
+        return activeCategories;
+      })().map(category => {
         const categoryFiles = files
           .filter(f => f.category === category.id)
           .sort((a, b) => {
@@ -213,7 +223,9 @@ export default function DocumentManager({ clientId, readOnly = false, isAdmin = 
             return tA - tB; // oldest → lowest version number
           });
         const isUploading    = uploading[category.id];
-        const badgeClass     = BADGE_COLORS[category.color] || BADGE_COLORS.slate;
+        const badgeClass     = category.color ? BADGE_COLORS[category.color] : BADGE_COLORS.slate;
+
+        if (categoryFiles.length === 0 && readOnly) return null;
 
         return (
           <div key={category.id}

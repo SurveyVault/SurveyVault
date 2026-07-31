@@ -19,23 +19,7 @@ function AppContent() {
   const { loading, user } = useAuth();
   console.log(`[TRACE] AppContent: loading=${loading}, user=${user?.uid || 'null'}`);
 
-  const [isLocked, setIsLocked] = useState(() => {
-    const svUser = sessionStorage.getItem('sv_user');
-    if (!svUser) {
-      console.log('[TRACE] AppContent Init: No sv_user in sessionStorage, not locked');
-      return false;
-    }
-
-    // Check if unlocked recently (30 min grace period on web reloads)
-    const lastUnlocked = sessionStorage.getItem('sv_last_unlocked');
-    const isGracePeriod = lastUnlocked && (Date.now() - parseInt(lastUnlocked, 10) < 30 * 60 * 1000);
-    console.log(`[TRACE] AppContent Init: sv_user exists, lastUnlocked=${lastUnlocked}, isGracePeriod=${isGracePeriod}`);
-
-    if (isGracePeriod) {
-      return false;
-    }
-    return true;
-  });
+  const [isLocked, setIsLocked] = useState(false);
 
   useEffect(() => {
     console.log(`[TRACE] AppContent Effect: loading=${loading}`);

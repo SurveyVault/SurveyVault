@@ -3,7 +3,7 @@ import { useOutletContext, useNavigate } from 'react-router-dom';
 import { updateUserProfile, updateUserIdentifiers } from '../../services/userService';
 import { getStatusConfig, formatDate } from '../../utils/helpers';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { doc, updateDoc, getDoc } from 'firebase/firestore';
+import { doc, updateDoc, getDoc, deleteField } from 'firebase/firestore';
 import { storage, db } from '../../services/firebase';
 import ClientDataTabs from '../../components/shared/ClientDataTabs';
 import { updatePIN, updatePinHashInFirestore, sendOTP, verifyOTP } from '../../services/authService';
@@ -246,6 +246,7 @@ export default function Profile() {
   const [editing, setEditing] = useState(false);
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState(null);
+  const [deleteImage, setDeleteImage] = useState(false);
   const [biometricAvailable, setBiometricAvailable] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
   const [appLockEnabled, setAppLockEnabled] = useState(() => {
@@ -290,6 +291,7 @@ export default function Profile() {
     });
     setAppDetails(user.applicationDetails || {});
     setImagePreview(user.photo_url || null);
+    setDeleteImage(false);
     if (!user.profile_completed) setEditing(true);
 
     // Check biometric availability and status
@@ -342,6 +344,7 @@ export default function Profile() {
     if (file) {
       setImageFile(file);
       setImagePreview(URL.createObjectURL(file));
+      setDeleteImage(false);
     }
   };
 
@@ -368,13 +371,15 @@ export default function Profile() {
 
         await uploadBytes(fileRef, uploadData, { contentType: imageFile.type || 'application/octet-stream' });
         photo_url = await getDownloadURL(fileRef);
+      } else if (deleteImage) {
+        photo_url = deleteField();
       }
 
       // Only include defined, non-empty fields
       const updatePayload = { name: form.name.trim(), applicationDetails: appDetails };
       if (form.name_telugu?.trim()) updatePayload.name_telugu = form.name_telugu.trim();
       if (form.email?.trim() !== undefined) updatePayload.email = form.email.trim();
-      if (photo_url) updatePayload.photo_url = photo_url;
+      if (imageFile || deleteImage) updatePayload.photo_url = photo_url;
 
       await updateUserProfile(user.uid, updatePayload);
       showToast('success', 'Profile saved successfully!');
@@ -482,8 +487,15 @@ export default function Profile() {
               </div>
               {editing && (
                 <button type="button" onClick={() => fileInputRef.current?.click()}
-                  className="absolute bottom-0 right-0 w-7 h-7 bg-primary text-primary-foreground rounded-full flex items-center justify-center shadow-md hover:bg-primary/90 transition-colors border-2 border-surface">
+                  className="absolute bottom-0 right-0 w-7 h-7 bg-primary text-primary-foreground rounded-full flex items-center justify-center shadow-md hover:bg-primary/90 transition-colors border-2 border-surface z-10">
                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                </button>
+              )}
+              {editing && imagePreview && (
+                <button type="button" onClick={() => { setImageFile(null); setImagePreview(null); setDeleteImage(true); }}
+                  className="absolute top-0 right-0 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center shadow-md hover:bg-red-600 transition-colors border-2 border-surface z-10"
+                  title="Remove photo">
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" /></svg>
                 </button>
               )}
               <input type="file" accept="image/*" ref={fileInputRef} onChange={handleImageChange} className="hidden" />

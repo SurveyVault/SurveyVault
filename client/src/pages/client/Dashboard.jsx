@@ -33,7 +33,7 @@ export default function Dashboard() {
     unsubInv = subscribeToClientInvoices(user.uid, (data) => {
       if (active) setInvoices(data);
     });
-    unsubReq = subscribeToClientRequests(user.uid, (data) => {
+    unsubReq = subscribeToClientRequests(user.uid, 50, (data) => {
       if (active) setRequests(data);
     });
     

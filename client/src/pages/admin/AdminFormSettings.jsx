@@ -5,6 +5,7 @@ import { Plus, Edit2, Trash2, Save, X, Settings as SettingsIcon, ArrowLeft } fro
 import Button from '../../components/common/Button';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
+import { DOCUMENT_CATEGORIES } from '../../components/shared/DocumentManager';
 
 export default function AdminFormSettings() {
   const [activeTab, setActiveTab] = useState('global'); // global, fields, documents, statuses
@@ -30,7 +31,8 @@ export default function AdminFormSettings() {
 
   const [paymentConfig, setPaymentConfig] = useState({
     use_global_token_amount: true,
-    global_token_amount: 500
+    global_token_amount: 500,
+    min_wallet_topup: 500
   });
 
   useEffect(() => {
@@ -213,10 +215,18 @@ export default function AdminFormSettings() {
                   <span className="text-2xl font-bold text-slate-400">₹</span>
                   <input type="number" value={paymentConfig.global_token_amount} onChange={e => setPaymentConfig({...paymentConfig, global_token_amount: Number(e.target.value)})} className="bg-transparent text-2xl font-black text-slate-900 outline-none w-full" />
                 </div>
-                <label className="flex items-center gap-3 cursor-pointer select-none mt-4">
+                <label className="flex items-center gap-3 cursor-pointer select-none mt-4 mb-6">
                   <input type="checkbox" checked={paymentConfig.use_global_token_amount} onChange={e => setPaymentConfig({...paymentConfig, use_global_token_amount: e.target.checked})} className="w-5 h-5 rounded text-amber-500" />
                   <span className="text-sm font-bold text-slate-700 uppercase">Override Service-Specific Rates</span>
                 </label>
+
+                <div className="pt-6 border-t border-slate-200">
+                  <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest">Minimum Wallet Top-up Amount</label>
+                  <div className="flex items-center bg-slate-50 border border-slate-200 rounded-2xl p-5 gap-5 focus-within:bg-white focus-within:border-amber-400 transition-all max-w-md mt-2">
+                    <span className="text-2xl font-bold text-slate-400">₹</span>
+                    <input type="number" value={paymentConfig.min_wallet_topup !== undefined ? paymentConfig.min_wallet_topup : 500} onChange={e => setPaymentConfig({...paymentConfig, min_wallet_topup: e.target.value === '' ? '' : Number(e.target.value)})} className="bg-transparent text-2xl font-black text-slate-900 outline-none w-full" />
+                  </div>
+                </div>
              </div>
           </div>
         )}
@@ -249,6 +259,31 @@ export default function AdminFormSettings() {
 
         {activeTab === 'documents' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-fade-in">
+            {/* Global Default Document Rules */}
+            <div className="p-5 border border-amber-200 rounded-2xl bg-amber-50/30 flex flex-col justify-between md:col-span-2">
+              <div className="mb-4">
+                <h3 className="font-bold text-amber-900">Global / Default Documents</h3>
+                <p className="text-xs text-amber-700 mt-1">These documents will be requested for any service that doesn't have specific rules defined below.</p>
+                <div className="flex flex-wrap gap-1.5 mt-3">
+                  {(() => {
+                     const globalRule = documentRules.find(r => r.id === 'global');
+                     if (!globalRule) return <span className="text-[10px] text-amber-600/70 italic">Will use system defaults. Modify rules to override.</span>;
+                     if (globalRule.rules.length === 0) return <span className="text-[10px] text-amber-600/70 italic">No global rules.</span>;
+                     return globalRule.rules.map((r, i) => (
+                        <span key={i} className={`text-[9px] font-bold px-2 py-1 rounded border uppercase ${r.required ? 'bg-amber-100 text-amber-700 border-amber-300' : 'bg-white text-slate-500'}`}>{r.label}</span>
+                     ));
+                  })()}
+                </div>
+              </div>
+              <button onClick={() => {
+                const existing = documentRules.find(r => r.id === 'global')?.rules;
+                let rulesToEdit = [];
+                if (existing && existing.length > 0) rulesToEdit = existing;
+                else rulesToEdit = DOCUMENT_CATEGORIES.map(c => ({ id: c.id, label: c.label, accepts: c.accepts, required: false }));
+                setEditDocRule({ id: 'global', serviceName: 'Global Defaults', rules: rulesToEdit });
+              }} className="w-full py-2 bg-white border border-amber-200 rounded-xl text-xs font-bold text-amber-700 hover:bg-amber-50 transition-colors uppercase tracking-widest">Modify Global Rules</button>
+            </div>
+
             {services.map(svc => {
               const rule = documentRules.find(r => r.id === svc.id) || { rules: [] };
               return (
@@ -400,25 +435,73 @@ export default function AdminFormSettings() {
                        <div className="pr-8">
                          <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Document Name</label>
                          <input value={r.label} onChange={e => {
-                           const copy = [...editDocRule.rules]; copy[i].label = e.target.value; setEditDocRule({...editDocRule, rules: copy});
+                           const copy = [...editDocRule.rules]; 
+                           copy[i] = { ...copy[i], label: e.target.value }; 
+                           setEditDocRule({...editDocRule, rules: copy});
                          }} placeholder="e.g. Aadhar Card" className="w-full p-2.5 text-xs font-bold border border-slate-200 rounded-xl outline-none focus:border-amber-400 bg-white" />
                        </div>
 
                        <div className="flex flex-col sm:flex-row sm:items-end gap-3">
                          <div className="flex-1">
                            <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Accepted File Types</label>
-                           <select value={r.accepts} onChange={e => {
-                             const copy = [...editDocRule.rules]; copy[i].accepts = e.target.value; setEditDocRule({...editDocRule, rules: copy});
-                           }} className="w-full p-2.5 text-xs font-mono border border-slate-200 rounded-xl outline-none focus:border-amber-400 bg-white">
-                             <option value="*">Any File (*)</option>
-                             <option value="image/*">Images Only</option>
-                             <option value=".pdf">PDFs Only</option>
-                             <option value="image/*,.pdf">Images & PDFs</option>
-                           </select>
+                           <div className="flex flex-wrap gap-1.5">
+                              {[
+                                { label: 'Any (*)', value: '*' },
+                                { label: 'Images', value: 'image/*' },
+                                { label: 'Video', value: 'video/*' },
+                                { label: 'PDF', value: '.pdf' },
+                                { label: 'Word', value: '.doc,.docx' },
+                                { label: 'Excel', value: '.xls,.xlsx' },
+                                { label: 'DWG', value: '.dwg' },
+                                { label: 'DXF', value: '.dxf' },
+                                { label: 'KML', value: '.kml' }
+                              ].map(opt => {
+                                const currentAccepts = r.accepts ? r.accepts.split(',').map(s => s.trim()) : ['*'];
+                                let isSelected = false;
+                                if (opt.value === '*') isSelected = currentAccepts.includes('*') || currentAccepts.length === 0;
+                                else {
+                                  // For complex values like '.doc,.docx', check if all parts are in currentAccepts
+                                  const parts = opt.value.split(',');
+                                  isSelected = parts.every(p => currentAccepts.includes(p)) && !currentAccepts.includes('*');
+                                }
+                                
+                                return (
+                                  <button
+                                    key={opt.value}
+                                    type="button"
+                                    onClick={() => {
+                                      let newAccepts = [...currentAccepts];
+                                      if (opt.value === '*') {
+                                        newAccepts = ['*'];
+                                      } else {
+                                        // Remove '*' if it exists
+                                        newAccepts = newAccepts.filter(a => a !== '*');
+                                        const parts = opt.value.split(',');
+                                        
+                                        if (isSelected) {
+                                          newAccepts = newAccepts.filter(a => !parts.includes(a));
+                                          if (newAccepts.length === 0) newAccepts = ['*'];
+                                        } else {
+                                          newAccepts = [...newAccepts, ...parts];
+                                        }
+                                      }
+                                      const copy = [...editDocRule.rules];
+                                      copy[i].accepts = Array.from(new Set(newAccepts)).join(',');
+                                      setEditDocRule({...editDocRule, rules: copy});
+                                    }}
+                                    className={`px-2 py-1 text-[10px] font-bold rounded-lg border transition-colors ${isSelected ? 'bg-amber-100 border-amber-300 text-amber-800' : 'bg-white border-slate-200 text-slate-500 hover:border-amber-200'}`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                );
+                              })}
+                           </div>
                          </div>
                          <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer sm:pb-2.5">
                            <input type="checkbox" checked={r.required} onChange={e => {
-                              const copy = [...editDocRule.rules]; copy[i].required = e.target.checked; setEditDocRule({...editDocRule, rules: copy});
+                              const copy = [...editDocRule.rules]; 
+                              copy[i] = { ...copy[i], required: e.target.checked }; 
+                              setEditDocRule({...editDocRule, rules: copy});
                            }} className="w-5 h-5 rounded text-amber-500" /> Mandatory
                          </label>
                        </div>

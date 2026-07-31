@@ -53,6 +53,7 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
   const fileInputRef = useRef(null);
   const activeUploadContextRef = useRef(null);
   const [activeUploadContext, setActiveUploadContext] = useState(null); // { reqId, catId }
+  const [documentRules, setDocumentRules] = useState([]);
 
   useEffect(() => {
     if (!clientId) return;
@@ -71,7 +72,12 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
     const invSub = isSubAdmin ? () => {} : onSnapshot(query(collection(db, 'invoices'), where('client_id', '==', clientId)), (snap) => {
       setInvoices(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     });
-    return () => { reqSub(); fileSub(); invSub(); };
+    
+    const unsubRules = onSnapshot(collection(db, 'service_document_rules'), (snap) => {
+      setDocumentRules(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    });
+    
+    return () => { reqSub(); fileSub(); invSub(); unsubRules(); };
   }, [clientId, isSubAdmin]);
 
   const isRequestFullyPaid = (reqId) => {
@@ -235,11 +241,31 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
 
                   <div className="p-4 bg-muted/10">
                     <div className="space-y-4">
-                      {DOCUMENT_CATEGORIES.map(category => {
+                      {(() => {
+                        let activeCategories = [];
+                        const svcRules = documentRules.find(r => r.id === req.service_type)?.rules;
+                        const globalRules = documentRules.find(r => r.id === 'global')?.rules;
+                        
+                        if (svcRules && svcRules.length > 0) activeCategories = [...svcRules];
+                        else if (globalRules && globalRules.length > 0) activeCategories = [...globalRules];
+                        else activeCategories = [...DOCUMENT_CATEGORIES];
+                        
+                        const allReqFiles = activeTab === 'client_uploads' ? clientUploads : adminUploads;
+                        const uploadedCatIds = [...new Set(allReqFiles.map(f => f.category))];
+                        
+                        uploadedCatIds.forEach(catId => {
+                           if (!activeCategories.find(c => c.id === catId)) {
+                              const oldCat = DOCUMENT_CATEGORIES.find(c => c.id === catId);
+                              activeCategories.push(oldCat || { id: catId, label: catId, accepts: '*' });
+                           }
+                        });
+                        
+                        return activeCategories;
+                      })().map(category => {
                         const catFiles = (activeTab === 'client_uploads' ? clientUploads : adminUploads).filter(f => f.category === category.id).sort((a,b) => (b.version_number || 0) - (a.version_number || 0));
                         const uploadKey = req.id + '_' + category.id;
                         const isUp = uploading[uploadKey];
-                        const badgeClass = BADGE_COLORS[category.color] || BADGE_COLORS.slate;
+                        const badgeClass = category.color ? BADGE_COLORS[category.color] : BADGE_COLORS.slate;
 
                         if (catFiles.length === 0 && readOnly) return null;
 
