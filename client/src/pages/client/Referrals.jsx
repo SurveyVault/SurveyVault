@@ -29,13 +29,17 @@ export default function Referrals() {
       const confSnap = await getDoc(doc(db, 'settings', 'referrals'));
       if (confSnap.exists()) setConfig(confSnap.data());
 
-      const txQ = query(collection(db, 'point_transactions'), where('userId', '==', user.uid), orderBy('createdAt', 'desc'));
+      const txQ = query(collection(db, 'point_transactions'), where('userId', '==', user.uid));
       const txSnap = await getDocs(txQ);
-      setTransactions(txSnap.docs.map(d => ({ id: d.id, ...d.data() })));
+      const txData = txSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+      txData.sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0));
+      setTransactions(txData);
 
-      const refQ = query(collection(db, 'referrals'), where('referrerId', '==', user.uid), orderBy('createdAt', 'desc'));
+      const refQ = query(collection(db, 'referrals'), where('referrerId', '==', user.uid));
       const refSnap = await getDocs(refQ);
-      setReferrals(refSnap.docs.map(d => ({ id: d.id, ...d.data() })));
+      const refData = refSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+      refData.sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0));
+      setReferrals(refData);
     } catch (err) {
       console.error(err);
     } finally {
