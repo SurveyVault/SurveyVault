@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { db } from '../../services/firebase';
-import { collection, query, where, onSnapshot, doc, updateDoc, limit, orderBy } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, doc, getDoc, updateDoc, limit, orderBy } from 'firebase/firestore';
 import { Link, useNavigate } from 'react-router-dom';
 import { adminCreateClient } from '../../services/authService';
 import { Search, Plus, UserPlus, Phone, MessageSquare, X, Check, ArrowLeft } from 'lucide-react';
@@ -34,7 +34,9 @@ export default function AdminClients() {
 
   // Modal State
   const [showAddModal, setShowAddModal] = useState(false);
-  const [addForm, setAddForm] = useState({ name: '', phone: '', email: '' });
+  const [addForm, setAddForm] = useState({ name: '', phone: '', email: '', referralCode: '' });
+  const [appDetails, setAppDetails] = useState({});
+  const [dynamicFields, setDynamicFields] = useState([]);
   const [addLoading, setAddLoading] = useState(false);
   const [addError, setAddError] = useState('');
 
@@ -48,6 +50,19 @@ export default function AdminClients() {
       });
     }, 50);
 
+    const fetchFields = async () => {
+      try {
+        const formDoc = await getDoc(doc(db, 'settings', 'service_request_form'));
+        if (formDoc.exists()) {
+          const fields = formDoc.data().applicant_fields || [];
+          setDynamicFields(fields.filter(f => f.enabled));
+        }
+      } catch (err) {
+        console.error("Failed to fetch applicant fields", err);
+      }
+    };
+    fetchFields();
+
     return () => {
       clearTimeout(timer);
       if (unsub) unsub();
@@ -60,15 +75,31 @@ export default function AdminClients() {
     if (!/^\d{10}$/.test(addForm.phone)) {
       return setAddError('Please enter a valid 10-digit mobile number.');
     }
-    if (!addForm.name.trim()) {
+    
+    // Name will come from appDetails if dynamic fields are present, but if not we fallback to addForm.name
+    const nameField = dynamicFields.find(f => f.label.toLowerCase().includes('name') || f.id.toLowerCase().includes('name'));
+    const applicantName = nameField ? appDetails[nameField.id] : addForm.name;
+    
+    if (!applicantName || !applicantName.trim()) {
       return setAddError('Please enter a name.');
+    }
+
+    if (addForm.email && !/^\S+@\S+\.\S+$/.test(addForm.email)) {
+      return setAddError('Please enter a valid email address.');
+    }
+
+    for (const field of dynamicFields) {
+      if (field.required && !appDetails[field.id]) {
+        return setAddError(`Please fill the required field: ${field.label}`);
+      }
     }
 
     setAddLoading(true);
     try {
-      await adminCreateClient(addForm.name.trim(), addForm.phone, addForm.email);
+      await adminCreateClient(applicantName.trim(), addForm.phone, addForm.email, appDetails, addForm.referralCode);
       setShowAddModal(false);
-      setAddForm({ name: '', phone: '', email: '' });
+      setAddForm({ name: '', phone: '', email: '', referralCode: '' });
+      setAppDetails({});
     } catch (err) {
       console.error(err);
       setAddError(err.message || 'Failed to create client.');
@@ -177,11 +208,19 @@ export default function AdminClients() {
                    <button onClick={() => setShowAddModal(false)} className="text-slate-400"><X size={20}/></button>
                 </div>
                 <form onSubmit={handleAddClient} className="p-6 space-y-5">
-                   <div className="space-y-4">
-                      <div>
-                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Applicant Name</label>
-                        <input required value={addForm.name} onChange={e => setAddForm({...addForm, name: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none" />
-                      </div>
+                   {addError && (
+                     <div className="p-3 bg-red-50 text-red-600 text-xs font-semibold rounded-xl border border-red-100">
+                       {addError}
+                     </div>
+                   )}
+                   <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-2 no-scrollbar">
+                      {/* Name - only show if there's no dynamic name field */}
+                      {!dynamicFields.some(f => f.label.toLowerCase().includes('name') || f.id.toLowerCase().includes('name')) && (
+                        <div>
+                          <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Applicant Name</label>
+                          <input required value={addForm.name} onChange={e => setAddForm({...addForm, name: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none" />
+                        </div>
+                      )}
                       <div>
                         <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Phone Number</label>
                         <div className="flex">
@@ -189,6 +228,58 @@ export default function AdminClients() {
                            <input required type="tel" value={addForm.phone} onChange={e => setAddForm({...addForm, phone: e.target.value.replace(/\D/g, '').slice(0, 10)})} className="flex-1 p-3 border border-slate-200 rounded-r-xl bg-slate-50 focus:bg-white outline-none font-bold" placeholder="9876543210" />
                         </div>
                       </div>
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Email Address</label>
+                        <input type="email" value={addForm.email} onChange={e => setAddForm({...addForm, email: e.target.value.toLowerCase().trim()})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none" placeholder="client@example.com" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Referral Code (Optional)</label>
+                        <input type="text" value={addForm.referralCode} onChange={e => setAddForm({...addForm, referralCode: e.target.value.trim().toUpperCase()})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none text-amber-700 font-bold" placeholder="Enter referral code" />
+                      </div>
+                      
+                      {/* Dynamic Fields */}
+                      {dynamicFields.map(field => {
+                        const val = appDetails[field.id] || '';
+                        const onChange = (e) => setAppDetails(p => ({ ...p, [field.id]: e.target.value }));
+                        return (
+                          <div key={field.id}>
+                            <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                              {field.label} {field.required && <span className="text-red-500">*</span>}
+                            </label>
+                            {field.type === 'select' || field.id === 'gender' || field.id === 'relationship' || field.label?.toLowerCase().includes('relationship') ? (
+                              <select 
+                                value={val} 
+                                onChange={onChange} 
+                                className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none"
+                              >
+                                <option value="">Select...</option>
+                                {(field.options?.length > 0 ? field.options : (
+                                  field.id === 'gender' ? ['Male', 'Female', 'Others'] :
+                                  ['Son of', 'Care of', 'Daughter of', 'Wife of', 'Husband of']
+                                )).map(opt => (
+                                  <option key={opt} value={opt}>{opt}</option>
+                                ))}
+                              </select>
+                            ) : field.type === 'textarea' ? (
+                              <textarea
+                                value={val}
+                                onChange={onChange}
+                                rows={2}
+                                placeholder={field.label}
+                                className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none resize-none"
+                              />
+                            ) : (
+                              <input
+                                type={field.type || 'text'}
+                                value={val}
+                                onChange={onChange}
+                                placeholder={field.label}
+                                className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none"
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
                    </div>
                    <button type="submit" disabled={addLoading} className="w-full bg-slate-900 text-white font-black py-4 rounded-2xl shadow-lg shadow-slate-900/10 uppercase tracking-widest disabled:opacity-50">
                       {addLoading ? 'Initializing...' : 'Confirm Registration'}

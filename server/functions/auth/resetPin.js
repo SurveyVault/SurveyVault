@@ -53,21 +53,37 @@ exports.resetUserPIN = functions.region('asia-south1').https.onCall(async (data,
     }
 
     try {
-        // Find the synthetic email account used for PIN login
+        // Find or create the synthetic email account used for PIN login
         const syntheticEmail = phoneToEmail(phone);
-        const userRecord = await admin.auth().getUserByEmail(syntheticEmail);
-        const syntheticUid = userRecord.uid;
-
-        // 1. Update Firebase Auth password for the synthetic email account
-        await admin.auth().updateUser(syntheticUid, {
-            password: newPinHash
-        });
+        
+        try {
+            // Attempt to update the user account (it exists if they just logged in via custom token)
+            await admin.auth().updateUser(emailAuthUid, {
+                email: syntheticEmail,
+                password: newPinHash
+            });
+        } catch (authErr) {
+            if (authErr.code === 'auth/user-not-found') {
+                // Create the user if they somehow don't exist yet
+                await admin.auth().createUser({
+                    uid: emailAuthUid,
+                    email: syntheticEmail,
+                    password: newPinHash
+                });
+            } else if (authErr.code === 'auth/email-already-exists') {
+                // The email already exists under a different UID. Update that one instead.
+                const existingUser = await admin.auth().getUserByEmail(syntheticEmail);
+                await admin.auth().updateUser(existingUser.uid, { password: newPinHash });
+            } else {
+                throw authErr;
+            }
+        }
 
         // 2. Update Firestore pin_hash in both collections using the CURRENT UID
         await db.collection('auth_users').doc(phone).update({ pin_hash: newPinHash });
         await db.collection('users').doc(emailAuthUid).update({ pin_hash: newPinHash });
 
-        console.log(`Successfully reset PIN for phone ${phone}, syntheticUid: ${syntheticUid}, firestoreUid: ${emailAuthUid}`);
+        console.log(`Successfully reset PIN for phone ${phone}, firestoreUid: ${emailAuthUid}`);
         return { success: true };
     } catch (err) {
         console.error('Failed to reset PIN:', err);

@@ -11,7 +11,12 @@ async function handleReferralReward(clientId, requestId) {
   
   if (userData.referredBy && !userData.hasTriggeredReferralReward) {
     // Check if referrer exists (referredBy is their referralCode, which is their phone)
-    const referrersSnapshot = await db.collection('users').where('referralCode', '==', userData.referredBy).limit(1).get();
+    let referrersSnapshot = await db.collection('users').where('referralCode', '==', userData.referredBy).limit(1).get();
+    
+    if (referrersSnapshot.empty) {
+      referrersSnapshot = await db.collection('users').where('phone', '==', userData.referredBy).limit(1).get();
+    }
+    
     if (referrersSnapshot.empty) return;
     
     const referrerDoc = referrersSnapshot.docs[0];

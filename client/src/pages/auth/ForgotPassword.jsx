@@ -8,7 +8,7 @@
  */
 
 import { useState, useRef, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useLocation } from 'react-router-dom';
 import {
   sendOTP,
   verifyOTP,
@@ -32,9 +32,12 @@ import PinInput from '../../components/common/PinInput';
 // ─────────────────────────────────────────────────────────────────────────────
 export default function ForgotPassword() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const isSetup = location.state?.isSetup === true;
+  const initialIdentifier = location.state?.identifier || '';
 
   const [step, setStep]     = useState(1); // 1: identifier, 2: otp, 3: new pin
-  const [identifier, setIdentifier] = useState('');
+  const [identifier, setIdentifier] = useState(initialIdentifier);
   const [phone, setPhone]   = useState('');
   const [otp, setOtp]       = useState(['', '', '', '', '', '']);
   const [pin, setPin]       = useState('');
@@ -44,7 +47,7 @@ export default function ForgotPassword() {
   const [loading, setLoading] = useState(false);
   const [resendTimer, setResendTimer] = useState(0);
   const [verifiedUid, setVerifiedUid] = useState(null);
-  const [otpMode, setOtpMode] = useState('phone'); // 'phone' | 'email'
+  const [otpMode, setOtpMode] = useState(initialIdentifier.includes('@') ? 'email' : 'phone'); // 'phone' | 'email'
   const [emailHint, setEmailHint] = useState('');
 
   const otpRefs  = useRef([]);
@@ -281,7 +284,7 @@ export default function ForgotPassword() {
           </div>
           <div>
             <span className="text-lg font-bold text-slate-900 tracking-tight block" style={{ fontFamily: "'Sora', sans-serif" }}>
-              Reset PIN
+              {isSetup ? 'Setup PIN' : 'Reset PIN'}
             </span>
             <span className="text-xs text-slate-400">Bharat Land Surveyors</span>
           </div>
@@ -295,10 +298,10 @@ export default function ForgotPassword() {
             <>
               <div className="mb-6">
                 <h1 className="text-2xl font-bold text-slate-900 mb-1" style={{ fontFamily: "'Sora', sans-serif" }}>
-                  Forgot PIN?
+                  {isSetup ? 'Set Your PIN' : 'Forgot PIN?'}
                 </h1>
                 <p className="text-slate-500 text-sm">
-                  Enter your registered {otpMode === 'email' ? 'email address' : 'phone number'} and we'll send a verification code.
+                  {isSetup ? 'Please verify your number to set up a secure PIN for your account.' : `Enter your registered ${otpMode === 'email' ? 'email address' : 'phone number'} and we'll send a verification code.`}
                 </p>
               </div>
 
@@ -544,12 +547,14 @@ export default function ForgotPassword() {
           )}
         </div>
 
-        <p className="text-center text-slate-400 text-sm mt-6">
-          Remembered your PIN?{' '}
-          <Link to="/login" className="text-amber-500 hover:text-amber-400 font-semibold transition-colors">
-            Sign in
-          </Link>
-        </p>
+        {!isSetup && (
+          <p className="text-center text-slate-400 text-sm mt-6">
+            Remembered your PIN?{' '}
+            <Link to="/login" className="text-amber-500 hover:text-amber-400 font-semibold transition-colors">
+              Sign in
+            </Link>
+          </p>
+        )}
       </div>
 
       {/* reCAPTCHA container for OTP step */}

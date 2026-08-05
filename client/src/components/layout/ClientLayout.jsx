@@ -106,7 +106,7 @@ export default function ClientLayout() {
   const statusCfg = user ? getStatusConfig(user.status) : null;
   const isNewClient = user?.status === 'new';
 
-  const allowedForNew = ['Dashboard', 'Services', 'Requests', 'Profile'];
+  const allowedForNew = ['Dashboard', 'Services', 'Requests', 'Profile', 'Referrals'];
   
   const visibleNavItems = isNewClient 
     ? NAV.filter(item => allowedForNew.includes(item.label)) 

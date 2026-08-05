@@ -42,28 +42,37 @@ exports.onUserCreate = functions.firestore
     }
 
     // --- Admin Notifications for New Registration ---
-    const userName = userData.name || 'Unknown User';
-    const userPhone = userData.phone || 'Unknown Phone';
+    if (userData.created_by !== 'admin') {
+      const userName = userData.name || 'Unknown User';
+      const userPhone = userData.phone || 'Unknown Phone';
 
-    try {
-      await notifyAdmins(db, {
-        title: 'New Registration Alert',
-        message: `${userName} (+91 ${userPhone}) has registered and is pending approval.`,
-        type: 'new_registration',
-        link: '/admin/clients'
-      });
-      console.log('Admin notifications (Push + Email) queued via notify helper.');
-    } catch (err) {
-      console.error('Error creating admin notification:', err);
+      try {
+        await notifyAdmins(db, {
+          title: 'New Registration Alert',
+          message: `${userName} (+91 ${userPhone}) has registered and is pending approval.`,
+          type: 'new_registration',
+          link: '/admin/clients'
+        });
+        console.log('Admin notifications (Push + Email) queued via notify helper.');
+      } catch (err) {
+        console.error('Error creating admin notification:', err);
+      }
     }
 
     // --- Create Pending Referral Record ---
     if (userData.referredBy) {
       try {
-        const referrersSnapshot = await db.collection('users')
+        let referrersSnapshot = await db.collection('users')
           .where('referralCode', '==', userData.referredBy)
           .limit(1)
           .get();
+
+        if (referrersSnapshot.empty) {
+          referrersSnapshot = await db.collection('users')
+            .where('phone', '==', userData.referredBy)
+            .limit(1)
+            .get();
+        }
 
         if (!referrersSnapshot.empty) {
           const referrerDoc = referrersSnapshot.docs[0];

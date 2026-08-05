@@ -536,8 +536,26 @@ export default function ClientProfile({ isSubAdmin = false }) {
                         <option value="rejected">Reject & Delete Profile</option>
                       </select>
                     </div>
-                    <Button onClick={() => handleUpdateProfile(status)} loading={saving} className="w-full sm:w-auto h-11 shrink-0 rounded-xl">
-                      <Save size={16} className="mr-2" /> Save Status
+                    <div className="flex-1 w-full">
+                      <label className="block text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2">Referral Code (Optional)</label>
+                      <input
+                        type="text"
+                        value={client.referredBy || ''}
+                        onChange={(e) => setClient(prev => ({ ...prev, referredBy: e.target.value.trim().toUpperCase() }))}
+                        placeholder="Enter referrer's phone/code"
+                        className="w-full p-2.5 border border-border rounded-xl bg-background focus:ring-2 focus:ring-primary outline-none font-medium text-sm text-foreground uppercase"
+                      />
+                    </div>
+                    <Button onClick={() => {
+                        handleUpdateProfile(status);
+                        if (client.referredBy) {
+                          updateDoc(doc(db, 'users', id), { referredBy: client.referredBy }).catch(console.error);
+                        }
+                      }} 
+                      loading={saving} 
+                      className="w-full sm:w-auto h-11 shrink-0 rounded-xl"
+                    >
+                      <Save size={16} className="mr-2" /> Save Updates
                     </Button>
                   </div>
                   

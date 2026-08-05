@@ -10,7 +10,7 @@ export default function AdminProfileModal({ onClose }) {
   useEffect(() => {
     const fetchAdminPhoto = async () => {
       try {
-        const q = query(collection(db, 'users'), where('phone', '==', ADMIN_PHONE));
+        const q = query(collection(db, 'users'), where('phone', '==', ADMIN_PHONE), where('role', '==', 'admin'));
         const snapshot = await getDocs(q);
         if (!snapshot.empty) {
           const adminDoc = snapshot.docs[0].data();

@@ -84,7 +84,17 @@ function buildUserProfile({ uid, name, phone, email, clientId, pinHash = null, o
  * @param {string} pinHash - SHA-256 hash of the PIN
  * @returns {Object} Firestore user data
  */
-export async function createUserInFirestore(uid, { name, phone, email, pinHash = null, applicationDetails = {} }) {
+export async function createUserInFirestore(uid, { 
+  name, 
+  phone, 
+  email, 
+  pinHash = null, 
+  applicationDetails = {},
+  referredBy = null,
+  referralCode = null,
+  hasTriggeredReferralReward = false,
+  totalPointsBalance = 0
+}) {
   const userRef = doc(db, 'users', uid);
   const existing = await getDoc(userRef);
 
@@ -93,7 +103,24 @@ export async function createUserInFirestore(uid, { name, phone, email, pinHash =
   if (!existing.exists()) {
     authLog('Creating new Firestore user profile, uid:', uid);
     const clientId = await generateClientId();
-    profileData = buildUserProfile({ uid, name, phone, email, clientId, pinHash, overrides: { applicationDetails } });
+    
+    const actualReferralCode = referralCode || phone;
+    
+    profileData = buildUserProfile({ 
+      uid, 
+      name, 
+      phone, 
+      email, 
+      clientId, 
+      pinHash, 
+      overrides: { 
+        applicationDetails,
+        referredBy,
+        referralCode: actualReferralCode,
+        hasTriggeredReferralReward,
+        totalPointsBalance
+      } 
+    });
     await setDoc(userRef, profileData);
   } else {
     authLog('User already exists in Firestore, skipping create');
@@ -298,19 +325,7 @@ export async function updatePinHashInFirestore(uid, pinHash) {
   authLog('pin_hash updated in Firestore for uid:', uid);
 }
 
-// ── Admin: Create client profile (Firestore-only) ──────────────────────────
-/**
- * Creates a client profile record in Firestore.
- * Does NOT create any Firebase Auth user — clients authenticate on first login.
- * The client gets a temp doc ID of "phone_XXXXXXXXXX".
- * On first PIN login, getUserDataByAuthUser() migrates doc to real Auth UID.
- *
- * @param {string} name  - Client display name
- * @param {string} phone - 10-digit phone number
- * @param {string} email - Optional Gmail address for Google Login linking
- * @returns {string} The temporary Firestore document ID
- */
-export async function adminCreateClient(name, phone, email = '') {
+export async function adminCreateClient(name, phone, email = '', appDetails = {}, referralCode = '') {
   const cleaned = phone.replace(/\D/g, '');
   if (!/^[6-9]\d{9}$/.test(cleaned)) {
     throw new Error('Invalid phone number. Must be a valid 10-digit Indian mobile number.');
@@ -333,6 +348,12 @@ export async function adminCreateClient(name, phone, email = '') {
     overrides: {
       created_by: 'admin',
       pending_auth_claim: true,   // Will be cleared on first login
+      status: 'new',              // Admin created, starts as new instead of active
+      applicationDetails: appDetails,
+      referredBy: referralCode ? referralCode.toUpperCase() : null,
+      referralCode: cleaned,
+      hasTriggeredReferralReward: false,
+      totalPointsBalance: 0
     },
   });
 
@@ -342,6 +363,7 @@ export async function adminCreateClient(name, phone, email = '') {
   // 2. Create the auth lookup document
   await setDoc(doc(db, 'auth_users', cleaned), {
     phone: cleaned,
+    email: profileData.email,
     uid: tempUid,
     pin_hash: null,
     role: profileData.role,
@@ -397,6 +419,7 @@ export async function adminCreateSubAdmin(name, phone) {
   // 2. Create the auth lookup document
   await setDoc(doc(db, 'auth_users', cleaned), {
     phone: cleaned,
+    email: profileData.email,
     uid: tempUid,
     pin_hash: null,
     role: profileData.role,
@@ -408,14 +431,15 @@ export async function adminCreateSubAdmin(name, phone) {
 }
 
 // ── Sign Out ───────────────────────────────────────────────────────────────
-export async function logoutUser() {
+export async function logoutUser(uid) {
   authLog('Logging out user');
   
+  const targetUid = uid || auth.currentUser?.uid;
   // Clear FCM token from Firestore before signing out, to stop push notifications
-  if (auth.currentUser?.uid) {
+  if (targetUid) {
     try {
       const PushNotificationService = (await import('../PushNotificationService')).default;
-      await PushNotificationService.removeTokenFromFirestore(auth.currentUser.uid);
+      await PushNotificationService.removeTokenFromFirestore(targetUid);
     } catch (e) {
       console.warn('Failed to remove FCM token on logout:', e);
     }

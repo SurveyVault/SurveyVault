@@ -335,6 +335,17 @@ export const AuthProvider = ({ children }) => {
   const logout = useCallback(async () => {
     console.log('[TRACE] useAuth: Logout initiated');
     try {
+      // 0. Remove FCM token FIRST, while the user is still fully authenticated and state is intact
+      const currentUid = user?.uid || auth.currentUser?.uid;
+      if (currentUid) {
+        try {
+          const PushNotificationService = (await import('../services/PushNotificationService')).default;
+          await PushNotificationService.removeTokenFromFirestore(currentUid);
+        } catch (e) {
+          console.warn('Failed to remove FCM token before logout:', e);
+        }
+      }
+
       // 1. Clear local state FIRST to trigger unmount of components with listeners
       setUser(null);
       setFirebaseUser(null);
@@ -347,7 +358,7 @@ export const AuthProvider = ({ children }) => {
       await new Promise(resolve => setTimeout(resolve, 50));
 
       // 2. Perform Firebase signOut
-      await logoutUser();
+      await logoutUser(currentUid);
       console.log('[TRACE] useAuth: Logout successful');
 
       // Force a full page reload to the login screen.

@@ -49,14 +49,23 @@ exports.deleteUserData = async (data, context) => {
       }
     };
 
-    // 4. Delete associated data
+    // 4. Delete associated data comprehensively
     await deleteByQuery('service_requests', 'client_id', uid);
     await deleteByQuery('invoices', 'client_id', uid);
     await deleteByQuery('files', 'client_id', uid);
-    await deleteByQuery('vault_transactions', 'client_id', uid);
     
-    // Also delete any notifications directed to this user
+    // Financial and Points History
+    await deleteByQuery('wallet_transactions', 'user_id', uid);
+    await deleteByQuery('point_transactions', 'userId', uid);
+    
+    // Referrals (Both as referrer and referee)
+    await deleteByQuery('referrals', 'referrerId', uid);
+    await deleteByQuery('referrals', 'refereeId', uid);
+    
+    // Notifications and Logs
     await deleteByQuery('notifications', 'userId', uid);
+    await deleteByQuery('download_logs', 'user_id', uid);
+    await deleteByQuery('download_logs', 'client_id', uid);
 
     // 4.5. Delete all user files from Firebase Storage
     try {
@@ -90,6 +99,19 @@ exports.deleteUserData = async (data, context) => {
       } catch (authErr) {
         console.error('Error deleting user from Auth:', authErr);
         // Don't throw here, in case the auth user is already deleted or missing
+      }
+
+      // 7. Delete the synthetic PIN account (if the phone number is known)
+      if (userDoc.exists && userDoc.data().phone) {
+        try {
+          const phoneNum = userDoc.data().phone.replace(/\D/g, '').slice(-10);
+          const syntheticEmail = `91${phoneNum}@bls.surveyvault.app`;
+          const emailUser = await admin.auth().getUserByEmail(syntheticEmail);
+          await admin.auth().deleteUser(emailUser.uid);
+          console.log(`Successfully deleted synthetic email account for ${syntheticEmail}`);
+        } catch (e) {
+          // Ignore auth/user-not-found errors silently
+        }
       }
     } else {
       // Just wipe data, but keep the profile

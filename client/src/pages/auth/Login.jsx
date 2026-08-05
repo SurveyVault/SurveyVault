@@ -298,8 +298,7 @@ export default function Login() {
       const authData = await validatePhoneExists(identifier);
 
       if (!authData.pin_hash) {
-        setError('Your account needs a PIN. Please click "Forgot PIN" below to set it up.');
-        setLoading(false);
+        navigate('/forgot-password', { state: { isSetup: true, identifier: identifier } });
         return;
       }
 
