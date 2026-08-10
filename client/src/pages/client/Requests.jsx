@@ -27,7 +27,8 @@ export default function Requests() {
   // Date and sort filters
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
-  const [sortOrder, setSortOrder] = useState('newest');
+  const [sortBy, setSortBy] = useState('date');
+  const [sortOrder, setSortOrder] = useState('desc');
 
   useEffect(() => {
     const fetchConfig = async () => {
@@ -80,9 +81,21 @@ export default function Requests() {
     if (toDate && resolveTimestamp(r) > new Date(toDate).setHours(23,59,59,999)) return false;
     return true;
   }).sort((a, b) => {
-    const timeA = resolveTimestamp(a);
-    const timeB = resolveTimestamp(b);
-    return sortOrder === 'newest' ? timeB - timeA : timeA - timeB;
+    let cmp = 0;
+    if (sortBy === 'name') {
+      const nameA = (a.service_type || a.serviceType || '').toLowerCase();
+      const nameB = (b.service_type || b.serviceType || '').toLowerCase();
+      cmp = nameA.localeCompare(nameB);
+    } else if (sortBy === 'id') {
+      cmp = (a.id || '').localeCompare(b.id || '');
+    } else if (sortBy === 'time') {
+      const timeA = new Date(resolveTimestamp(a));
+      const timeB = new Date(resolveTimestamp(b));
+      cmp = (timeA.getHours() * 60 + timeA.getMinutes()) - (timeB.getHours() * 60 + timeB.getMinutes());
+    } else {
+      cmp = resolveTimestamp(a) - resolveTimestamp(b);
+    }
+    return sortOrder === 'desc' ? -cmp : cmp;
   });
 
   const getServiceLabel = (id) => servicesMap[id] || id;
@@ -168,7 +181,17 @@ export default function Requests() {
             <span className="text-muted-foreground text-xs shrink-0">to</span>
             <input type="date" value={toDate} onChange={e => setToDate(e.target.value)} className="text-xs px-1 py-2 bg-transparent outline-none w-full min-w-0" />
           </div>
-          <button onClick={() => setSortOrder(prev => prev === 'newest' ? 'oldest' : 'newest')} className="p-2 border border-border rounded-xl bg-surface hover:bg-muted text-muted-foreground transition-colors shrink-0">
+          <select
+            value={sortBy}
+            onChange={e => setSortBy(e.target.value)}
+            className="p-2 bg-surface border border-border rounded-xl text-xs font-medium text-muted-foreground outline-none shrink-0"
+          >
+            <option value="date">Sort by Date</option>
+            <option value="time">Sort by Time</option>
+            <option value="name">Sort by Name</option>
+            <option value="id">Sort by ID</option>
+          </select>
+          <button onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')} className="p-2 border border-border rounded-xl bg-surface hover:bg-muted text-muted-foreground transition-colors shrink-0">
             <ArrowUpDown size={16} />
           </button>
           <button onClick={handleExportExcel} className="flex items-center gap-1.5 px-3 py-2 bg-active/10 text-emerald-700 hover:bg-active/20 border border-emerald-200 text-xs font-bold rounded-xl transition-colors shrink-0">

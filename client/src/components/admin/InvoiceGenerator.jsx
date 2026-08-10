@@ -49,9 +49,9 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
 
   // Update local state if props change
   useEffect(() => {
-    if (clientName) setEditName(clientName);
-    if (clientPhone) setEditPhone(clientPhone);
-    if (clientAddress) setEditAddress(clientAddress);
+    setEditName(clientName || '');
+    setEditPhone(clientPhone || '');
+    setEditAddress(clientAddress || '');
   }, [clientName, clientPhone, clientAddress]);
 
   // Offline Clear Bill state
@@ -372,7 +372,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                   requestType === 'full' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                Full Upfront Payment
+                Full Payment
               </button>
               <button
                 type="button"
@@ -627,7 +627,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                     <div>
                       <div className="flex items-center gap-2">
                         <h4 className="font-bold text-slate-900">
-                          {isAdvance ? 'Token Request' : 'Final Payment Request'}
+                          {isAdvance ? 'Partial Payment Request' : (inv.payment_stage === 'full' ? 'Full Payment Request' : 'Final Payment Request')}
                         </h4>
                         <span className={`px-2 py-0.5 text-[10px] font-bold rounded uppercase ${
                           isPaid ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'

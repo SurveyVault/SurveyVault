@@ -2,8 +2,10 @@ import { useState, useEffect } from 'react';
 import { collection, query, where, onSnapshot, doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '../../services/firebase';
 import { useNavigate } from 'react-router-dom';
-import { ClipboardList, Search, ChevronRight, MapPin, User, FileText, CheckCircle2, Clock } from 'lucide-react';
+import { ClipboardList, Search, ChevronRight, MapPin, User, FileText, CheckCircle2, Clock, UserPlus, X } from 'lucide-react';
 import { resolveTimestamp } from '../../utils/helpers';
+import { AnimatePresence } from 'framer-motion';
+import { adminCreateClient } from '../../services/authService';
 
 export default function SubAdminDashboard() {
   const [requests, setRequests] = useState([]);
@@ -11,6 +13,14 @@ export default function SubAdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const navigate = useNavigate();
+
+  // Modal State
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [addForm, setAddForm] = useState({ name: '', phone: '', email: '', referralCode: '' });
+  const [appDetails, setAppDetails] = useState({});
+  const [dynamicFields, setDynamicFields] = useState([]);
+  const [addLoading, setAddLoading] = useState(false);
+  const [addError, setAddError] = useState('');
 
   useEffect(() => {
     const user = auth.currentUser;
@@ -115,6 +125,19 @@ export default function SubAdminDashboard() {
       setLoading(false);
     });
 
+    const fetchFields = async () => {
+      try {
+        const formDoc = await getDoc(doc(db, 'settings', 'service_request_form'));
+        if (formDoc.exists()) {
+          const fields = formDoc.data().applicant_fields || [];
+          setDynamicFields(fields.filter(f => f.enabled));
+        }
+      } catch (err) {
+        console.error("Failed to fetch applicant fields", err);
+      }
+    };
+    fetchFields();
+
     return () => unsubs.forEach(u => typeof u === 'function' && u());
   }, []);
 
@@ -125,6 +148,64 @@ export default function SubAdminDashboard() {
 
   const completedCount = requests.filter(r => r.status === 'completed' || r.status === 'converted').length;
   const pendingCount = requests.filter(r => r.status === 'pending' || !r.status).length;
+
+  const handleAddClient = async (e) => {
+    e.preventDefault();
+    setAddError('');
+    if (!/^\d{10}$/.test(addForm.phone)) {
+      return setAddError('Please enter a valid 10-digit mobile number.');
+    }
+    
+    const nameField = dynamicFields.find(f => f.label.toLowerCase().includes('name') || f.id.toLowerCase().includes('name'));
+    const applicantName = nameField ? appDetails[nameField.id] : addForm.name;
+    
+    if (!applicantName || !applicantName.trim()) {
+      return setAddError('Please enter a name.');
+    }
+
+    if (addForm.email && !/^\S+@\S+\.\S+$/.test(addForm.email)) {
+      return setAddError('Please enter a valid email address.');
+    }
+
+    for (const field of dynamicFields) {
+      if (field.required && !appDetails[field.id]) {
+        return setAddError(`Please fill the required field: ${field.label}`);
+      }
+    }
+
+    setAddLoading(true);
+    try {
+      // 1. Gather all possible IDs for the current sub-admin to ensure they are assigned
+      const possibleIdsSet = new Set([auth.currentUser.uid]);
+      if (profile?.phone) possibleIdsSet.add(`phone_${profile.phone}`);
+      if (profile?.clientId) possibleIdsSet.add(profile.clientId);
+      if (profile?.client_id) possibleIdsSet.add(profile.client_id);
+      const subAdminIds = Array.from(possibleIdsSet).filter(Boolean);
+
+      // 2. Create client and auto-assign them to this sub-admin
+      const newClientId = await adminCreateClient(
+        applicantName.trim(), 
+        addForm.phone, 
+        addForm.email, 
+        appDetails, 
+        addForm.referralCode, 
+        subAdminIds
+      );
+      
+      setShowAddModal(false);
+      setAddForm({ name: '', phone: '', email: '', referralCode: '' });
+      setAppDetails({});
+      
+      // 3. Immediately redirect sub-admin to the newly created client's profile so they can add Service Requests
+      navigate(`/subadmin/client/${newClientId}`);
+      alert("Client created successfully! You can now add service requests for them.");
+    } catch (err) {
+      console.error(err);
+      setAddError(err.message || 'Failed to create client.');
+    } finally {
+      setAddLoading(false);
+    }
+  };
 
   return (
     <div className="p-4 md:p-8 space-y-6 max-w-6xl mx-auto">
@@ -138,15 +219,23 @@ export default function SubAdminDashboard() {
           </p>
         </div>
         
-        <div className="relative">
-          <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Search by name or request ID..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full md:w-64 pl-10 pr-4 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm bg-white"
-          />
+        <div className="flex items-center gap-3">
+          <div className="relative">
+            <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Search by name or request ID..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="w-full md:w-64 pl-10 pr-4 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none text-sm bg-white"
+            />
+          </div>
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="bg-indigo-600 hover:bg-indigo-700 text-white p-2 md:px-4 md:py-2 rounded-xl font-bold flex items-center justify-center gap-2 transition-all shadow-md shadow-indigo-500/20 whitespace-nowrap"
+          >
+            <UserPlus size={18} /> <span className="hidden md:inline">New Client</span>
+          </button>
         </div>
       </div>
 
@@ -220,6 +309,99 @@ export default function SubAdminDashboard() {
           </div>
         )}
       </div>
+
+      {/* MODALS */}
+      <AnimatePresence>
+        {showAddModal && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+             <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md my-auto relative overflow-hidden animate-slide-up">
+                <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                   <h3 className="font-bold text-slate-800 uppercase tracking-wider text-sm">Create New Client</h3>
+                   <button onClick={() => setShowAddModal(false)} className="text-slate-400"><X size={20}/></button>
+                </div>
+                <form onSubmit={handleAddClient} className="p-6 space-y-5">
+                   {addError && (
+                     <div className="p-3 bg-red-50 text-red-600 text-xs font-semibold rounded-xl border border-red-100">
+                       {addError}
+                     </div>
+                   )}
+                   <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-2 no-scrollbar">
+                      {/* Name - only show if there's no dynamic name field */}
+                      {!dynamicFields.some(f => f.label.toLowerCase().includes('name') || f.id.toLowerCase().includes('name')) && (
+                        <div>
+                          <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Applicant Name</label>
+                          <input required value={addForm.name} onChange={e => setAddForm({...addForm, name: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none" />
+                        </div>
+                      )}
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Phone Number</label>
+                        <div className="flex">
+                           <span className="p-3 bg-slate-100 border border-r-0 border-slate-200 rounded-l-xl text-slate-400 font-bold">+91</span>
+                           <input required type="tel" value={addForm.phone} onChange={e => setAddForm({...addForm, phone: e.target.value.replace(/\D/g, '').slice(0, 10)})} className="flex-1 p-3 border border-slate-200 rounded-r-xl bg-slate-50 focus:bg-white outline-none font-bold" placeholder="9876543210" />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Email Address</label>
+                        <input type="email" value={addForm.email} onChange={e => setAddForm({...addForm, email: e.target.value.toLowerCase().trim()})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none" placeholder="client@example.com" />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Referral Code (Optional)</label>
+                        <input type="text" value={addForm.referralCode} onChange={e => setAddForm({...addForm, referralCode: e.target.value.trim().toUpperCase()})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none text-indigo-700 font-bold" placeholder="Enter referral code" />
+                      </div>
+                      
+                      {/* Dynamic Fields */}
+                      {dynamicFields.map(field => {
+                        const val = appDetails[field.id] || '';
+                        const onChange = (e) => setAppDetails(p => ({ ...p, [field.id]: e.target.value }));
+                        return (
+                          <div key={field.id}>
+                            <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                              {field.label} {field.required && <span className="text-red-500">*</span>}
+                            </label>
+                            {field.type === 'select' || field.id === 'gender' || field.id === 'relationship' || field.label?.toLowerCase().includes('relationship') ? (
+                              <select 
+                                value={val} 
+                                onChange={onChange} 
+                                className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none"
+                              >
+                                <option value="">Select...</option>
+                                {(field.options?.length > 0 ? field.options : (
+                                  field.id === 'gender' ? ['Male', 'Female', 'Others'] :
+                                  ['Son of', 'Care of', 'Daughter of', 'Wife of', 'Husband of']
+                                )).map(opt => (
+                                  <option key={opt} value={opt}>{opt}</option>
+                                ))}
+                              </select>
+                            ) : field.type === 'textarea' ? (
+                              <textarea
+                                value={val}
+                                onChange={onChange}
+                                rows={2}
+                                placeholder={field.label}
+                                className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none resize-none"
+                              />
+                            ) : (
+                              <input
+                                type={field.type || 'text'}
+                                value={val}
+                                onChange={onChange}
+                                placeholder={field.label}
+                                className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none"
+                              />
+                            )}
+                          </div>
+                        );
+                      })}
+                   </div>
+                   <button type="submit" disabled={addLoading} className="w-full bg-indigo-600 hover:bg-indigo-700 transition-colors text-white font-black py-4 rounded-2xl shadow-lg shadow-indigo-600/10 uppercase tracking-widest disabled:opacity-50">
+                      {addLoading ? 'Initializing...' : 'Confirm Registration'}
+                   </button>
+                </form>
+             </div>
+          </div>
+        )}
+      </AnimatePresence>
+
     </div>
   );
 }

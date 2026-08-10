@@ -32,6 +32,10 @@ export const createServiceRequest = async ({
 
   const isExpert = actualServiceType === 'call_experts';
 
+  const now = new Date();
+  const request_date = now.toISOString().split('T')[0];
+  const request_time = now.toTimeString().split(' ')[0];
+
   // 1. Create the Service Request
   const reqRef = await addDoc(collection(db, 'service_requests'), {
     request_id,
@@ -51,6 +55,8 @@ export const createServiceRequest = async ({
     orderId: orderId || '',
     status: pendingPayment ? 'pending_payment' : 'pending',
     created_at: serverTimestamp(),
+    request_date,
+    request_time,
   });
 
   // 2. Create the Invoice for Token
@@ -71,6 +77,8 @@ export const createServiceRequest = async ({
     notes: isExpert ? 'Payment for Expert Consultation' : 'Token paid during service request',
     items: [{ description: isExpert ? 'Expert Consultation Fee' : 'Token Advance for ' + actualServiceType, qty: 1, rate: Number(actualToken) }],
     created_at: serverTimestamp(),
+    request_date,
+    request_time,
   });
 
   // 2.5 Create Document Records in 'files' collection

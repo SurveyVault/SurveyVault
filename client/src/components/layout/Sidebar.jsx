@@ -5,7 +5,7 @@ import { CountBadge } from "../common/Badge";
 import BrandLogo from "../common/BrandLogo";
 import { 
   LayoutDashboard, Users, ClipboardList, CreditCard, Tag, 
-  Layers, Folder, FileText, Receipt, User, X, Map as MapIcon
+  Layers, Folder, FileText, Receipt, User, X, Map as MapIcon, Gift
 } from "lucide-react";
 
 // ─── Nav config ────────────────────────────────────────────────────────────────
@@ -28,6 +28,7 @@ const ADMIN_NAV = [
     group: "Content",
     items: [
       { label: "Offers", path: "/admin/offers", icon: <Tag className="w-4.5 h-4.5" /> },
+      { label: "Referrals", path: "/admin/referrals", icon: <Gift className="w-4.5 h-4.5" /> },
     ],
   },
 ];

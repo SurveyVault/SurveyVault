@@ -19,6 +19,48 @@ import RequestDocumentManager from '../../components/shared/RequestDocumentManag
 import { DOCUMENT_CATEGORIES } from '../../components/shared/DocumentManager';
 import { processVaultTransaction, getClientVaultHistory } from '../../services/vaultService';
 
+const extractAddress = (user) => {
+  if (!user) return "";
+  if (user.locationDetails) {
+    const ld = user.locationDetails;
+    const parts = [ld.land_village || ld.village, ld.land_mandal || ld.mandal, ld.land_district || ld.district, ld.land_state || ld.state].filter(Boolean);
+    if (parts.length > 0) return parts.join(', ');
+  }
+  if (user.applicationDetails) {
+    const ad = user.applicationDetails;
+    const getVal = (keywords) => {
+      for (const [k, v] of Object.entries(ad)) {
+        if (keywords.some(kw => k.toLowerCase().includes(kw)) && v) return v;
+      }
+      return null;
+    };
+    const houseNo = getVal(['house', 'bldg', 'apt', 'door']);
+    const street = getVal(['street', 'road', 'lane']);
+    const area = getVal(['area', 'locality', 'sector']);
+    const landmark = getVal(['landmark']);
+    const village = getVal(['village', 'town', 'city']);
+    const mandal = getVal(['mandal']);
+    const district = getVal(['district']);
+    const state = getVal(['state']);
+    const pincode = getVal(['pin', 'zip']);
+    
+    const parts = [
+      houseNo, 
+      street, 
+      area, 
+      landmark ? `landmark: ${landmark}` : null, 
+      village, 
+      mandal, 
+      district, 
+      state, 
+      pincode
+    ].filter(Boolean);
+    
+    if (parts.length > 0) return parts.join(', ');
+  }
+  return "";
+};
+
 const ALL_TABS = [
   { id: 'overview', label: 'Overview', icon: <CheckCircle size={16} /> },
   { id: 'documents', label: 'Documents', icon: <FileText size={16} /> },
@@ -694,11 +736,7 @@ export default function ClientProfile({ isSubAdmin = false }) {
                 clientId={id}
                 clientName={client.name}
                 clientPhone={client.phone}
-                clientAddress={
-                  client.applicationDetails?.village
-                    ? `${client.applicationDetails.village}, ${client.applicationDetails.district}`
-                    : ''
-                }
+                clientAddress={extractAddress(client)}
                 clientVaultBalance={client.vault_balance || 0}
                 prefillRequestIds={location.state?.prefillData?.from_request ? [location.state.prefillData.from_request] : []}
               />

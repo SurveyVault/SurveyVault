@@ -178,6 +178,7 @@ export default function AppRoutes() {
             <Route path="contacts" element={<AdminContacts />} />
             <Route path="calculator" element={<Calculator />} />
             <Route path="profile" element={<ClientProfile />} />
+            <Route path="referrals" element={<ClientReferrals />} />
             <Route index element={<Navigate to="dashboard" replace />} />
           </Route>
 
@@ -189,6 +190,7 @@ export default function AppRoutes() {
           }>
             <Route path="dashboard" element={<SubAdminDashboard />} />
             <Route path="client/:id" element={<AdminClientDetail isSubAdmin={true} />} />
+            <Route path="referrals" element={<ClientReferrals />} />
             <Route index element={<Navigate to="dashboard" replace />} />
           </Route>
 

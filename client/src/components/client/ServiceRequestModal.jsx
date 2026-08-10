@@ -618,6 +618,48 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     
     const isInvalid = field.required && !val;
     
+    if (field.id === 'extent') {
+      const valStr = state[field.id] || '';
+      const match = valStr.match(/^([\d.]+)\s*(.*)$/);
+      const amount = match ? match[1] : valStr;
+      const unit = (match && match[2]) ? match[2] : 'Acres';
+
+      return (
+        <div className="flex gap-2">
+          <input 
+            id={field.id} 
+            aria-invalid={isInvalid} 
+            aria-required={field.required} 
+            type="text" 
+            inputMode="numeric"
+            value={amount} 
+            onChange={(e) => {
+              const newVal = e.target.value.replace(/[^0-9.]/g, '');
+              setState(field.id, newVal ? `${newVal} ${unit}` : '');
+              setIsDirty(true);
+            }} 
+            className={`${inputCls} flex-1`} 
+            placeholder={field.label} 
+          />
+          <select
+            value={unit}
+            onChange={(e) => {
+              setState(field.id, amount ? `${amount} ${e.target.value}` : '');
+              setIsDirty(true);
+            }}
+            className={`${inputCls} w-[100px] sm:w-[120px] shrink-0 px-2`}
+          >
+            <option value="Acres">Acres</option>
+            <option value="Guntas">Guntas</option>
+            <option value="Sq.Yards">Sq.Yards</option>
+            <option value="Sq.Mts">Sq.Mts</option>
+            <option value="Cents">Cents</option>
+            <option value="Hectares">Hectares</option>
+          </select>
+        </div>
+      );
+    }
+    
     if (field.type === 'textarea') {
       return <textarea id={field.id} aria-invalid={isInvalid} aria-required={field.required} value={val} onChange={onChange} className={`${inputCls} resize-none`} rows={2} placeholder={field.label} />;
     } else if (field.type === 'select' || field.id === 'gender' || field.id === 'relationship' || field.label?.toLowerCase().includes('relationship')) {
@@ -934,13 +976,14 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                   {/* Payment Selection */}
                   <div className="flex flex-wrap gap-2 mb-6">
                     {[
-                      { id: 'full', label: 'Full Upfront Payment' }
+                      { id: 'full', label: 'Full Payment' },
+                      { id: 'token', label: 'Partial Payment' }
                     ].map(t => (
                       <button
                         key={t.id}
                         type="button"
                         onClick={() => setRequestType(t.id)}
-                        className="px-4 py-2 rounded-xl text-sm font-bold transition-all border bg-blue-600 text-white border-blue-600 shadow-md"
+                        className={`px-4 py-2 rounded-xl text-sm font-bold transition-all border ${requestType === t.id ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'}`}
                       >
                         {t.label}
                       </button>

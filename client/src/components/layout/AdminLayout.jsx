@@ -27,6 +27,7 @@ const NAV = [
   { to: '/admin/govt-links', label: 'Govt Services', icon: <LinkIcon strokeWidth={2} className="w-4.5 h-4.5" /> },
   { to: '/admin/call-experts', label: 'Call Experts', icon: <PhoneCall strokeWidth={2} className="w-4.5 h-4.5" /> },
   { to: '/admin/offers', label: 'Offers', icon: <Tag strokeWidth={2} className="w-4.5 h-4.5" /> },
+  { to: '/admin/referrals', label: 'Referrals', icon: <Gift strokeWidth={2} className="w-4.5 h-4.5" /> },
   { to: '/admin/calculator', label: 'Calculator', icon: <CalculatorIcon strokeWidth={2} className="w-4.5 h-4.5" /> },
 ];
 

@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { db } from '../../services/firebase';
-import { collection, query, onSnapshot, doc, addDoc, updateDoc, deleteDoc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { Phone, Plus, Search, Trash2, Edit2, Loader2, Contact, X, Mail, FileText, Check, Send, AlertTriangle } from 'lucide-react';
+import { collection, query, onSnapshot, doc, addDoc, updateDoc, deleteDoc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
+import { Phone, Plus, Search, Trash2, Edit2, Loader2, Contact, X, Mail, FileText, Check, Send, AlertTriangle, Upload } from 'lucide-react';
+import * as XLSX from 'xlsx';
 
 export default function ManageContacts() {
   const [contacts, setContacts] = useState([]);
@@ -33,6 +34,68 @@ export default function ManageContacts() {
     notes: '',
     status: 'Active'
   });
+
+  // Bulk Upload State
+  const fileInputRef = useRef(null);
+  const [uploading, setUploading] = useState(false);
+
+  // Handle Bulk Excel Upload
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploading(true);
+    try {
+      const data = await file.arrayBuffer();
+      const workbook = XLSX.read(data);
+      const firstSheetName = workbook.SheetNames[0];
+      const worksheet = workbook.Sheets[firstSheetName];
+      const rows = XLSX.utils.sheet_to_json(worksheet);
+
+      if (rows.length === 0) {
+        throw new Error('No data found in the Excel sheet.');
+      }
+
+      let successCount = 0;
+      let errorCount = 0;
+      const batch = writeBatch(db);
+
+      for (const row of rows) {
+        const name = row.Name || row.name;
+        const phone = String(row.Phone || row.phone || '');
+
+        if (!name || !phone) {
+          errorCount++;
+          continue;
+        }
+
+        const newDocRef = doc(collection(db, 'contacts'));
+        batch.set(newDocRef, {
+          name: name.trim(),
+          phone: phone.trim(),
+          email: String(row.Email || row.email || '').trim(),
+          role: String(row.Role || row.role || 'Other').trim(),
+          notes: String(row.Notes || row.notes || '').trim(),
+          status: 'Active',
+          created_at: serverTimestamp(),
+          updated_at: serverTimestamp()
+        });
+        successCount++;
+      }
+
+      if (successCount > 0) {
+        await batch.commit();
+      }
+
+      alert(`Successfully added ${successCount} contacts. ${errorCount > 0 ? `Failed to add ${errorCount} rows due to missing Name or Phone.` : ''}`);
+    } catch (err) {
+      console.error('Excel upload error:', err);
+      alert('Failed to process Excel file: ' + err.message);
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
 
   // Subscribe to dynamic contact roles from Firestore settings
   useEffect(() => {
@@ -321,6 +384,21 @@ export default function ManageContacts() {
           >
             <Send size={16} className="text-amber-500" />
             Broadcast Message
+          </button>
+          <input 
+            type="file" 
+            ref={fileInputRef} 
+            onChange={handleFileUpload} 
+            accept=".xlsx, .xls, .csv" 
+            className="hidden" 
+          />
+          <button 
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+            className="flex items-center gap-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300 px-5 py-2.5 rounded-xl font-bold transition-all shadow-sm disabled:opacity-50"
+          >
+            {uploading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Upload size={20} />}
+            Upload Excel
           </button>
           <button 
             onClick={() => setShowRolesModal(true)}

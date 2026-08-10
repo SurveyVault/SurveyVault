@@ -35,7 +35,8 @@ export default function AdminServiceRequests() {
   const [searchTerm, setSearchTerm] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
-  const [sortOrder, setSortOrder] = useState('newest');
+  const [sortBy, setSortBy] = useState('date');
+  const [sortOrder, setSortOrder] = useState('desc');
   const [filterStatus, setFilterStatus] = useState('all');
 
   const handleUpdateStatus = async (requestId, newStatus) => {
@@ -181,12 +182,24 @@ export default function AdminServiceRequests() {
       );
     }
     res.sort((a, b) => {
-      const timeA = resolveTimestamp(a);
-      const timeB = resolveTimestamp(b);
-      return sortOrder === 'newest' ? timeB - timeA : timeA - timeB;
+      let cmp = 0;
+      if (sortBy === 'name') {
+        const nameA = (a.clientName || a.client_name || '').toLowerCase();
+        const nameB = (b.clientName || b.client_name || '').toLowerCase();
+        cmp = nameA.localeCompare(nameB);
+      } else if (sortBy === 'id') {
+        cmp = (a.id || '').localeCompare(b.id || '');
+      } else if (sortBy === 'time') {
+        const timeA = new Date(resolveTimestamp(a));
+        const timeB = new Date(resolveTimestamp(b));
+        cmp = (timeA.getHours() * 60 + timeA.getMinutes()) - (timeB.getHours() * 60 + timeB.getMinutes());
+      } else {
+        cmp = resolveTimestamp(a) - resolveTimestamp(b);
+      }
+      return sortOrder === 'desc' ? -cmp : cmp;
     });
     return res;
-  }, [requests, filterStatus, sortOrder, searchTerm, fromDate, toDate]);
+  }, [requests, filterStatus, sortBy, sortOrder, searchTerm, fromDate, toDate]);
 
   const getRequestsByStatus = (status) => processedRequests.filter(r => (r.status || 'pending') === status);
 
@@ -245,6 +258,25 @@ export default function AdminServiceRequests() {
               onChange={e => setSearchTerm(e.target.value)}
               className="w-full pl-10 pr-4 py-3 bg-white border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all shadow-sm"
             />
+          </div>
+          <div className="flex gap-2 w-full sm:w-auto">
+            <select
+              value={sortBy}
+              onChange={e => setSortBy(e.target.value)}
+              className="px-3 py-3 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            >
+              <option value="date">Sort by Date</option>
+              <option value="time">Sort by Time</option>
+              <option value="name">Sort by Name</option>
+              <option value="id">Sort by ID</option>
+            </select>
+            <button 
+              onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')} 
+              className="p-3 border border-slate-200 rounded-xl bg-white hover:bg-slate-50 text-slate-700 transition-colors shrink-0"
+              title="Toggle Sort Order"
+            >
+              <ArrowUpDown size={18} />
+            </button>
           </div>
           <button onClick={() => exportToExcel(processedRequests, 'service_requests')} className="bg-emerald-600 text-white px-6 py-3 rounded-2xl font-bold flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-600/20 w-full sm:w-auto">
             <Download size={18} /> Export

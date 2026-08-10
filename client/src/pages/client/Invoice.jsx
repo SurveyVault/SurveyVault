@@ -22,6 +22,8 @@ export default function Invoice() {
   const [paymentMethod, setPaymentMethod] = useState('online'); // 'online', 'wallet', 'manual'
   const [isProcessing, setIsProcessing] = useState(false);
   const [walletDiscount, setWalletDiscount] = useState(10); // Default to 10%
+  const [sortBy, setSortBy] = useState('date');
+  const [sortOrder, setSortOrder] = useState('desc');
 
   useEffect(() => {
     // Fetch global wallet discount setting
@@ -138,6 +140,24 @@ export default function Invoice() {
     return <PendingApprovalState />;
   }
 
+  const sortedInvoices = [...invoices].sort((a, b) => {
+    let cmp = 0;
+    if (sortBy === 'name') {
+      const nameA = (a.invoice_type || '').toLowerCase();
+      const nameB = (b.invoice_type || '').toLowerCase();
+      cmp = nameA.localeCompare(nameB);
+    } else if (sortBy === 'id') {
+      cmp = (a.id || '').localeCompare(b.id || '');
+    } else if (sortBy === 'time') {
+      const timeA = new Date(resolveTimestamp(a));
+      const timeB = new Date(resolveTimestamp(b));
+      cmp = (timeA.getHours() * 60 + timeA.getMinutes()) - (timeB.getHours() * 60 + timeB.getMinutes());
+    } else {
+      cmp = resolveTimestamp(a) - resolveTimestamp(b);
+    }
+    return sortOrder === 'desc' ? -cmp : cmp;
+  });
+
   return (
     <div className="px-4 lg:px-8 py-6 max-w-4xl mx-auto pb-24">
       <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-slate-500 hover:text-slate-900 text-sm mb-6 transition-colors font-semibold">
@@ -214,10 +234,32 @@ export default function Invoice() {
             </div>
           </div>
 
-          <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider ml-1 mt-8 mb-2">Payment Requests</h3>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mt-8 mb-4">
+            <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider ml-1">Payment Requests</h3>
+            {invoices.length > 0 && (
+              <div className="flex items-center gap-2">
+                <select
+                  value={sortBy}
+                  onChange={e => setSortBy(e.target.value)}
+                  className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none"
+                >
+                  <option value="date">Sort by Date</option>
+                  <option value="time">Sort by Time</option>
+                  <option value="name">Sort by Type</option>
+                  <option value="id">Sort by ID</option>
+                </select>
+                <button 
+                  onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+                  className="p-2 border border-slate-200 rounded-xl bg-white hover:bg-slate-50 text-slate-700 transition-colors shrink-0"
+                >
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4" /></svg>
+                </button>
+              </div>
+            )}
+          </div>
           
           <div className="space-y-4">
-            {invoices.map((inv) => {
+            {sortedInvoices.map((inv) => {
               const isPaid = inv.balance_due === 0;
               const isPending = inv.balance_due > 0;
               const isAdvance = inv.invoice_type === 'advance' || inv.payment_stage === 'token';
@@ -234,7 +276,7 @@ export default function Invoice() {
                     </div>
                     <div>
                       <h4 className="font-bold text-slate-900 text-lg">
-                        {isAdvance ? 'Token Payment' : 'Final Payment'}
+                        {isAdvance ? 'Partial Payment' : (inv.payment_stage === 'full' ? 'Full Payment' : 'Final Payment')}
                       </h4>
                       <p className="text-slate-400 text-xs font-medium mt-0.5">
                         {dateStr} · Req #{inv.id?.slice(0, 8).toUpperCase()}

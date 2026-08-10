@@ -8,6 +8,48 @@ import { useNavigate } from 'react-router-dom';
 import Button from '../../components/common/Button';
 import InvoiceGenerator from '../../components/admin/InvoiceGenerator';
 
+const extractAddress = (user) => {
+  if (!user) return "";
+  if (user.locationDetails) {
+    const ld = user.locationDetails;
+    const parts = [ld.land_village || ld.village, ld.land_mandal || ld.mandal, ld.land_district || ld.district, ld.land_state || ld.state].filter(Boolean);
+    if (parts.length > 0) return parts.join(', ');
+  }
+  if (user.applicationDetails) {
+    const ad = user.applicationDetails;
+    const getVal = (keywords) => {
+      for (const [k, v] of Object.entries(ad)) {
+        if (keywords.some(kw => k.toLowerCase().includes(kw)) && v) return v;
+      }
+      return null;
+    };
+    const houseNo = getVal(['house', 'bldg', 'apt', 'door']);
+    const street = getVal(['street', 'road', 'lane']);
+    const area = getVal(['area', 'locality', 'sector']);
+    const landmark = getVal(['landmark']);
+    const village = getVal(['village', 'town', 'city']);
+    const mandal = getVal(['mandal']);
+    const district = getVal(['district']);
+    const state = getVal(['state']);
+    const pincode = getVal(['pin', 'zip']);
+    
+    const parts = [
+      houseNo, 
+      street, 
+      area, 
+      landmark ? `landmark: ${landmark}` : null, 
+      village, 
+      mandal, 
+      district, 
+      state, 
+      pincode
+    ].filter(Boolean);
+    
+    if (parts.length > 0) return parts.join(', ');
+  }
+  return "";
+};
+
 export default function AdminPayments() {
   const [activeTab, setActiveTab] = useState('invoices'); // 'invoices' | 'wallet' | 'custom_requests'
   const navigate = useNavigate();
@@ -27,6 +69,8 @@ export default function AdminPayments() {
   const [search, setSearch] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [sortBy, setSortBy] = useState('date');
+  const [sortOrder, setSortOrder] = useState('desc');
   
   // Wallet Settings
   const [walletDiscount, setWalletDiscount] = useState(10);
@@ -41,6 +85,7 @@ export default function AdminPayments() {
 
   // Custom Payment Client ID
   const [customClientId, setCustomClientId] = useState(`CUSTOM_${Date.now()}`);
+  const [selectedInvoiceClient, setSelectedInvoiceClient] = useState('');
 
   // Load Invoices
   useEffect(() => {
@@ -95,8 +140,25 @@ export default function AdminPayments() {
       const s = search.toLowerCase();
       res = res.filter(inv => (inv.client_name || inv.clientName || '').toLowerCase().includes(s) || inv.id.toLowerCase().includes(s));
     }
+    res.sort((a, b) => {
+      let cmp = 0;
+      if (sortBy === 'name') {
+        const nameA = (a.client_name || a.clientName || '').toLowerCase();
+        const nameB = (b.client_name || b.clientName || '').toLowerCase();
+        cmp = nameA.localeCompare(nameB);
+      } else if (sortBy === 'id') {
+        cmp = (a.id || '').localeCompare(b.id || '');
+      } else if (sortBy === 'time') {
+        const timeA = new Date(resolveTimestamp(a));
+        const timeB = new Date(resolveTimestamp(b));
+        cmp = (timeA.getHours() * 60 + timeA.getMinutes()) - (timeB.getHours() * 60 + timeB.getMinutes());
+      } else {
+        cmp = resolveTimestamp(a) - resolveTimestamp(b);
+      }
+      return sortOrder === 'desc' ? -cmp : cmp;
+    });
     return res;
-  }, [invoices, invFilterStatus, search, fromDate, toDate]);
+  }, [invoices, invFilterStatus, search, fromDate, toDate, sortBy, sortOrder]);
 
   const filteredWalletTxns = useMemo(() => {
     let res = walletTxns;
@@ -117,8 +179,27 @@ export default function AdminPayments() {
         return (u.name?.toLowerCase().includes(s) || tx.id.toLowerCase().includes(s));
       });
     }
+    res.sort((a, b) => {
+      let cmp = 0;
+      if (sortBy === 'name') {
+        const uA = users[a.user_id] || {};
+        const uB = users[b.user_id] || {};
+        const nameA = (uA.name || '').toLowerCase();
+        const nameB = (uB.name || '').toLowerCase();
+        cmp = nameA.localeCompare(nameB);
+      } else if (sortBy === 'id') {
+        cmp = (a.id || '').localeCompare(b.id || '');
+      } else if (sortBy === 'time') {
+        const timeA = new Date(resolveTimestamp(a));
+        const timeB = new Date(resolveTimestamp(b));
+        cmp = (timeA.getHours() * 60 + timeA.getMinutes()) - (timeB.getHours() * 60 + timeB.getMinutes());
+      } else {
+        cmp = resolveTimestamp(a) - resolveTimestamp(b);
+      }
+      return sortOrder === 'desc' ? -cmp : cmp;
+    });
     return res;
-  }, [walletTxns, search, fromDate, toDate, users]);
+  }, [walletTxns, search, fromDate, toDate, users, sortBy, sortOrder]);
 
   const stats = useMemo(() => ({
     totalCollected: filteredInvs.reduce((s, inv) => s + Number(inv.advance_paid || 0), 0),
@@ -298,6 +379,25 @@ export default function AdminPayments() {
               title="To Date"
             />
           </div>
+          <div className="flex gap-2 w-full sm:w-auto">
+            <select
+              value={sortBy}
+              onChange={e => setSortBy(e.target.value)}
+              className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-500"
+            >
+              <option value="date">Sort by Date</option>
+              <option value="time">Sort by Time</option>
+              <option value="name">Sort by Name</option>
+              <option value="id">Sort by ID</option>
+            </select>
+            <button 
+              onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')} 
+              className="p-2 border border-slate-200 rounded-xl bg-white hover:bg-slate-50 text-slate-700 transition-colors shrink-0"
+              title="Toggle Sort Order"
+            >
+              <ArrowUpDown size={16} />
+            </button>
+          </div>
           <Button onClick={() => setShowSettingsModal(true)} className="bg-slate-100 hover:bg-slate-200 text-slate-700 h-10 px-4 rounded-xl flex-1 sm:flex-none">
             <Settings size={16} className="mr-2" /> Discount
           </Button>
@@ -362,14 +462,33 @@ export default function AdminPayments() {
         )}
         {activeTab === 'custom_requests' && (
           <div className="max-w-4xl">
+             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm mb-6">
+                <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-4">Select Client (Optional)</h3>
+                <div className="flex gap-4 items-center">
+                  <select 
+                    value={selectedInvoiceClient}
+                    onChange={(e) => setSelectedInvoiceClient(e.target.value)}
+                    className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-amber-500 outline-none"
+                  >
+                    <option value="">-- New/Unregistered Client --</option>
+                    {Object.values(users)
+                      .filter(u => u.role === 'client')
+                      .sort((a,b) => (a.name || '').localeCompare(b.name || ''))
+                      .map(u => (
+                         <option key={u.id} value={u.id}>{u.name} ({u.phone})</option>
+                    ))}
+                  </select>
+                </div>
+             </div>
              <InvoiceGenerator 
-               clientId={customClientId} 
-               clientName="" 
-               clientPhone="" 
-               clientAddress="" 
+               clientId={selectedInvoiceClient || customClientId} 
+               clientName={selectedInvoiceClient && users[selectedInvoiceClient] ? users[selectedInvoiceClient].name : ""} 
+               clientPhone={selectedInvoiceClient && users[selectedInvoiceClient] ? users[selectedInvoiceClient].phone : ""} 
+               clientAddress={selectedInvoiceClient && users[selectedInvoiceClient] ? extractAddress(users[selectedInvoiceClient]) : ""}
                onCreated={() => {
                   alert('Custom payment request created successfully!');
                   setCustomClientId(`CUSTOM_${Date.now()}`);
+                  setSelectedInvoiceClient('');
                   setActiveTab('invoices');
                }} 
              />

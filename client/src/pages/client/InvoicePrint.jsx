@@ -14,9 +14,6 @@ const fmt = (num) => Number(num || 0).toLocaleString('en-IN', { minimumFractionD
 
 export default function InvoicePrint() {
   const { id } = useParams();
-  const searchParams = new URLSearchParams(window.location.search);
-  const type = searchParams.get('type') || 'full';
-  const isToken = type === 'token';
   
   const [invoice, setInvoice] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -40,6 +37,8 @@ export default function InvoicePrint() {
   if (!invoice) return <div className="p-10 text-center font-sans">Invoice not found.</div>;
 
   // --- Calculations ---
+  const isPaid = invoice.status === 'paid' || (invoice.advance_paid || 0) > 0 || (invoice.paid_amount || 0) > 0;
+  const isToken = invoice.invoice_type === 'advance' || invoice.payment_stage === 'token' || invoice.payment_stage === 'partial';
   const grandTotal = Number(invoice.total_amount) || 0;
   
   // Backwards compatibility for old invoices without items
@@ -155,7 +154,7 @@ export default function InvoicePrint() {
         {/* Top Header Row */}
         <div className="flex justify-between items-center px-4 py-2 border-b-2 border-black font-bold text-blue-500 tracking-widest text-xs uppercase">
           <div className="flex-1 text-center pl-32">
-            {isToken ? 'ADVANCE RECEIPT' : 'TAX INVOICE'}
+            {isToken ? (isPaid ? 'PARTIAL PAYMENT RECEIPT' : 'PARTIAL PAYMENT REQUEST') : (isPaid ? 'TAX INVOICE / RECEIPT' : 'TAX INVOICE')}
           </div>
           <div className="text-right text-[10px] text-gray-600">ORIGINAL FOR RECIPIENT</div>
         </div>
@@ -347,19 +346,25 @@ export default function InvoicePrint() {
         <div className="flex justify-between p-1.5 border-b-2 border-black font-bold bg-gray-50 text-xs">
           {isToken ? (
             <>
-              <div className="text-purple-700">Advance Receipt</div>
+              <div className="text-purple-700">{isPaid ? 'Partial Payment Receipt' : 'Partial Payment Request'}</div>
               <div className="flex flex-col gap-1 items-end">
                  <div className="flex justify-between w-48">
                    <span className="text-gray-600">Total Invoice Value:</span>
                    <span>₹{fmt(grandTotal)}</span>
                  </div>
-                 <div className="flex justify-between w-48 text-green-700">
-                   <span>Amount Received:</span>
-                   <span>₹{fmt(invoice.advance_paid || invoice.token_amount)}</span>
+                 <div className="flex justify-between w-48 text-blue-600">
+                   <span>Amount Requested:</span>
+                   <span>₹{fmt(invoice.token_amount || 0)}</span>
                  </div>
+                 {isPaid && (
+                   <div className="flex justify-between w-48 text-green-700">
+                     <span>Amount Received:</span>
+                     <span>₹{fmt(invoice.advance_paid || invoice.token_amount)}</span>
+                   </div>
+                 )}
                  <div className="flex justify-between w-48 text-red-600">
                    <span>Balance Remaining:</span>
-                   <span>₹{fmt(grandTotal - (invoice.advance_paid || invoice.token_amount))}</span>
+                   <span>₹{fmt(grandTotal - (invoice.advance_paid || 0))}</span>
                  </div>
               </div>
             </>

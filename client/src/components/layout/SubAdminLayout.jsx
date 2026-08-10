@@ -17,6 +17,16 @@ const NAV = [
           d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
       </svg>
     ),
+  },
+  {
+    to: '/subadmin/referrals',
+    label: 'Referrals',
+    icon: (
+      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
+          d="M12 8v13m0-13V6a2 2 0 112 2h-2zm0 0V5.5A2.5 2.5 0 109.5 8H12zm-7 4h14M5 12a2 2 0 110-4h14a2 2 0 110 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" />
+      </svg>
+    ),
   }
 ];
 
@@ -260,10 +270,8 @@ export default function SubAdminLayout() {
         </AnimatePresence>
 
         {/* Main Content */}
-        <main className="flex-1 relative overflow-x-hidden p-0">
-          <div className="animate-fade-in transition-opacity duration-300">
-            <Outlet context={{ user }} />
-          </div>
+        <main className="flex-1 relative overflow-x-hidden p-0 min-w-0">
+          <Outlet context={{ user }} />
         </main>
       </div>
 

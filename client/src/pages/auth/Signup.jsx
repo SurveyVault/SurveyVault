@@ -242,7 +242,7 @@ export default function Signup() {
         pinHash,
         applicationDetails: appDetails,
         referredBy: form.referralCode ? form.referralCode.toUpperCase() : null,
-        referralCode: form.phone,
+        referralCode: null,
         hasTriggeredReferralReward: false,
         totalPointsBalance: 0
       });

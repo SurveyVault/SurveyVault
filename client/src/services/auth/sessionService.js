@@ -73,6 +73,29 @@ function buildUserProfile({ uid, name, phone, email, clientId, pinHash = null, o
   };
 }
 
+// ── Referral Code Generator ────────────────────────────────────────────────
+export async function generateUniqueReferralCode(name) {
+  const base = name ? name.substring(0, 3).toUpperCase().replace(/[^A-Z]/g, '') : 'USR';
+  const prefix = base.padEnd(3, 'S');
+  
+  const { query, collection, where, getDocs } = await import('firebase/firestore');
+  const usersRef = collection(db, 'users');
+  
+  let isUnique = false;
+  let code = '';
+  
+  while (!isUnique) {
+    const randomSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
+    code = `${prefix}${randomSuffix}`;
+    const q = query(usersRef, where('referralCode', '==', code));
+    const snapshot = await getDocs(q);
+    if (snapshot.empty) {
+      isUnique = true;
+    }
+  }
+  return code;
+}
+
 // ── Create user on Signup ──────────────────────────────────────────────────
 /**
  * Creates a Firestore user document after OTP verification + PIN setup.
@@ -104,7 +127,8 @@ export async function createUserInFirestore(uid, {
     authLog('Creating new Firestore user profile, uid:', uid);
     const clientId = await generateClientId();
     
-    const actualReferralCode = referralCode || phone;
+    // Ignore any passed-in referralCode (which might be the phone number) and generate a new unique one
+    const newReferralCode = await generateUniqueReferralCode(name);
     
     profileData = buildUserProfile({ 
       uid, 
@@ -116,7 +140,7 @@ export async function createUserInFirestore(uid, {
       overrides: { 
         applicationDetails,
         referredBy,
-        referralCode: actualReferralCode,
+        referralCode: newReferralCode,
         hasTriggeredReferralReward,
         totalPointsBalance
       } 
@@ -325,7 +349,7 @@ export async function updatePinHashInFirestore(uid, pinHash) {
   authLog('pin_hash updated in Firestore for uid:', uid);
 }
 
-export async function adminCreateClient(name, phone, email = '', appDetails = {}, referralCode = '') {
+export async function adminCreateClient(name, phone, email = '', appDetails = {}, referralCode = '', assignedSubadmins = []) {
   const cleaned = phone.replace(/\D/g, '');
   if (!/^[6-9]\d{9}$/.test(cleaned)) {
     throw new Error('Invalid phone number. Must be a valid 10-digit Indian mobile number.');
@@ -339,6 +363,8 @@ export async function adminCreateClient(name, phone, email = '', appDetails = {}
 
   const tempUid = `phone_${cleaned}`;
   const clientId = await generateClientId();
+  const newReferralCode = await generateUniqueReferralCode(name);
+  
   const profileData = buildUserProfile({
     uid: tempUid,
     name,
@@ -351,9 +377,10 @@ export async function adminCreateClient(name, phone, email = '', appDetails = {}
       status: 'new',              // Admin created, starts as new instead of active
       applicationDetails: appDetails,
       referredBy: referralCode ? referralCode.toUpperCase() : null,
-      referralCode: cleaned,
+      referralCode: newReferralCode,
       hasTriggeredReferralReward: false,
-      totalPointsBalance: 0
+      totalPointsBalance: 0,
+      ...(assignedSubadmins && assignedSubadmins.length > 0 && { assigned_subadmins: assignedSubadmins }),
     },
   });
 
@@ -399,6 +426,7 @@ export async function adminCreateSubAdmin(name, phone) {
   const tempUid = `phone_${cleaned}`;
   // Generate a distinct ID for sub-admins, or we can just use the same logic
   const subAdminId = `SA-${Math.floor(1000 + Math.random() * 9000)}`;
+  const newReferralCode = await generateUniqueReferralCode(name);
 
   const profileData = buildUserProfile({
     uid: tempUid,
@@ -410,6 +438,7 @@ export async function adminCreateSubAdmin(name, phone) {
       status: 'active',
       created_by: 'admin',
       pending_auth_claim: true,   // Will be cleared on first login
+      referralCode: newReferralCode,
     },
   });
 

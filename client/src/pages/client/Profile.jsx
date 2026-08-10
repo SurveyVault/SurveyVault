@@ -54,6 +54,22 @@ function ChangePINModal({ user, onClose }) {
       try {
         const newHash = await updatePIN(user.phone, oldPin, newPin);
         await updatePinHashInFirestore(user.uid, newHash);
+        
+        // Update session storage to prevent AppLock from using old PIN
+        const stored = sessionStorage.getItem('sv_user');
+        if (stored) {
+          try {
+            const parsed = JSON.parse(stored);
+            sessionStorage.setItem('sv_user', JSON.stringify({ ...parsed, pin_hash: newHash, pinHash: newHash }));
+          } catch (e) { /* ignore */ }
+        }
+
+        // Update biometrics if enabled
+        const isBio = await BiometricService.isEnabled();
+        if (isBio) {
+           await BiometricService.saveCredentials(user.phone, newPin);
+        }
+
         setDone(true);
         setTimeout(onClose, 1500);
       } catch (err) {
