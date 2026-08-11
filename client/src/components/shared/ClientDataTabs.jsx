@@ -39,22 +39,48 @@ export default function ClientDataTabs({ user, onSave, isSaving, readOnly = fals
   const [locData, setLocData] = useState(user?.locationDetails || {});
   
   const [dynamicAppFields, setDynamicAppFields] = useState(APP_FIELDS); // fallback to hardcoded
+  const [dynamicLocFields, setDynamicLocFields] = useState(LOC_FIELDS); // fallback to hardcoded
   
   useEffect(() => {
     const fetchFields = async () => {
       try {
         const dSnap = await getDoc(doc(db, 'settings', 'service_request_form'));
         if (dSnap.exists()) {
-          const fields = dSnap.data().applicant_fields || [];
-          const enabledFields = fields.filter(f => f.enabled).sort((a, b) => a.order - b.order).map(f => ({
+          const data = dSnap.data();
+          // Map applicant fields
+          const appFields = data.applicant_fields || [];
+          const enabledAppFields = appFields.filter(f => f.enabled).sort((a, b) => a.order - b.order).map(f => ({
             key: f.id,
             label: f.label,
             type: f.type || 'text',
             required: f.required,
             options: f.options || []
           }));
-          if (enabledFields.length > 0) {
-            setDynamicAppFields(enabledFields);
+          if (enabledAppFields.length > 0) {
+            setDynamicAppFields(enabledAppFields);
+          }
+
+          // Map land fields
+          const locFields = data.land_fields || [];
+          // Ensure state field exists in land_fields (matching ServiceRequestModal behavior)
+          if (!locFields.find(f => f.id === 'land_state' || f.id === 'state')) {
+            locFields.push({
+              id: 'land_state',
+              label: 'State / రాష్ట్రం',
+              type: 'text',
+              enabled: true,
+              required: true
+            });
+          }
+          const enabledLocFields = locFields.filter(f => f.enabled).sort((a, b) => a.order - b.order).map(f => ({
+            key: f.id,
+            label: f.label,
+            type: f.type || 'text',
+            required: f.required,
+            options: f.options || []
+          }));
+          if (enabledLocFields.length > 0) {
+            setDynamicLocFields(enabledLocFields);
           }
         }
       } catch (err) {
@@ -69,7 +95,7 @@ export default function ClientDataTabs({ user, onSave, isSaving, readOnly = fals
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (onSave) onSave({ applicationDetails: appData, locationDetails: locData, dynamicAppFields });
+    if (onSave) onSave({ applicationDetails: appData, locationDetails: locData, dynamicAppFields, dynamicLocFields });
   };
 
   const renderFields = (fields, data, onChange) => (
@@ -89,6 +115,41 @@ export default function ClientDataTabs({ user, onSave, isSaving, readOnly = fals
               <option value="">Select...</option>
               {f.options.map(opt => <option key={opt} value={opt}>{opt}</option>)}
             </select>
+          ) : f.key === 'extent' ? (
+            (() => {
+              const valStr = data[f.key] || f.defaultValue || '';
+              const match = valStr.match(/^([\d.]+)\s*(.*)$/);
+              const amount = match ? match[1] : valStr;
+              const defaultUnits = ['Acres', 'Guntas', 'Sq.Yards', 'Sq.Mts', 'Cents', 'Hectares'];
+              const unitsList = (f.options && f.options.length > 0) ? f.options : defaultUnits;
+              const unit = (match && match[2]) ? match[2] : unitsList[0];
+              return (
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={amount}
+                    onChange={(e) => {
+                      const newVal = e.target.value.replace(/[^0-9.]/g, '');
+                      onChange(f.key, newVal ? `${newVal} ${unit}` : '');
+                    }}
+                    disabled={readOnly}
+                    className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-400 focus:border-transparent transition-all disabled:opacity-60 flex-1"
+                    placeholder={f.label}
+                  />
+                  <select
+                    value={unit}
+                    onChange={(e) => {
+                      onChange(f.key, amount ? `${amount} ${e.target.value}` : '');
+                    }}
+                    disabled={readOnly}
+                    className="w-[100px] sm:w-[120px] shrink-0 border border-slate-200 rounded-xl px-2 py-2.5 text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-400 focus:border-transparent transition-all disabled:opacity-60"
+                  >
+                    {unitsList.map(u => <option key={u} value={u}>{u}</option>)}
+                  </select>
+                </div>
+              );
+            })()
           ) : f.type === 'date' ? (
             <div className="relative flex items-center">
               <input
@@ -173,7 +234,7 @@ export default function ClientDataTabs({ user, onSave, isSaving, readOnly = fals
 
         {activeTab === 'location' && (
           <form onSubmit={handleSubmit} className="space-y-6">
-            {renderFields(LOC_FIELDS, locData, handleLocChange)}
+            {renderFields(dynamicLocFields, locData, handleLocChange)}
             
             <h4 className="text-sm font-bold text-slate-800 mt-8 mb-4">Land Boundaries / ల్యాండ్ బౌండరీస్</h4>
             <div className="overflow-x-auto rounded-xl border border-slate-200 mb-6">
@@ -181,7 +242,7 @@ export default function ClientDataTabs({ user, onSave, isSaving, readOnly = fals
                 <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
                   <tr>
                     <th className="p-3 whitespace-nowrap">Direction / దిక్కు</th>
-                    <th className="p-3 whitespace-nowrap border-l border-slate-200">Survey No / సర్వే నెం</th>
+                    <th className="p-3 whitespace-nowrap border-l border-slate-200">Survey No/LPM Number / సర్వే నెం/LPM</th>
                     <th className="p-3 whitespace-nowrap border-l border-slate-200">Name / పేరు</th>
                     <th className="p-3 whitespace-nowrap border-l border-slate-200">Father/Husband / తండ్రి/భర్త</th>
                     <th className="p-3 whitespace-nowrap border-l border-slate-200">Address / చిరునామా</th>

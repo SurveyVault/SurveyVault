@@ -1458,23 +1458,31 @@ function AdminRequestsTab({ requests, client, setShowModal, isSubAdmin }) {
                   )}
 
                   {/* Boundaries */}
-                  {req.boundaries && Object.keys(req.boundaries).length > 0 && (
+                  {req.locationDetails && Object.keys(req.locationDetails).some(k => k.startsWith('boundary_') && req.locationDetails[k]) && (
                     <div className="bg-surface p-4 rounded-xl border border-border shadow-sm space-y-3 col-span-1 md:col-span-2">
                       <h4 className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2 border-b border-border/50 pb-2 flex items-center gap-2">
                         <Check size={14} className="text-emerald-500"/> Boundaries & Measurements
                       </h4>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         {['east', 'west', 'north', 'south'].map(dir => {
-                          const b = req.boundaries[dir];
-                          if (!b || Object.values(b).every(v => !v)) return null;
+                          const b = {
+                            survey_no: req.locationDetails[`boundary_${dir}_survey_no`],
+                            name: req.locationDetails[`boundary_${dir}_name`],
+                            address: req.locationDetails[`boundary_${dir}_address`],
+                            measurements: req.locationDetails[`boundary_${dir}_measurement`]
+                          };
+                          // Support legacy boundaries object just in case
+                          const legacyB = req.boundaries?.[dir] || {};
+                          const combined = { ...b, ...legacyB };
+                          if (Object.values(combined).every(v => !v)) return null;
                           return (
                             <div key={dir} className="p-3 bg-muted/30 rounded-lg border border-border">
                               <p className="text-[10px] font-bold text-primary uppercase tracking-widest mb-2">{dir}</p>
                               <div className="space-y-1">
-                                {b.survey_no && <p className="text-xs text-foreground"><span className="font-bold text-muted-foreground">Survey:</span> {b.survey_no}</p>}
-                                {b.name && <p className="text-xs text-foreground"><span className="font-bold text-muted-foreground">Name:</span> {b.name}</p>}
-                                {b.address && <p className="text-xs text-foreground"><span className="font-bold text-muted-foreground">Address:</span> {b.address}</p>}
-                                {b.measurements && <p className="text-xs text-foreground"><span className="font-bold text-muted-foreground">Meas:</span> {b.measurements}</p>}
+                                {(combined.survey_no || combined.lpm_number) && <p className="text-xs text-foreground"><span className="font-bold text-muted-foreground">Survey/LPM:</span> {combined.survey_no || combined.lpm_number}</p>}
+                                {combined.name && <p className="text-xs text-foreground"><span className="font-bold text-muted-foreground">Name:</span> {combined.name}</p>}
+                                {combined.address && <p className="text-xs text-foreground"><span className="font-bold text-muted-foreground">Address:</span> {combined.address}</p>}
+                                {combined.measurements && <p className="text-xs text-foreground"><span className="font-bold text-muted-foreground">Meas:</span> {combined.measurements}</p>}
                               </div>
                             </div>
                           );

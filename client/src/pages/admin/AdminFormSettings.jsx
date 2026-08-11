@@ -109,7 +109,7 @@ export default function AdminFormSettings() {
     
     // Parse options if it's a select field and options is a string
     let finalData = { ...data };
-    if (finalData.type === 'select') {
+    if (finalData.type === 'select' || finalData.id === 'extent') {
       if (typeof finalData.options === 'string') {
         finalData.options = finalData.options.split(',').map(s => s.trim()).filter(Boolean);
       } else if (!Array.isArray(finalData.options)) {
@@ -444,12 +444,14 @@ export default function AdminFormSettings() {
                         <input type="number" value={editField.data.order} onChange={e => setEditField({...editField, data: {...editField.data, order: Number(e.target.value)}})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 outline-none" />
                       </div>
                     </div>
-                    {editField.data.type === 'select' && (
+                    {(editField.data.type === 'select' || editField.data.id === 'extent') && (
                       <div>
-                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Dropdown Options (Comma Separated)</label>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
+                          {editField.data.id === 'extent' ? 'Extent Units (Comma Separated)' : 'Dropdown Options (Comma Separated)'}
+                        </label>
                         <input 
                            type="text" 
-                           placeholder="e.g. Option 1, Option 2, Option 3" 
+                           placeholder={editField.data.id === 'extent' ? 'e.g. Acres, Guntas, Sq.Yards' : 'e.g. Option 1, Option 2, Option 3'} 
                            value={Array.isArray(editField.data.options) ? editField.data.options.join(', ') : (editField.data.options || '')} 
                            onChange={e => setEditField({...editField, data: {...editField.data, options: e.target.value}})} 
                            className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none" 

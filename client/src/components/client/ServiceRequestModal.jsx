@@ -622,14 +622,13 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
       const valStr = state[field.id] || '';
       const match = valStr.match(/^([\d.]+)\s*(.*)$/);
       const amount = match ? match[1] : valStr;
-      const unit = (match && match[2]) ? match[2] : 'Acres';
+      const defaultUnits = ['Acres', 'Guntas', 'Sq.Yards', 'Sq.Mts', 'Cents', 'Hectares'];
+      const unitsList = (field.options && field.options.length > 0) ? field.options : defaultUnits;
+      const unit = (match && match[2]) ? match[2] : unitsList[0];
 
       return (
         <div className="flex gap-2">
           <input 
-            id={field.id} 
-            aria-invalid={isInvalid} 
-            aria-required={field.required} 
             type="text" 
             inputMode="numeric"
             value={amount} 
@@ -647,14 +646,9 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
               setState(field.id, amount ? `${amount} ${e.target.value}` : '');
               setIsDirty(true);
             }}
-            className={`${inputCls} w-[100px] sm:w-[120px] shrink-0 px-2`}
+            className={`${inputCls} w-[100px] sm:w-[120px] shrink-0 !px-2`}
           >
-            <option value="Acres">Acres</option>
-            <option value="Guntas">Guntas</option>
-            <option value="Sq.Yards">Sq.Yards</option>
-            <option value="Sq.Mts">Sq.Mts</option>
-            <option value="Cents">Cents</option>
-            <option value="Hectares">Hectares</option>
+            {unitsList.map(u => <option key={u} value={u}>{u}</option>)}
           </select>
         </div>
       );
@@ -815,7 +809,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                         <table className="w-full text-sm min-w-[540px]">
                           <thead className="bg-muted border-b border-border">
                             <tr>
-                              {['Direction / దిశ', 'Survey No', 'LPM Number', 'Name / పేరు', 'Address / చిరునామా', 'Measurements'].map(h => (
+                              {['Direction / దిశ', 'Survey No / LPM Number', 'Name / పేరు', 'Address / చిరునామా', 'Measurements'].map(h => (
                                 <th key={h} className="p-3 text-left text-[10px] font-bold text-muted-foreground uppercase border-r border-border last:border-0">{h}</th>
                               ))}
                             </tr>
@@ -824,7 +818,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                             {DIR_KEYS.map((dk, i) => (
                               <tr key={dk} className="hover:bg-inactive/10/30 transition-colors">
                                 <td className="p-3 font-bold text-slate-700 bg-muted border-r border-border whitespace-nowrap text-xs">{DIR_LABELS[i]}</td>
-                                {['survey_no', 'lpm_number', 'name', 'address', 'measurement'].map(col => (
+                                {['survey_no', 'name', 'address', 'measurement'].map(col => (
                                   <td key={col} className="p-0 border-r border-border last:border-0">
                                     <input type="text"
                                       value={loc[`boundary_${dk}_${col}`] || ''}
@@ -848,7 +842,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                               {DIR_LABELS[i]}
                             </p>
                             <div className="grid grid-cols-2 gap-3">
-                              {['survey_no', 'lpm_number', 'name', 'address', 'measurement'].map(col => (
+                              {['survey_no', 'name', 'address', 'measurement'].map(col => (
                                 <div key={col} className={col === 'address' || col === 'measurement' ? 'col-span-2' : ''}>
                                   <label className="block text-[10px] font-bold text-muted-foreground/80 uppercase mb-1">{col.replace('_', ' ')}</label>
                                   <input type="text"
