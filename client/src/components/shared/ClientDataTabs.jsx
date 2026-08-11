@@ -89,6 +89,29 @@ export default function ClientDataTabs({ user, onSave, isSaving, readOnly = fals
               <option value="">Select...</option>
               {f.options.map(opt => <option key={opt} value={opt}>{opt}</option>)}
             </select>
+          ) : f.type === 'date' ? (
+            <div className="relative flex items-center">
+              <input
+                type="text"
+                value={data[f.key] || f.defaultValue || ''}
+                onChange={(e) => onChange(f.key, e.target.value)}
+                disabled={readOnly}
+                placeholder="YYYY-MM-DD"
+                className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-400 focus:border-transparent transition-all disabled:opacity-60 pr-12"
+              />
+              <div className="absolute right-0 top-0 bottom-0 w-12 flex items-center justify-center overflow-hidden">
+                <input
+                  type="date"
+                  value={data[f.key] || f.defaultValue || ''}
+                  onChange={(e) => onChange(f.key, e.target.value)}
+                  disabled={readOnly}
+                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
+                />
+                <svg className="w-5 h-5 text-slate-400 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+              </div>
+            </div>
           ) : (
             <input
               type={f.type || 'text'}

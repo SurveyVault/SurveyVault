@@ -49,14 +49,7 @@ export default function Signup() {
   const [error, setError]   = useState('');
   const [resendTimer, setResendTimer] = useState(0);
 
-  // Preload reCAPTCHA to eliminate delay when user clicks "Send OTP"
-  useEffect(() => {
-    if (window.grecaptcha === undefined) {
-      getVerifier().catch(() => {
-        // Ignore preload errors, will be handled during actual OTP send
-      });
-    }
-  }, []);
+
   const [showBioModal, setShowBioModal] = useState(false);
   const [tempUser, setTempUser] = useState(null);
   const [bioAvailable, setBioAvailable] = useState(false);
@@ -418,6 +411,27 @@ export default function Signup() {
                               placeholder={field.label}
                               className="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-sm resize-none"
                             />
+                          ) : field.type === 'date' ? (
+                            <div className="relative flex items-center">
+                              <input
+                                type="text"
+                                value={val}
+                                onChange={onChange}
+                                placeholder="YYYY-MM-DD"
+                                className="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-sm pr-12"
+                              />
+                              <div className="absolute right-0 top-0 bottom-0 w-12 flex items-center justify-center overflow-hidden">
+                                <input
+                                  type="date"
+                                  value={val}
+                                  onChange={onChange}
+                                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                                />
+                                <svg className="w-5 h-5 text-slate-400 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                                </svg>
+                              </div>
+                            </div>
                           ) : (
                             <input
                               type={field.type || 'text'}

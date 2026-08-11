@@ -246,14 +246,7 @@ export default function Login() {
     checkBiometric();
   }, []);
 
-  // Preload reCAPTCHA to eliminate delay if user switches to SMS OTP method
-  useEffect(() => {
-    if (window.grecaptcha === undefined) {
-      getVerifier().catch(() => {
-        // Ignore preload errors, will be handled during actual OTP send
-      });
-    }
-  }, []);
+
 
   const handleBiometricLogin = async () => {
     setError('');

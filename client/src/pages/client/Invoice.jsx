@@ -3,7 +3,7 @@ import { useOutletContext, useNavigate } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../services/firebase';
 import { subscribeToClientInvoices } from '../../services/invoiceService';
-import { formatDate } from '../../utils/helpers';
+import { formatDate, resolveTimestamp } from '../../utils/helpers';
 import { initializePayment, payViaWallet } from '../../services/paymentService';
 import { TOKEN_AMOUNT } from '../../utils/paymentConstants';
 import { Wallet, CreditCard, Banknote, X, CheckCircle2 } from 'lucide-react';

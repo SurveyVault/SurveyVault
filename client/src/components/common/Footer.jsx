@@ -87,7 +87,12 @@ export default function Footer() {
         </div>
 
         <div className="pt-8 border-t border-slate-800/60 flex flex-col md:flex-row items-center justify-between gap-4 text-[13px] font-medium text-slate-500">
-          <p>© {new Date().getFullYear()} BHARAT LAND SURVEYORS. All rights reserved.</p>
+          <div className="flex flex-col gap-2">
+            <p>© {new Date().getFullYear()} BHARAT LAND SURVEYORS. All rights reserved.</p>
+            <p className="text-[11px] text-slate-600 max-w-xl">
+              This site is protected by reCAPTCHA and the Google <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer" className="hover:text-slate-400 transition-colors">Privacy Policy</a> and <a href="https://policies.google.com/terms" target="_blank" rel="noreferrer" className="hover:text-slate-400 transition-colors">Terms of Service</a> apply.
+            </p>
+          </div>
           <div className="flex gap-6">
             <Link to="/privacy-policy" className="hover:text-slate-300 transition-colors duration-300">Privacy</Link>
             <Link to="/terms" className="hover:text-slate-300 transition-colors duration-300">Terms</Link>

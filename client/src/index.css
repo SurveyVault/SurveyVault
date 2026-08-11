@@ -24,11 +24,6 @@
     min-width: 0;
   }
 
-  /* Hide the reCAPTCHA badge as it covers UI elements on mobile */
-  .grecaptcha-badge {
-    visibility: hidden !important;
-    display: none !important;
-  }
 
   /* Force word-break on all text to prevent overflow */
   p, span, h1, h2, h3, h4, h5, h6, td, th, label, a {
@@ -113,4 +108,9 @@
   .outfit-gradient-text {
     @apply bg-clip-text text-transparent bg-gradient-to-r from-slate-900 via-amber-500 to-slate-900;
   }
+}
+
+/* Hide the reCAPTCHA badge globally as it covers UI elements */
+.grecaptcha-badge {
+  visibility: hidden !important;
 }
