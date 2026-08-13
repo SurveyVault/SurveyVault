@@ -68,8 +68,7 @@ function getContainer() {
   if (global) return global;
 
   authWarn(
-    'reCAPTCHA container not found in DOM. OTP is only available on Signup and ForgotPassword pages. ' +
-    'Normal login (Phone + PIN) does not require reCAPTCHA.'
+    'reCAPTCHA container not found in DOM. OTP requires a reCAPTCHA container to be present.'
   );
   return null;
 }
@@ -142,8 +141,7 @@ async function initVerifier() {
   const container = getContainer();
   if (!container) {
     throw new Error(
-      'OTP verification is only available on the Sign Up and Forgot PIN pages. ' +
-      'Normal login uses Phone + PIN only — no OTP needed.'
+      'Security check container missing. Please refresh the page and try again.'
     );
   }
 

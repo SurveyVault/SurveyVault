@@ -711,6 +711,8 @@ export default function Login() {
                 )}
               </div>
 
+              <div id="recaptcha-container" className="flex justify-center w-full my-4 empty:hidden" />
+
               {loading && loadingMethod && (
                 <div className="absolute inset-0 bg-white/60 backdrop-blur-sm flex flex-col items-center justify-center z-10 rounded-xl">
                   <svg className="w-10 h-10 animate-spin text-amber-500 mb-2" fill="none" viewBox="0 0 24 24">
