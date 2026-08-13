@@ -8,6 +8,15 @@ class ErrorBoundary extends React.Component {
   }
 
   static getDerivedStateFromError(error) {
+    // Automatically reload if a Vite chunk failed to load (usually means a new deployment happened)
+    if (
+      error.message &&
+      (error.message.includes('Failed to fetch dynamically imported module') ||
+       error.message.includes('Importing a module script failed'))
+    ) {
+      window.location.reload();
+      return { hasError: true, error };
+    }
     return { hasError: true, error };
   }
 
