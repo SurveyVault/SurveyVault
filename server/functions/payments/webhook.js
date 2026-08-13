@@ -7,7 +7,6 @@ if (!admin.apps.length) {
   admin.initializeApp();
 }
 
-const db = admin.firestore();
 const { verifyPayment } = require('./verifyPayment');
 const { verifyVaultPayment } = require('./verifyVaultPayment');
 
@@ -78,7 +77,7 @@ exports.cashfreeWebhook = functions.region('asia-south1').https.onRequest(async 
         // Invoice / Token payment (since Token payments now create an invoice)
         // Check if invoice exists
         const invoiceId = orderNote.slice(0, 40); // createOrder truncates to 40 chars
-        const invoiceDoc = await db.collection('invoices').doc(invoiceId).get();
+        const invoiceDoc = await admin.firestore().collection('invoices').doc(invoiceId).get();
         
         if (invoiceDoc.exists) {
            await verifyPayment({
@@ -91,14 +90,14 @@ exports.cashfreeWebhook = functions.region('asia-south1').https.onRequest(async 
            // If it's a token payment (pending service request), we must update the service request status too
            const invData = invoiceDoc.data();
            if (invData.request_id && invData.payment_status === 'pending') {
-              const srQuery = await db.collection('service_requests').where('request_id', '==', invData.request_id).get();
+              const srQuery = await admin.firestore().collection('service_requests').where('request_id', '==', invData.request_id).get();
               if (!srQuery.empty) {
                  const reqDoc = srQuery.docs[0];
                  await reqDoc.ref.update({ status: 'pending' }); // Move from pending_payment to pending
                  
                  // If this was an expert consultation booking, grant access
                  if (reqDoc.data().service_type === 'call_experts' || reqDoc.data().serviceType === 'call_experts') {
-                     await db.collection('users').doc(customerId).update({ expert_access_granted: true });
+                     await admin.firestore().collection('users').doc(customerId).update({ expert_access_granted: true });
                  }
               }
            }

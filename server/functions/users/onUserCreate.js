@@ -4,12 +4,13 @@ const axios = require('axios');
 
 const { notifyAdmins, notify } = require('../utils/notify');
 
-const db = admin.firestore();
 
 exports.onUserCreate = functions.firestore
   .document('users/{userId}')
   .onCreate(async (snap, context) => {
+    const db = admin.firestore();
     const userData = snap.data();
+    const userName = userData.name || 'Unknown User';
     
     if (userData.email) {
       const token = functions.config().sender?.api_key || process.env.VITE_SENDER_API_KEY || process.env.SENDER_API_KEY;
@@ -21,9 +22,9 @@ exports.onUserCreate = functions.firestore
             'https://api.sender.net/v2/message/aK6M6R/send',
             { 
               recipient_email: userData.email,
-              recipient_name: userData.name || '',
+              recipient_name: userName,
               variables: {
-                name: userData.name || ''
+                name: userName
               }
             },
             {
@@ -43,7 +44,6 @@ exports.onUserCreate = functions.firestore
 
     // --- Admin Notifications for New Registration ---
     if (userData.created_by !== 'admin') {
-      const userName = userData.name || 'Unknown User';
       const userPhone = userData.phone || 'Unknown Phone';
 
       try {
@@ -62,13 +62,13 @@ exports.onUserCreate = functions.firestore
     // --- Create Pending Referral Record ---
     if (userData.referredBy) {
       try {
-        let referrersSnapshot = await db.collection('users')
+        let referrersSnapshot = await admin.firestore().collection('users')
           .where('referralCode', '==', userData.referredBy)
           .limit(1)
           .get();
 
         if (referrersSnapshot.empty) {
-          referrersSnapshot = await db.collection('users')
+          referrersSnapshot = await admin.firestore().collection('users')
             .where('phone', '==', userData.referredBy)
             .limit(1)
             .get();
@@ -76,7 +76,7 @@ exports.onUserCreate = functions.firestore
 
         if (!referrersSnapshot.empty) {
           const referrerDoc = referrersSnapshot.docs[0];
-          await db.collection('referrals').add({
+          await admin.firestore().collection('referrals').add({
             referrerId: referrerDoc.id,
             refereeId: context.params.userId,
             refereeName: userName,

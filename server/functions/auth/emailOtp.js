@@ -3,7 +3,6 @@ const functions = require('firebase-functions');
 const { sendEmail } = require('../email/sendEmail');
 const { otpTemplate } = require('../email/templates');
 
-const db = admin.firestore();
 
 exports.requestEmailOTP = functions.region('asia-south1').https.onCall(async (data, context) => {
   const { identifier, isSignup = false } = data; // identifier can be email or phone
@@ -17,7 +16,7 @@ exports.requestEmailOTP = functions.region('asia-south1').https.onCall(async (da
   // If identifier looks like a phone number, look up the user's email
   if (/^\d{10}$/.test(identifier) || /^\+91\d{10}$/.test(identifier)) {
     const phone = identifier.replace('+91', '');
-    const authUserDoc = await db.collection('auth_users').doc(phone).get();
+    const authUserDoc = await admin.firestore().collection('auth_users').doc(phone).get();
     
     if (!authUserDoc.exists) {
       if (!isSignup) {
@@ -40,7 +39,7 @@ exports.requestEmailOTP = functions.region('asia-south1').https.onCall(async (da
   const code = Math.floor(100000 + Math.random() * 900000).toString();
 
   // Save to Firestore
-  await db.collection('email_otps').doc(email.toLowerCase()).set({
+  await admin.firestore().collection('email_otps').doc(email.toLowerCase()).set({
     code,
     expiresAt: admin.firestore.Timestamp.fromMillis(Date.now() + 10 * 60 * 1000), // 10 mins
     attempts: 0
@@ -70,7 +69,7 @@ exports.verifyEmailOTP = functions.region('asia-south1').https.onCall(async (dat
   }
 
   const normalizedEmail = email.toLowerCase();
-  const docRef = db.collection('email_otps').doc(normalizedEmail);
+  const docRef = admin.firestore().collection('email_otps').doc(normalizedEmail);
   const docSnap = await docRef.get();
 
   if (!docSnap.exists) {
@@ -98,7 +97,7 @@ exports.verifyEmailOTP = functions.region('asia-south1').https.onCall(async (dat
   await docRef.delete();
 
   // Find if user exists to generate a custom token (for Forgot PIN flow)
-  const authUsersQuery = await db.collection('auth_users').where('email', '==', normalizedEmail).get();
+  const authUsersQuery = await admin.firestore().collection('auth_users').where('email', '==', normalizedEmail).get();
   
   if (!authUsersQuery.empty) {
     const uid = authUsersQuery.docs[0].data().uid;

@@ -10,31 +10,30 @@ admin.initializeApp({
   credential: admin.credential.cert(serviceAccount)
 });
 
-const db = admin.firestore();
 
 async function syncReferrals() {
   console.log('Starting sync...');
-  const usersSnap = await db.collection('users').get();
+  const usersSnap = await admin.firestore().collection('users').get();
   let added = 0;
 
   for (const doc of usersSnap.docs) {
     const data = doc.data();
     if (data.referredBy) {
       // Check if a referral already exists
-      const refSnap = await db.collection('referrals')
+      const refSnap = await admin.firestore().collection('referrals')
         .where('refereeId', '==', doc.id)
         .get();
 
       if (refSnap.empty) {
         // Find referrer
-        const referrers = await db.collection('users')
+        const referrers = await admin.firestore().collection('users')
           .where('referralCode', '==', data.referredBy)
           .limit(1)
           .get();
 
         if (!referrers.empty) {
           const referrerDoc = referrers.docs[0];
-          await db.collection('referrals').add({
+          await admin.firestore().collection('referrals').add({
             referrerId: referrerDoc.id,
             refereeId: doc.id,
             refereeName: data.name || 'Unknown',

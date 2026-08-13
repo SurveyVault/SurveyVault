@@ -4,11 +4,11 @@ const { notify } = require('../utils/notify');
 const { requestApprovedTemplate, requestRejectedTemplate, surveyCompletedTemplate } = require('../email/templates');
 const { handleReferralReward } = require('../utils/referrals');
 
-const db = admin.firestore();
 
 exports.onRequestStatusChange = functions.firestore
   .document('service_requests/{requestId}')
   .onUpdate(async (change, context) => {
+    const db = admin.firestore();
     const beforeData = change.before.data();
     const afterData = change.after.data();
     const requestId = context.params.requestId;
@@ -36,10 +36,8 @@ exports.onRequestStatusChange = functions.firestore
           htmlContent = surveyCompletedTemplate(requestNumber);
           
           try {
-            await handleReferralReward(afterData.client_id, requestId);
+            // handleReferralReward moved to onInvoiceUpdate.js to trigger on full payment instead of survey completion
           } catch (e) {
-            console.error('Referral reward error:', e);
-          }
         } else if (afterData.status === 'in_progress') {
           title = `Service Request In Progress - ${requestNumber}`;
           message = `Your service request ${requestNumber} is now in progress.`;

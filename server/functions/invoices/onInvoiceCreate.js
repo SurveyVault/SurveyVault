@@ -3,7 +3,6 @@ const admin = require('firebase-admin');
 const { notify } = require('../utils/notify');
 const { invoiceGeneratedTemplate } = require('../email/templates');
 
-const db = admin.firestore();
 
 exports.onInvoiceCreate = functions.firestore
   .document('invoices/{invoiceId}')
@@ -11,7 +10,7 @@ exports.onInvoiceCreate = functions.firestore
     const invoiceData = snap.data();
     
     try {
-      const userDoc = await db.collection('users').doc(invoiceData.client_id).get();
+      const userDoc = await admin.firestore().collection('users').doc(invoiceData.client_id).get();
       if (!userDoc.exists) return null;
       
       const userData = userDoc.data();

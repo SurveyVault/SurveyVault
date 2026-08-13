@@ -2,7 +2,6 @@ const functions = require('firebase-functions');
 const admin = require('firebase-admin');
 const { notify } = require('../utils/notify');
 
-const db = admin.firestore();
 
 /**
  * updateInvoiceStatus – Callable Cloud Function
@@ -22,7 +21,7 @@ exports.updateInvoiceStatus = async (data, context) => {
     throw new functions.https.HttpsError('unauthenticated', 'User must be logged in.');
   }
 
-  const callerRef = db.collection('users').doc(context.auth.uid);
+  const callerRef = admin.firestore().collection('users').doc(context.auth.uid);
   const callerSnap = await callerRef.get();
   if (!callerSnap.exists || callerSnap.data().role !== 'admin') {
     throw new functions.https.HttpsError('permission-denied', 'Only admins can update invoice status.');
@@ -37,7 +36,7 @@ exports.updateInvoiceStatus = async (data, context) => {
   const paid = Number(amount_paid) || 0;
 
   try {
-    const invoiceRef = db.collection('invoices').doc(invoice_id);
+    const invoiceRef = admin.firestore().collection('invoices').doc(invoice_id);
     const invoiceDoc = await invoiceRef.get();
 
     if (!invoiceDoc.exists) {
@@ -72,7 +71,7 @@ exports.updateInvoiceStatus = async (data, context) => {
     await invoiceRef.update(invoiceUpdate);
 
     // Update client status
-    await db.collection('users').doc(client_id).update({
+    await admin.firestore().collection('users').doc(client_id).update({
       status: newClientStatus,
       updated_at: admin.firestore.FieldValue.serverTimestamp(),
     });
@@ -99,7 +98,7 @@ exports.updateInvoiceStatus = async (data, context) => {
     });
 
     // Activity log
-    await db.collection('activity_logs').add({
+    await admin.firestore().collection('activity_logs').add({
       user_id: client_id,
       action: 'payment_manual_override',
       metadata: {

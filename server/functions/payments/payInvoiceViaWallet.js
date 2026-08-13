@@ -3,7 +3,6 @@ const admin = require('firebase-admin');
 const { FieldValue } = require('firebase-admin/firestore');
 const { notify, notifyAdmins } = require('../utils/notify');
 
-const db = admin.firestore();
 
 exports.payInvoiceViaWallet = async (data, context) => {
   if (!context.auth) {
@@ -18,9 +17,9 @@ exports.payInvoiceViaWallet = async (data, context) => {
   }
 
   try {
-    const result = await db.runTransaction(async (transaction) => {
+    const result = await admin.firestore().runTransaction(async (transaction) => {
       // 1. Get User Data
-      const userRef = db.collection('users').doc(client_id);
+      const userRef = admin.firestore().collection('users').doc(client_id);
       const userDoc = await transaction.get(userRef);
       if (!userDoc.exists) {
         throw new functions.https.HttpsError('not-found', 'User not found.');
@@ -28,7 +27,7 @@ exports.payInvoiceViaWallet = async (data, context) => {
       const userData = userDoc.data();
 
       // 1b. Get Wallet Settings dynamically
-      const settingsRef = db.collection('settings').doc('wallet');
+      const settingsRef = admin.firestore().collection('settings').doc('wallet');
       const settingsDoc = await transaction.get(settingsRef);
       let globalDiscountPercent = 10; // Fallback
       if (settingsDoc.exists && settingsDoc.data().discount_percentage !== undefined) {
@@ -36,7 +35,7 @@ exports.payInvoiceViaWallet = async (data, context) => {
       }
 
       // 2. Get Invoice Data
-      const invoiceRef = db.collection('invoices').doc(invoice_id);
+      const invoiceRef = admin.firestore().collection('invoices').doc(invoice_id);
       const invoiceDoc = await transaction.get(invoiceRef);
       if (!invoiceDoc.exists) {
         throw new functions.https.HttpsError('not-found', 'Invoice not found.');
@@ -112,7 +111,7 @@ exports.payInvoiceViaWallet = async (data, context) => {
       });
 
       // Create Ledger Entry
-      const ledgerRef = db.collection('wallet_transactions').doc();
+      const ledgerRef = admin.firestore().collection('wallet_transactions').doc();
       transaction.set(ledgerRef, {
         transaction_id: ledgerRef.id,
         user_id: client_id,

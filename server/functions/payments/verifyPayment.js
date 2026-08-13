@@ -8,7 +8,6 @@ if (!admin.apps.length) {
   admin.initializeApp();
 }
 
-const db = admin.firestore();
 
 exports.verifyPayment = async (data, context) => {
   const {
@@ -55,7 +54,7 @@ exports.verifyPayment = async (data, context) => {
     }
 
     // 2. Process invoice and status updates
-    const invoiceRef = db.collection('invoices').doc(invoice_id);
+    const invoiceRef = admin.firestore().collection('invoices').doc(invoice_id);
     const invoiceDoc = await invoiceRef.get();
     if (!invoiceDoc.exists) throw new Error('Invoice not found');
     const inv = invoiceDoc.data();
@@ -105,7 +104,7 @@ exports.verifyPayment = async (data, context) => {
 
     // Update User
     if (finalClientId && !finalClientId.startsWith('CUSTOM_')) {
-      const userRef = db.collection('users').doc(finalClientId);
+      const userRef = admin.firestore().collection('users').doc(finalClientId);
       const isCallExpertsToken = inv.payment_stage === 'token' && inv.items && inv.items[0] && inv.items[0].description.includes('call_experts');
       
       const userUpdateData = { status: newClientStatus };

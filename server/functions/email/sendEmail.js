@@ -3,7 +3,6 @@ const functions = require('firebase-functions');
 const axios = require('axios');
 const { checkAndLogQuota } = require('./quotaCheck');
 
-const db = admin.firestore();
 
 /**
  * Send an email using Sender.net
@@ -17,7 +16,7 @@ exports.sendEmail = async (to, subject, htmlContent, eventType) => {
 
   try {
     // 1. Check Global Email Settings feature flag
-    const settingsDoc = await db.collection('settings').doc('email_settings').get();
+    const settingsDoc = await admin.firestore().collection('settings').doc('email_settings').get();
     const settings = settingsDoc.exists ? settingsDoc.data() : { enabled: true };
     
     // If master switch is off, or specific event is disabled, abort
@@ -59,7 +58,7 @@ exports.sendEmail = async (to, subject, htmlContent, eventType) => {
     });
 
     // 5. Log success
-    await db.collection('email_logs').add({
+    await admin.firestore().collection('email_logs').add({
       to,
       subject,
       type: eventType,
@@ -77,7 +76,7 @@ exports.sendEmail = async (to, subject, htmlContent, eventType) => {
     console.error(`[Sender] Failed to send ${eventType} to ${to}:`, error.response?.data || error.message);
     
     // Log failure
-    await db.collection('email_logs').add({
+    await admin.firestore().collection('email_logs').add({
       to,
       subject,
       type: eventType,

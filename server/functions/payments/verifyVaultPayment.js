@@ -3,7 +3,6 @@ const admin = require('firebase-admin');
 const { FieldValue } = require('firebase-admin/firestore');
 const { notify } = require('../utils/notify');
 
-const db = admin.firestore();
 
 exports.verifyVaultPayment = async (data, context) => {
   if (!context.auth) {
@@ -46,10 +45,10 @@ exports.verifyVaultPayment = async (data, context) => {
     }
 
     const userId = context.auth.uid;
-    const userRef = db.collection('users').doc(userId);
+    const userRef = admin.firestore().collection('users').doc(userId);
     
     // Run in a transaction to ensure atomic updates to the vault balance and ledger
-    await db.runTransaction(async (transaction) => {
+    await admin.firestore().runTransaction(async (transaction) => {
       const userDoc = await transaction.get(userRef);
       if (!userDoc.exists) {
         throw new Error('User not found');
@@ -63,7 +62,7 @@ exports.verifyVaultPayment = async (data, context) => {
       transaction.update(userRef, { vault_balance: newBalance });
 
       // Create a ledger entry
-      const ledgerRef = db.collection('wallet_transactions').doc();
+      const ledgerRef = admin.firestore().collection('wallet_transactions').doc();
       transaction.set(ledgerRef, {
         transaction_id: ledgerRef.id,
         user_id: userId,

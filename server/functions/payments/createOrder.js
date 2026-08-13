@@ -6,7 +6,6 @@ if (!admin.apps.length) {
   admin.initializeApp();
 }
 
-const db = admin.firestore();
 
 exports.createOrder = async (data, context) => {
   const { amount, receipt, client_id, phone, invoice_id, return_url } = data;
@@ -20,7 +19,7 @@ exports.createOrder = async (data, context) => {
 
   if (invoice_id) {
     // PUBLIC INVOICE FLOW
-    const invoiceRef = db.collection('invoices').doc(invoice_id);
+    const invoiceRef = admin.firestore().collection('invoices').doc(invoice_id);
     const invoiceDoc = await invoiceRef.get();
     
     if (!invoiceDoc.exists) {
@@ -112,7 +111,7 @@ exports.createOrder = async (data, context) => {
 
     // Optional: Save pending order ID to invoice to track duplicate attempts
     if (invoice_id) {
-       await db.collection('invoices').doc(invoice_id).update({
+       await admin.firestore().collection('invoices').doc(invoice_id).update({
          last_pending_order_id: result.order_id,
          last_payment_session_id: result.payment_session_id
        });

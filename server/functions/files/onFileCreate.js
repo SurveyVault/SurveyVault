@@ -3,7 +3,6 @@ const admin = require('firebase-admin');
 const { notify } = require('../utils/notify');
 const { filesAddedTemplate } = require('../email/templates');
 
-const db = admin.firestore();
 
 exports.onFileCreate = functions.firestore
   .document('files/{fileId}')
@@ -17,7 +16,7 @@ exports.onFileCreate = functions.firestore
     }
 
     try {
-      const userDoc = await db.collection('users').doc(fileData.client_id).get();
+      const userDoc = await admin.firestore().collection('users').doc(fileData.client_id).get();
       if (!userDoc.exists) return null;
       
       const requestNumber = fileData.request_number || 'General';

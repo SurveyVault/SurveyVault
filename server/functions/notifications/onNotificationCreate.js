@@ -6,7 +6,6 @@ if (!admin.apps.length) {
   admin.initializeApp();
 }
 
-const db = admin.firestore();
 
 /**
  * Cloud Function: onNotificationCreate
@@ -33,7 +32,7 @@ exports.onNotificationCreate = functions
 
     try {
       // 1. Get the user's FCM tokens
-      const userDoc = await db.collection('users').doc(userId).get();
+      const userDoc = await admin.firestore().collection('users').doc(userId).get();
       
       if (!userDoc.exists) {
         console.log(`[FCM] User ${userId} not found in Firestore, skipping push.`);
@@ -103,7 +102,7 @@ exports.onNotificationCreate = functions
       // Remove invalid tokens from Firestore
       if (invalidTokens.length > 0) {
         console.log(`[FCM] Removing ${invalidTokens.length} invalid token(s) for user ${userId}`);
-        await db.collection('users').doc(userId).update({
+        await admin.firestore().collection('users').doc(userId).update({
           fcmTokens: admin.firestore.FieldValue.arrayRemove(...invalidTokens),
         });
       }

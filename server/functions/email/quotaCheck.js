@@ -1,5 +1,4 @@
 const admin = require('firebase-admin');
-const db = admin.firestore();
 
 const MONTHLY_QUOTA = 3000;
 const WARNING_THRESHOLD = 0.8; // 80%
@@ -10,7 +9,7 @@ exports.checkAndLogQuota = async () => {
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
     
     // Count emails sent this month
-    const snapshot = await db.collection('email_logs')
+    const snapshot = await admin.firestore().collection('email_logs')
       .where('sent_at', '>=', admin.firestore.Timestamp.fromDate(startOfMonth))
       .count()
       .get();
@@ -19,14 +18,14 @@ exports.checkAndLogQuota = async () => {
     
     if (count >= MONTHLY_QUOTA * WARNING_THRESHOLD) {
       // Check if we already warned this month to prevent spam
-      const warningRef = db.collection('settings').doc('email_quota_warning');
+      const warningRef = admin.firestore().collection('settings').doc('email_quota_warning');
       const warningDoc = await warningRef.get();
       
       const lastWarnedMonth = warningDoc.exists ? warningDoc.data().month : -1;
       
       if (lastWarnedMonth !== now.getMonth()) {
         // Send admin notification
-        await db.collection('notifications').add({
+        await admin.firestore().collection('notifications').add({
           title: 'Email Quota Warning',
           message: `Maileroo email usage has reached ${count} emails this month (limit: ${MONTHLY_QUOTA}). Please upgrade plan if necessary.`,
           type: 'admin_alert',

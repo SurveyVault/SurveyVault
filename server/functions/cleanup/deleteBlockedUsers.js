@@ -3,7 +3,6 @@ const admin = require('firebase-admin');
 const { sendEmail } = require('../email/sendEmail');
 const { accountBlockedTemplate } = require('../email/templates');
 
-const db      = admin.firestore();
 const storage = admin.storage();
 const auth    = admin.auth();
 
@@ -18,7 +17,7 @@ const auth    = admin.auth();
 exports.deleteBlockedUsers = functions.pubsub
   .schedule('every 24 hours')
   .onRun(async (_context) => {
-    const usersRef = db.collection('users');
+    const usersRef = admin.firestore().collection('users');
     const snapshot = await usersRef.where('status', '==', 'blocked').get();
 
     if (snapshot.empty) {
@@ -45,7 +44,7 @@ exports.deleteBlockedUsers = functions.pubsub
         const messageText = `⚠️ *Final Warning*\n\nYour data from Bharat Land Surveyors is going to be deleted in ${daysLeft} day(s). Please back up your data immediately.`;
         
         try {
-          await db.collection('notifications').add({
+          await admin.firestore().collection('notifications').add({
             userId: uid,
             title: 'Action Required: Data Deletion Pending',
             message: messageText,
@@ -83,7 +82,7 @@ exports.deleteBlockedUsers = functions.pubsub
           const deleteQuery = async (q) => {
             const snap = await q.get();
             if (snap.empty) return;
-            const batch = db.batch();
+            const batch = admin.firestore().batch();
             snap.docs.forEach((d) => batch.delete(d.ref));
             await batch.commit();
           };
@@ -97,11 +96,11 @@ exports.deleteBlockedUsers = functions.pubsub
           }
 
           // 2-6. Delete Firestore sub-documents
-          await deleteQuery(db.collection('files').where('client_id', '==', uid));
-          await deleteQuery(db.collection('invoices').where('client_id', '==', uid));
-          await deleteQuery(db.collection('notifications').where('userId', '==', uid));
-          await deleteQuery(db.collection('service_requests').where('client_id', '==', uid));
-          await deleteQuery(db.collection('activity_logs').where('user_id', '==', uid));
+          await deleteQuery(admin.firestore().collection('files').where('client_id', '==', uid));
+          await deleteQuery(admin.firestore().collection('invoices').where('client_id', '==', uid));
+          await deleteQuery(admin.firestore().collection('notifications').where('userId', '==', uid));
+          await deleteQuery(admin.firestore().collection('service_requests').where('client_id', '==', uid));
+          await deleteQuery(admin.firestore().collection('activity_logs').where('user_id', '==', uid));
 
           // 7. Delete the user document itself
           await userDoc.ref.delete();

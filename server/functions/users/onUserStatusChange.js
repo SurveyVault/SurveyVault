@@ -2,7 +2,6 @@ const functions = require('firebase-functions');
 const admin = require('firebase-admin');
 const axios = require('axios');
 
-const db = admin.firestore();
 
 exports.onUserStatusChange = functions.firestore
   .document('users/{userId}')
@@ -15,7 +14,7 @@ exports.onUserStatusChange = functions.firestore
     if (beforeData.status !== afterData.status && afterData.phone) {
       try {
         const cleanedPhone = String(afterData.phone).replace(/\D/g, '').slice(-10);
-        await db.collection('auth_users').doc(cleanedPhone).set({ status: afterData.status }, { merge: true });
+        await admin.firestore().collection('auth_users').doc(cleanedPhone).set({ status: afterData.status }, { merge: true });
         console.log(`Synced status ${afterData.status} to auth_users for phone ${cleanedPhone}`);
       } catch (err) {
         console.error(`Failed to sync status for phone ${afterData.phone}:`, err);
@@ -30,7 +29,7 @@ exports.onUserStatusChange = functions.firestore
       const promises = [];
 
       // 1. Create In-App Notification
-      const notificationPromise = db.collection('notifications').add({
+      const notificationPromise = admin.firestore().collection('notifications').add({
         userId: userId,
         title: 'Account Blocked Notice / ఖాతా నిరోధించబడింది',
         message: messageText,
@@ -149,7 +148,7 @@ exports.onUserStatusChange = functions.firestore
               <p>Thank you,<br/>Bharat Land Surveyors</p>
             </div>
           `;
-          const emailPromise = db.collection('mail').add({
+          const emailPromise = admin.firestore().collection('mail').add({
             to: afterData.email,
             message: {
               subject: 'Registration Approved - SurveyVault',

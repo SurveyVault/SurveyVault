@@ -7,7 +7,6 @@ if (!admin.apps.length) {
   admin.initializeApp();
 }
 
-const db = admin.firestore();
 
 exports.onCreateRequest = functions.firestore
   .document('service_requests/{requestId}')
