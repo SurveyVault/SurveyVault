@@ -87,9 +87,17 @@ export async function generateUniqueReferralCode(name) {
   while (!isUnique) {
     const randomSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
     code = `${prefix}${randomSuffix}`;
-    const q = query(usersRef, where('referralCode', '==', code));
-    const snapshot = await getDocs(q);
-    if (snapshot.empty) {
+    try {
+      const q = query(usersRef, where('referralCode', '==', code));
+      const snapshot = await getDocs(q);
+      if (snapshot.empty) {
+        isUnique = true;
+      }
+    } catch (error) {
+      // Fallback: If client doesn't have permission to query 'users' collection (e.g. during signup),
+      // we assume the code is unique to prevent blocking the signup flow.
+      // Collision probability is ~1 in 1.6M per prefix.
+      console.warn("[Auth] Could not verify referral code uniqueness, assuming unique.", error.code);
       isUnique = true;
     }
   }

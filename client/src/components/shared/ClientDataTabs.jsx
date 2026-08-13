@@ -155,16 +155,41 @@ export default function ClientDataTabs({ user, onSave, isSaving, readOnly = fals
               <input
                 type="text"
                 value={data[f.key] || f.defaultValue || ''}
-                onChange={(e) => onChange(f.key, e.target.value)}
+                onChange={(e) => {
+                  let val = e.target.value.replace(/\D/g, '');
+                  if (val.length > 2) val = val.slice(0, 2) + '-' + val.slice(2);
+                  if (val.length > 5) val = val.slice(0, 5) + '-' + val.slice(5, 9);
+                  onChange(f.key, val);
+                }}
                 disabled={readOnly}
-                placeholder="YYYY-MM-DD"
+                placeholder="DD-MM-YYYY"
+                maxLength={10}
                 className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-400 focus:border-transparent transition-all disabled:opacity-60 pr-12"
               />
               <div className="absolute right-0 top-0 bottom-0 w-12 flex items-center justify-center overflow-hidden">
                 <input
                   type="date"
-                  value={data[f.key] || f.defaultValue || ''}
-                  onChange={(e) => onChange(f.key, e.target.value)}
+                  value={(() => {
+                    const val = data[f.key] || f.defaultValue || '';
+                    if (/^\d{2}-\d{2}-\d{4}$/.test(val)) {
+                      const [d, m, y] = val.split('-');
+                      return `${y}-${m}-${d}`;
+                    }
+                    return val;
+                  })()}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val && val.includes('-')) {
+                      const [y, m, d] = val.split('-');
+                      if (y && m && d) {
+                        onChange(f.key, `${d}-${m}-${y}`);
+                      } else {
+                        onChange(f.key, val);
+                      }
+                    } else {
+                      onChange(f.key, '');
+                    }
+                  }}
                   disabled={readOnly}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
                 />
