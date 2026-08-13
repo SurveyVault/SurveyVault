@@ -154,7 +154,7 @@ async function initVerifier() {
   authLog('Initializing new RecaptchaVerifier on container:', containerId);
 
   const newVerifier = new RecaptchaVerifier(auth, containerId, {
-    size: 'normal',
+    size: 'invisible',
     callback: () => {
       authLog('reCAPTCHA token resolved successfully');
     },
