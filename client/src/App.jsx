@@ -126,7 +126,6 @@ function App() {
           <AppContent />
         </SidebarProvider>
       </AuthProvider>
-      <div id="recaptcha-container" className="fixed bottom-0 right-0 z-[9999]" />
     </>
   );
 }

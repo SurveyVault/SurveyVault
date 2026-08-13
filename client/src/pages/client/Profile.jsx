@@ -201,7 +201,6 @@ function UpdatePhoneModal({ user, onClose, onUpdate }) {
 
   return (
     <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div id="recaptcha-container"></div>
       <div className="bg-surface rounded-3xl p-6 w-full max-w-sm shadow-2xl border border-border">
         <div className="flex items-center justify-between mb-5">
           <div>
@@ -212,6 +211,8 @@ function UpdatePhoneModal({ user, onClose, onUpdate }) {
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        <div id="recaptcha-container" className="flex justify-center w-full mb-4 empty:hidden" />
 
         {step === 1 ? (
           <form onSubmit={handleSendOTP} className="space-y-4">

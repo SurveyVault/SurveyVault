@@ -22,12 +22,14 @@ let _verifier   = window.__sv_verifier || null;
 let _widgetId   = window.__sv_widgetId || null;
 let _isRendered = window.__sv_isRendered || false;
 let _resetCount = window.__sv_resetCount || 0;
+let _activeContainerId = window.__sv_activeContainerId || null;
 
-function updateState(v, w, r, c) {
+function updateState(v, w, r, c, containerId = _activeContainerId) {
   _verifier = window.__sv_verifier = v;
   _widgetId = window.__sv_widgetId = w;
   _isRendered = window.__sv_isRendered = r;
   _resetCount = window.__sv_resetCount = c;
+  _activeContainerId = window.__sv_activeContainerId = containerId;
 }
 
 // Firebase returns this sentinel widgetId when appVerificationDisabledForTesting = true
@@ -81,7 +83,11 @@ export function hardReset() {
   if (_verifier) {
     try { _verifier.clear(); } catch (_) { /* already cleared or not renderable */ }
   }
-  updateState(null, null, false, _resetCount + 1);
+  
+  // Also clean up any lingering grecaptcha badges from the body just in case
+  document.querySelectorAll('.grecaptcha-badge').forEach(el => el.remove());
+  
+  updateState(null, null, false, _resetCount + 1, null);
 }
 
 /**
@@ -150,13 +156,13 @@ async function initVerifier() {
   authLog('Initializing new RecaptchaVerifier on container:', containerId);
 
   const newVerifier = new RecaptchaVerifier(auth, containerId, {
-    size: 'invisible',
+    size: 'normal',
     callback: () => {
       authLog('reCAPTCHA token resolved successfully');
     },
     'expired-callback': () => {
       authWarn('reCAPTCHA token expired — will refresh on next OTP send');
-      updateState(_verifier, null, false, _resetCount);
+      updateState(_verifier, null, false, _resetCount, containerId);
     },
     'error-callback': (err) => {
       authError('reCAPTCHA error callback fired:', err);
@@ -168,7 +174,7 @@ async function initVerifier() {
 
   try {
     const newWidgetId = await newVerifier.render();
-    updateState(newVerifier, newWidgetId, true, 0);
+    updateState(newVerifier, newWidgetId, true, 0, containerId);
 
     if (newWidgetId === MOCK_WIDGET_ID) {
       authLog('RecaptchaVerifier rendered (DEV MODE — mock widgetId:', newWidgetId, ')');
@@ -178,7 +184,7 @@ async function initVerifier() {
   } catch (err) {
     authError('RecaptchaVerifier.render() failed:', err);
     try { newVerifier.clear(); } catch (_) { /* ignore */ }
-    updateState(null, null, false, _resetCount);
+    updateState(null, null, false, _resetCount, null);
     throw new Error(
       'Failed to initialize the security check. Please refresh the page and try again.'
     );
@@ -205,12 +211,18 @@ export async function getVerifier() {
   }
 
   if (_verifier && _isRendered) {
-    authLog('getVerifier: reusing existing verifier');
-    const softOk = await softReset();
-    if (softOk) return _verifier;
+    const currentContainer = getContainer();
+    const isSameContainer = currentContainer && currentContainer.id === _activeContainerId && document.body.contains(currentContainer);
 
-    // Soft reset failed (production only — dev mode returns true above)
-    authWarn('getVerifier: soft reset failed, performing hard reset');
+    if (isSameContainer) {
+      authLog('getVerifier: reusing existing verifier');
+      const softOk = await softReset();
+      if (softOk) return _verifier;
+      authWarn('getVerifier: soft reset failed, performing hard reset');
+    } else {
+      authLog('getVerifier: container changed or detached, performing hard reset');
+    }
+    
     hardReset();
   }
 

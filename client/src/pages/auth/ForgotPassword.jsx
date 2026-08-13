@@ -337,6 +337,7 @@ export default function ForgotPassword() {
                   </div>
                 )}
 
+                <div id="recaptcha-container" className="flex justify-center w-full my-4 empty:hidden" />
                 <button
                   id="forgot-send-otp-btn"
                   type="submit"
@@ -550,8 +551,6 @@ export default function ForgotPassword() {
         )}
       </div>
 
-      {/* reCAPTCHA container for OTP step */}
-      <div id="recaptcha-container" className="fixed bottom-0 right-0 z-[9999]" />
 
       <link rel="preconnect" href="https://fonts.googleapis.com" />
       <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" />

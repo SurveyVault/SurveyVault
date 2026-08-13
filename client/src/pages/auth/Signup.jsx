@@ -416,15 +416,39 @@ export default function Signup() {
                               <input
                                 type="text"
                                 value={val}
-                                onChange={onChange}
-                                placeholder="YYYY-MM-DD"
+                                onChange={(e) => {
+                                  let newVal = e.target.value.replace(/\D/g, '');
+                                  if (newVal.length > 2) newVal = newVal.slice(0, 2) + '-' + newVal.slice(2);
+                                  if (newVal.length > 5) newVal = newVal.slice(0, 5) + '-' + newVal.slice(5, 9);
+                                  setAppDetails(p => ({ ...p, [field.id]: newVal }));
+                                }}
+                                placeholder="DD-MM-YYYY"
+                                maxLength={10}
                                 className="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-sm pr-12"
                               />
                               <div className="absolute right-0 top-0 bottom-0 w-12 flex items-center justify-center overflow-hidden">
                                 <input
                                   type="date"
-                                  value={val}
-                                  onChange={onChange}
+                                  value={(() => {
+                                    if (/^\d{2}-\d{2}-\d{4}$/.test(val)) {
+                                      const [d, m, y] = val.split('-');
+                                      return `${y}-${m}-${d}`;
+                                    }
+                                    return '';
+                                  })()}
+                                  onChange={(e) => {
+                                    const newVal = e.target.value;
+                                    if (newVal && newVal.includes('-')) {
+                                      const [y, m, d] = newVal.split('-');
+                                      if (y && m && d) {
+                                        setAppDetails(p => ({ ...p, [field.id]: `${d}-${m}-${y}` }));
+                                      } else {
+                                        setAppDetails(p => ({ ...p, [field.id]: newVal }));
+                                      }
+                                    } else {
+                                      setAppDetails(p => ({ ...p, [field.id]: '' }));
+                                    }
+                                  }}
                                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                                 />
                                 <svg className="w-5 h-5 text-slate-400 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -456,6 +480,8 @@ export default function Signup() {
 
                 {/* Submit Button */}
                 <div className="pt-2 relative">
+                  <div id="recaptcha-container" className="flex justify-center w-full my-4 empty:hidden" />
+                  
                   {loading && (
                     <div className="absolute inset-0 bg-white/60 backdrop-blur-sm flex flex-col items-center justify-center z-10 rounded-lg">
                       <svg className="w-6 h-6 animate-spin text-amber-500 mb-1" fill="none" viewBox="0 0 24 24">

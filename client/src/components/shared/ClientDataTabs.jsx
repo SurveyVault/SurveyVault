@@ -175,7 +175,7 @@ export default function ClientDataTabs({ user, onSave, isSaving, readOnly = fals
                       const [d, m, y] = val.split('-');
                       return `${y}-${m}-${d}`;
                     }
-                    return val;
+                    return '';
                   })()}
                   onChange={(e) => {
                     const val = e.target.value;
