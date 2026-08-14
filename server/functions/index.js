@@ -20,7 +20,7 @@ const { onCreateRequest }      = require('./requests/onCreateRequest');
 const { onRequestStatusChange } = require('./requests/onRequestStatusChange');
 
 // ── User Trigger Functions ────────────────────────────────────────────────────
-const { onUserCreate }         = require('./users/onUserCreate');
+const { onUserWrite }          = require('./users/onUserWrite');
 const { onUserStatusChange }   = require('./users/onUserStatusChange');
 const { bulkCreateSubAdmins }  = require('./users/bulkCreateSubAdmins');
 const { deleteUserData }       = require('./users/deleteUserData');
@@ -49,7 +49,7 @@ exports.updateUserIdentifiers = updateUserIdentifiers;
 // ── Export Firestore Triggers ─────────────────────────────────────────────────
 exports.onCreateRequest = onCreateRequest;
 exports.onRequestStatusChange = onRequestStatusChange;
-exports.onUserCreate = onUserCreate;
+exports.onUserWrite = onUserWrite;
 exports.onUserStatusChange = onUserStatusChange;
 exports.onInvoiceCreate = onInvoiceCreate;
 exports.onInvoiceUpdate = onInvoiceUpdate;

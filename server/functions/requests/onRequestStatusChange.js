@@ -35,9 +35,7 @@ exports.onRequestStatusChange = functions.firestore
           message = `Your survey for request ${requestNumber} has been completed.`;
           htmlContent = surveyCompletedTemplate(requestNumber);
           
-          try {
-            // handleReferralReward moved to onInvoiceUpdate.js to trigger on full payment instead of survey completion
-          } catch (e) {
+          // handleReferralReward moved to onInvoiceUpdate.js to trigger on full payment instead of survey completion
         } else if (afterData.status === 'in_progress') {
           title = `Service Request In Progress - ${requestNumber}`;
           message = `Your service request ${requestNumber} is now in progress.`;
