@@ -59,6 +59,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
   const [clearNote, setClearNote] = useState('');
   const [clearTarget, setClearTarget] = useState(null); // invoice object
   const [useVault, setUseVault] = useState(false);
+  const [clearAmountType, setClearAmountType] = useState('token'); // 'token' or 'full'
 
   // Link requests state
   const [selectedRequests, setSelectedRequests] = useState(prefillRequestIds || []);
@@ -210,12 +211,21 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
     setClearingId(clearTarget.invoice_id);
     try {
       const inv = clearTarget;
-      const remaining = inv.balance_due || inv.total_amount;
-      const newAdvancePaid = (inv.advance_paid || 0) + remaining;
+      
+      const isAdvance = inv.invoice_type === 'advance' || inv.payment_stage === 'token';
+      const isTokenPending = isAdvance && (inv.advance_paid || 0) === 0;
+      
+      const amountToClear = (isTokenPending && clearAmountType === 'token') 
+        ? (inv.token_amount || inv.balance_due || inv.total_amount)
+        : (inv.balance_due || inv.total_amount);
+
+      const newAdvancePaid = (inv.advance_paid || 0) + amountToClear;
+      const newBalanceDue = Math.max(0, (inv.balance_due || inv.total_amount) - amountToClear);
+      const newPaymentStatus = newBalanceDue <= 0 ? 'paid' : 'partial';
 
       let vaultDeducted = 0;
       if (useVault && clientVaultBalance > 0) {
-        vaultDeducted = Math.min(clientVaultBalance, remaining);
+        vaultDeducted = Math.min(clientVaultBalance, amountToClear);
         await processVaultTransaction(
           clientId, 
           -vaultDeducted, 
@@ -227,10 +237,10 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
       await updateDoc(doc(db, 'invoices', inv.invoice_id), {
         advance_paid: newAdvancePaid,
         paid_amount: newAdvancePaid,
-        balance_due: 0,
-        status: 'paid',
-        payment_status: 'paid',
-        payment_mode: vaultDeducted > 0 ? (vaultDeducted === remaining ? 'vault' : 'vault+offline') : 'offline',
+        balance_due: newBalanceDue,
+        status: newPaymentStatus,
+        payment_status: newPaymentStatus,
+        payment_mode: vaultDeducted > 0 ? (vaultDeducted === amountToClear ? 'vault' : 'vault+offline') : 'offline',
         notes: clearNote.trim() || inv.notes || `Paid offline${vaultDeducted > 0 ? ` (₹${vaultDeducted} from Vault)` : ''}`,
       });
 
@@ -673,7 +683,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                           Share Link
                         </button>
                         <button
-                          onClick={() => { setClearTarget(inv); setClearNote(''); }}
+                          onClick={() => { setClearTarget(inv); setClearNote(''); setClearAmountType('token'); }}
                           className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all whitespace-nowrap shadow-sm"
                         >
                           Clear Bill (Offline)
@@ -709,7 +719,35 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
             <div className="bg-slate-50 rounded-xl border border-slate-100 p-4 mb-5 space-y-2 text-sm">
               <div className="flex justify-between"><span className="text-slate-500 font-medium">Total Billed</span><span className="font-bold">{formatINR(clearTarget.total_amount)}</span></div>
               <div className="flex justify-between"><span className="text-slate-500 font-medium">Already Paid</span><span className="font-bold text-emerald-600">{formatINR(clearTarget.advance_paid || 0)}</span></div>
-              <div className="flex justify-between pt-2 mt-2 border-t border-slate-200"><span className="text-slate-800 font-bold">Amount to Clear</span><span className="font-black text-amber-600">{formatINR(clearTarget.balance_due || clearTarget.total_amount)}</span></div>
+              
+              {(() => {
+                const isAdvance = clearTarget.invoice_type === 'advance' || clearTarget.payment_stage === 'token';
+                const isTokenPending = isAdvance && (clearTarget.advance_paid || 0) === 0;
+                
+                if (isTokenPending) {
+                  return (
+                    <div className="pt-2 mt-2 border-t border-slate-200">
+                      <p className="text-xs font-bold text-slate-500 uppercase mb-2">Clear Amount Options</p>
+                      <div className="flex gap-2">
+                        <label className={`flex-1 p-2 rounded-lg border cursor-pointer text-center transition-colors ${clearAmountType === 'token' ? 'bg-amber-50 border-amber-300 text-amber-700' : 'bg-white border-slate-200 text-slate-600'}`}>
+                          <input type="radio" name="clearAmt" checked={clearAmountType === 'token'} onChange={() => setClearAmountType('token')} className="hidden" />
+                          <div className="text-[10px] font-bold uppercase mb-0.5">Token Only</div>
+                          <div className="font-black">{formatINR(clearTarget.token_amount || clearTarget.balance_due || clearTarget.total_amount)}</div>
+                        </label>
+                        <label className={`flex-1 p-2 rounded-lg border cursor-pointer text-center transition-colors ${clearAmountType === 'full' ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-white border-slate-200 text-slate-600'}`}>
+                          <input type="radio" name="clearAmt" checked={clearAmountType === 'full'} onChange={() => setClearAmountType('full')} className="hidden" />
+                          <div className="text-[10px] font-bold uppercase mb-0.5">Full Balance</div>
+                          <div className="font-black">{formatINR(clearTarget.balance_due || clearTarget.total_amount)}</div>
+                        </label>
+                      </div>
+                    </div>
+                  );
+                } else {
+                  return (
+                    <div className="flex justify-between pt-2 mt-2 border-t border-slate-200"><span className="text-slate-800 font-bold">Amount to Clear</span><span className="font-black text-amber-600">{formatINR(clearTarget.balance_due || clearTarget.total_amount)}</span></div>
+                  );
+                }
+              })()}
             </div>
 
             {clientVaultBalance > 0 && (

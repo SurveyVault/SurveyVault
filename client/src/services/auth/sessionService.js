@@ -168,6 +168,14 @@ export async function createUserInFirestore(uid, {
       await updateDoc(userRef, { pin_hash: pinHash });
       profileData.pin_hash = pinHash;
     }
+    // Update referredBy if user claimed an admin-created account using a referral link
+    if (referredBy && !profileData.referredBy) {
+      await updateDoc(userRef, { 
+        referredBy,
+        hasTriggeredReferralReward: false
+      });
+      profileData.referredBy = referredBy;
+    }
   }
 
   // Always upsert auth_users for consistency

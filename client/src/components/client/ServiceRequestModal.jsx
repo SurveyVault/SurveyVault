@@ -378,28 +378,6 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     // Use dynamic name/phone if available, else user default
     const clientName = user?.name || 'Client';
 
-    if (isAdmin) {
-      await createServiceRequest({
-        clientId: user.uid,
-        client_id: user.uid,
-        clientName: clientName,
-        phone: clientPhone.replace(/\D/g, ''),
-        serviceType,
-        service_type: serviceType,
-        message: message.trim(),
-        token_amount: tokenAmountToPay,
-        applicationDetails: app,
-        locationDetails: loc,
-        attachments: [], // Admin bypass logic ignores attachments for brevity right now or uploads later. Actually we need to upload files first.
-        paymentId: 'ADMIN_BYPASS',
-        orderId: 'ADMIN_BYPASS',
-      });
-      setSuccess(true);
-      localStorage.removeItem(draftKey);
-      setTimeout(() => { setSuccess(false); onClose(); }, 2500);
-      return;
-    }
-
     // 1. Upload files first
     const attachments = [];
     try {
@@ -437,7 +415,31 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
       return;
     }
 
-    // 2. Create pending service request and invoice
+    // 2. Admin Bypass: Create request directly and skip payment
+    if (isAdmin) {
+      await createServiceRequest({
+        clientId: user.uid,
+        client_id: user.uid,
+        clientName: clientName,
+        phone: clientPhone.replace(/\D/g, ''),
+        serviceType,
+        service_type: serviceType,
+        message: message.trim(),
+        token_amount: tokenAmountToPay,
+        applicationDetails: app,
+        locationDetails: loc,
+        attachments,
+        paymentId: 'ADMIN_BYPASS',
+        orderId: 'ADMIN_BYPASS',
+        initialStatus: 'in_progress', // automatically place admin-created requests in progress
+      });
+      setSuccess(true);
+      localStorage.removeItem(draftKey);
+      setTimeout(() => { setSuccess(false); onClose(); }, 2500);
+      return;
+    }
+
+    // 3. Client Flow: Create pending service request and invoice
     let resultData;
     try {
       resultData = await createServiceRequest({
@@ -926,14 +928,21 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                     
                     <div className="space-y-3">
                       {(() => {
-                          const specificRuleDoc = documentRules.find(r => r.id === serviceType);
-                          if (specificRuleDoc) return specificRuleDoc.rules || [];
-                          
-                          const globalRuleDoc = documentRules.find(r => r.id === 'global');
-                          if (globalRuleDoc) return globalRuleDoc.rules || [];
+                          const rulesToUse = (() => {
+                            const specificRuleDoc = documentRules.find(r => r.id === serviceType);
+                            if (specificRuleDoc && specificRuleDoc.rules && specificRuleDoc.rules.length > 0) return specificRuleDoc.rules;
+                            
+                            const globalRuleDoc = documentRules.find(r => r.id === 'global');
+                            if (globalRuleDoc && globalRuleDoc.rules && globalRuleDoc.rules.length > 0) return globalRuleDoc.rules;
 
-                          return DOCUMENT_CATEGORIES;
-                      })().map((rule, idx) => {
+                            return DOCUMENT_CATEGORIES || [];
+                          })();
+
+                          if (!rulesToUse || rulesToUse.length === 0) {
+                            return <div className="text-sm text-muted-foreground italic p-4 bg-muted rounded-xl text-center">No specific documents required for this service.</div>;
+                          }
+
+                          return rulesToUse.map((rule, idx) => {
                         const ruleId = rule.id || String(idx);
                         const accept = rule.accepts || rule.accept || '*';
                         const uploadedFiles = categoryFiles[ruleId] || [];
@@ -974,7 +983,8 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                             </div>
                           </div>
                         );
-                      }) || <div className="text-sm text-muted-foreground italic p-4 bg-muted rounded-xl">No specific documents required for this service.</div>}
+                          });
+                      })()}
                     </div>
                   </div>
                 </div>

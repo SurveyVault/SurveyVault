@@ -82,6 +82,7 @@ export default function AdminPayments() {
   const [clearTarget, setClearTarget] = useState(null);
   const [clearNote, setClearNote] = useState('');
   const [clearingId, setClearingId] = useState(null);
+  const [clearAmountType, setClearAmountType] = useState('token');
 
   // Custom Payment Client ID
   const [customClientId, setCustomClientId] = useState(`CUSTOM_${Date.now()}`);
@@ -249,15 +250,24 @@ export default function AdminPayments() {
     setClearingId(clearTarget.id);
     try {
       const inv = clearTarget;
-      const remaining = inv.balance_due || inv.total_amount;
-      const newAdvancePaid = (inv.advance_paid || 0) + remaining;
+      
+      const isAdvance = inv.invoice_type === 'advance' || inv.payment_stage === 'token';
+      const isTokenPending = isAdvance && (inv.advance_paid || 0) === 0;
+      
+      const amountToClear = (isTokenPending && clearAmountType === 'token') 
+        ? (inv.token_amount || inv.balance_due || inv.total_amount)
+        : (inv.balance_due || inv.total_amount);
+
+      const newAdvancePaid = (inv.advance_paid || 0) + amountToClear;
+      const newBalanceDue = Math.max(0, (inv.balance_due || inv.total_amount) - amountToClear);
+      const newPaymentStatus = newBalanceDue <= 0 ? 'paid' : 'partial';
 
       await updateDoc(doc(db, 'invoices', inv.id), {
         advance_paid: newAdvancePaid,
         paid_amount: newAdvancePaid,
-        balance_due: 0,
-        status: 'paid',
-        payment_status: 'paid',
+        balance_due: newBalanceDue,
+        status: newPaymentStatus,
+        payment_status: newPaymentStatus,
         payment_mode: 'offline',
         notes: clearNote.trim() || inv.notes || `Paid offline`,
       });
@@ -311,7 +321,7 @@ export default function AdminPayments() {
               <button onClick={() => handleShare(inv.id)} className="text-[10px] font-black text-blue-600 uppercase tracking-widest hover:underline bg-blue-50 px-2 py-1 rounded">
                 Share Link
               </button>
-              <button onClick={() => { setClearTarget(inv); setClearNote(''); }} className="text-[10px] font-black text-white uppercase tracking-widest hover:bg-slate-800 bg-slate-900 px-2 py-1 rounded">
+              <button onClick={() => { setClearTarget(inv); setClearNote(''); setClearAmountType('token'); }} className="text-[10px] font-black text-white uppercase tracking-widest hover:bg-slate-800 bg-slate-900 px-2 py-1 rounded">
                 Clear Offline
               </button>
             </>
@@ -534,7 +544,35 @@ export default function AdminPayments() {
             <div className="bg-slate-50 rounded-xl border border-slate-100 p-4 mb-5 space-y-2 text-sm">
               <div className="flex justify-between"><span className="text-slate-500 font-medium">Total Billed</span><span className="font-bold">₹{clearTarget.total_amount?.toLocaleString('en-IN')}</span></div>
               <div className="flex justify-between"><span className="text-slate-500 font-medium">Already Paid</span><span className="font-bold text-emerald-600">₹{(clearTarget.advance_paid || 0).toLocaleString('en-IN')}</span></div>
-              <div className="flex justify-between pt-2 mt-2 border-t border-slate-200"><span className="text-slate-800 font-bold">Amount to Clear</span><span className="font-black text-amber-600">₹{(clearTarget.balance_due || clearTarget.total_amount).toLocaleString('en-IN')}</span></div>
+              
+              {(() => {
+                const isAdvance = clearTarget.invoice_type === 'advance' || clearTarget.payment_stage === 'token';
+                const isTokenPending = isAdvance && (clearTarget.advance_paid || 0) === 0;
+                
+                if (isTokenPending) {
+                  return (
+                    <div className="pt-2 mt-2 border-t border-slate-200">
+                      <p className="text-xs font-bold text-slate-500 uppercase mb-2">Clear Amount Options</p>
+                      <div className="flex gap-2">
+                        <label className={`flex-1 p-2 rounded-lg border cursor-pointer text-center transition-colors ${clearAmountType === 'token' ? 'bg-amber-50 border-amber-300 text-amber-700' : 'bg-white border-slate-200 text-slate-600'}`}>
+                          <input type="radio" name="clearAmt" checked={clearAmountType === 'token'} onChange={() => setClearAmountType('token')} className="hidden" />
+                          <div className="text-[10px] font-bold uppercase mb-0.5">Token Only</div>
+                          <div className="font-black">₹{(clearTarget.token_amount || clearTarget.balance_due || clearTarget.total_amount).toLocaleString('en-IN')}</div>
+                        </label>
+                        <label className={`flex-1 p-2 rounded-lg border cursor-pointer text-center transition-colors ${clearAmountType === 'full' ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-white border-slate-200 text-slate-600'}`}>
+                          <input type="radio" name="clearAmt" checked={clearAmountType === 'full'} onChange={() => setClearAmountType('full')} className="hidden" />
+                          <div className="text-[10px] font-bold uppercase mb-0.5">Full Balance</div>
+                          <div className="font-black">₹{(clearTarget.balance_due || clearTarget.total_amount).toLocaleString('en-IN')}</div>
+                        </label>
+                      </div>
+                    </div>
+                  );
+                } else {
+                  return (
+                    <div className="flex justify-between pt-2 mt-2 border-t border-slate-200"><span className="text-slate-800 font-bold">Amount to Clear</span><span className="font-black text-amber-600">₹{(clearTarget.balance_due || clearTarget.total_amount).toLocaleString('en-IN')}</span></div>
+                  );
+                }
+              })()}
             </div>
             
             <div className="mb-6">

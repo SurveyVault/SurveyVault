@@ -8,7 +8,7 @@ export const createServiceRequest = async ({
   clientId, clientName, client_id, phone,
   serviceType, service_type, message, token_amount,
   applicationDetails, locationDetails, attachments,
-  paymentId, orderId, pendingPayment = false
+  paymentId, orderId, pendingPayment = false, initialStatus
 }) => {
   const actualClientId = client_id || clientId;
   const actualServiceType = service_type || serviceType;
@@ -53,7 +53,7 @@ export const createServiceRequest = async ({
     attachments: attachments || [],
     paymentId: paymentId || '',
     orderId: orderId || '',
-    status: pendingPayment ? 'pending_payment' : 'pending',
+    status: initialStatus || (pendingPayment ? 'pending_payment' : 'pending'),
     created_at: serverTimestamp(),
     request_date,
     request_time,

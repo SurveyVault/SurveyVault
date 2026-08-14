@@ -54,6 +54,7 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
   const activeUploadContextRef = useRef(null);
   const [activeUploadContext, setActiveUploadContext] = useState(null); // { reqId, catId }
   const [documentRules, setDocumentRules] = useState([]);
+  const [clientData, setClientData] = useState(null);
 
   useEffect(() => {
     if (!clientId) return;
@@ -76,16 +77,24 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
     const unsubRules = onSnapshot(collection(db, 'service_document_rules'), (snap) => {
       setDocumentRules(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     });
+
+    const unsubClient = onSnapshot(doc(db, 'users', clientId), (docSnap) => {
+      if (docSnap.exists()) {
+        setClientData(docSnap.data());
+      }
+    });
     
-    return () => { reqSub(); fileSub(); invSub(); unsubRules(); };
+    return () => { reqSub(); fileSub(); invSub(); unsubRules(); unsubClient(); };
   }, [clientId, isSubAdmin]);
 
   const isRequestFullyPaid = (reqId) => {
     const reqInvoices = invoices.filter(inv => inv.request_id === reqId || (inv.request_ids && inv.request_ids.includes(reqId)));
     if (reqInvoices.length === 0) return false;
-    const hasFinal = reqInvoices.some(inv => inv.invoice_type === 'final' || inv.invoice_type === 'balance');
-    const remainingDue = reqInvoices.reduce((sum, inv) => sum + ((inv.total_amount || 0) - (inv.advance_paid || inv.paid_amount || 0)), 0);
-    return hasFinal && remainingDue <= 0;
+    
+    const totalAmount = reqInvoices.reduce((sum, inv) => sum + (inv.total_amount || 0), 0);
+    const totalPaid = reqInvoices.reduce((sum, inv) => sum + (inv.advance_paid || inv.paid_amount || 0), 0);
+    
+    return totalAmount > 0 && totalPaid >= totalAmount;
   };
 
   const handleFileSelect = async (e) => {
@@ -298,7 +307,8 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
                               <div className="space-y-2 mt-3">
                                 {catFiles.map((file, idx) => {
                                   const vNum = file.version_number || (catFiles.length - idx);
-                                  const reqFullyPaid = isRequestFullyPaid(req.id) || req.payment_status === 'fully_paid';
+                                  const clientStatus = clientData?.status || userStatus;
+                                  const reqFullyPaid = clientData?.file_access_granted || req.file_access_granted || clientStatus === 'active' || isRequestFullyPaid(req.id) || req.payment_status === 'fully_paid';
                                   const isUnlocked = isAdmin || file.uploaded_by === 'client' || file.uploadedBy === 'client' || reqFullyPaid;
                                   
                                   return (

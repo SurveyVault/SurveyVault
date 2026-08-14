@@ -621,6 +621,26 @@ export default function ClientProfile({ isSubAdmin = false }) {
                     </label>
                   </div>
 
+                  <div className="p-5 border-t border-border flex items-center justify-between">
+                    <div>
+                      <h4 className="text-sm font-bold text-foreground">Manual File Access</h4>
+                      <p className="text-xs text-muted-foreground mt-0.5">Force unlock all files for this client, bypassing payment checks.</p>
+                    </div>
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input 
+                        type="checkbox" 
+                        className="sr-only peer" 
+                        checked={client.file_access_granted || false}
+                        onChange={async (e) => {
+                          const val = e.target.checked;
+                          setClient(prev => ({ ...prev, file_access_granted: val }));
+                          await updateDoc(doc(db, 'users', id), { file_access_granted: val });
+                        }}
+                      />
+                      <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                    </label>
+                  </div>
+
                   <div className="p-5 border-t border-border flex flex-col sm:flex-row gap-4 items-center">
                     {!isSubAdmin && client.role !== 'admin' && (
                       <Button onClick={async () => {
@@ -1384,6 +1404,26 @@ function AdminRequestsTab({ requests, client, setShowModal, isSubAdmin }) {
                 </div>
               </div>
               <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto pl-14 sm:pl-0">
+                {!isSubAdmin && (
+                  <label className="relative inline-flex items-center cursor-pointer mr-2" title="Manual File Access for this Request" onClick={(e) => e.stopPropagation()}>
+                    <span className="text-[10px] font-bold mr-2 text-muted-foreground uppercase tracking-wider hidden sm:block">File Access</span>
+                    <input 
+                      type="checkbox" 
+                      className="sr-only peer" 
+                      checked={req.file_access_granted || false}
+                      onChange={async (e) => {
+                        e.stopPropagation();
+                        const val = e.target.checked;
+                        try {
+                          await updateDoc(doc(db, 'service_requests', req.id), { file_access_granted: val });
+                        } catch (err) {
+                          console.error("Failed to update file access", err);
+                        }
+                      }}
+                    />
+                    <div className="w-8 h-4 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-emerald-500"></div>
+                  </label>
+                )}
                 <span className={`px-3 py-1 rounded-md border text-[10px] uppercase font-bold tracking-wider ${
                   req.status === 'completed' ? 'bg-emerald-500/10 text-emerald-600 border-emerald-500/20' :
                   req.status === 'in-progress' ? 'bg-amber-500/10 text-amber-600 border-amber-500/20' :
