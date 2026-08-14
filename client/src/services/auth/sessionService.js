@@ -254,6 +254,40 @@ export async function getUserDataByAuthUser(firebaseUser) {
       }
     }
 
+    // 4. Always check for orphaned requests/invoices on the temp phone UID
+    // This catches users whose profile migrated, but whose requests were created later by an admin using the old ID.
+    try {
+      const orphanUid = `phone_${rawPhone}`;
+      const batch = writeBatch(db);
+      let hasOrphans = false;
+
+      const reqQuery = query(collection(db, 'service_requests'), where('client_id', '==', orphanUid));
+      const reqSnap = await getDocs(reqQuery);
+      reqSnap.forEach((d) => {
+        batch.update(doc(db, 'service_requests', d.id), {
+          client_id: firebaseUser.uid,
+          clientId: firebaseUser.uid
+        });
+        hasOrphans = true;
+      });
+
+      const invQuery = query(collection(db, 'invoices'), where('client_id', '==', orphanUid));
+      const invSnap = await getDocs(invQuery);
+      invSnap.forEach((d) => {
+        batch.update(doc(db, 'invoices', d.id), {
+          client_id: firebaseUser.uid
+        });
+        hasOrphans = true;
+      });
+
+      if (hasOrphans) {
+        await batch.commit();
+        authLog(`Recovered orphaned requests/invoices from ${orphanUid} to ${firebaseUser.uid}`);
+      }
+    } catch(e) {
+      console.warn('Failed to migrate orphaned docs', e);
+    }
+
     if (oldUid && oldUid !== firebaseUser.uid) {
       const oldDocRef = doc(db, 'users', oldUid);
       try {

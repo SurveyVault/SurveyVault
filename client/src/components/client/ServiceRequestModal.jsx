@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { useOutletContext } from 'react-router-dom';
 import { createServiceRequest } from '../../services/requestService';
 import { db, storage } from '../../services/firebase';
 import { doc, updateDoc, collection, getDocs, getDoc, onSnapshot } from 'firebase/firestore';
@@ -84,6 +85,8 @@ const Field = ({ label, htmlFor, children, className = '' }) => (
 const inputCls = "w-full border border-border rounded-xl px-4 py-2.5 text-sm bg-muted focus:bg-white focus:ring-2 focus:ring-inactive focus:outline-none";
 
 export default function ServiceRequestModal({ user, service, onClose, isAdmin = false }) {
+  const contextUser = useOutletContext()?.user;
+  const actualUser = user || contextUser;
   const [services, setServices] = useState([]);
   const [formConfig, setFormConfig] = useState({ token_amount: 500, applicant_fields: [], land_fields: [] });
   const [documentRules, setDocumentRules] = useState([]);
@@ -141,7 +144,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     return () => unsubRules();
   }, []);
 
-  const draftKey = `draft_service_request_${user?.uid || 'guest'}`;
+  const draftKey = `draft_service_request_${actualUser?.uid || 'guest'}`;
   const loadDraft = () => {
     try {
       const saved = localStorage.getItem(draftKey);
@@ -389,7 +392,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
               file = await imageCompression(file, { maxSizeMB: 1, maxWidthOrHeight: 1920, useWebWorker: true });
             } catch (error) { console.error('Image compression failed:', error); }
           }
-          const fileRef = ref(storage, `service_requests/${user.uid}/${Date.now()}_${file.name}`);
+          const fileRef = ref(storage, `service_requests/${actualUser.uid}/${Date.now()}_${file.name}`);
           
           // Fix for Capacitor Android WebView where raw File object might fail Firebase upload
           let uploadData = file;
@@ -417,9 +420,9 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
 
     // 2. Admin Bypass: Create request directly and skip payment
     if (isAdmin) {
-      await createServiceRequest({
-        clientId: user.uid,
-        client_id: user.uid,
+      const resultData = await createServiceRequest({
+        clientId: actualUser.uid,
+        client_id: actualUser.uid,
         clientName: clientName,
         phone: clientPhone.replace(/\D/g, ''),
         serviceType,
@@ -431,8 +434,20 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         attachments,
         paymentId: 'ADMIN_BYPASS',
         orderId: 'ADMIN_BYPASS',
-        initialStatus: 'in_progress', // automatically place admin-created requests in progress
+        initialStatus: 'pending', // automatically place admin-created requests in pending
       });
+
+      // Update user status if they are 'new'
+      if (user.status === 'new' || user.status === 'pending') {
+        try {
+          await updateDoc(doc(db, 'users', actualUser.uid), {
+            status: 'in-progress'
+          });
+        } catch (e) {
+          console.error("Failed to update user status:", e);
+        }
+      }
+
       setSuccess(true);
       localStorage.removeItem(draftKey);
       setTimeout(() => { setSuccess(false); onClose(); }, 2500);
@@ -443,8 +458,8 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     let resultData;
     try {
       resultData = await createServiceRequest({
-        clientId: user.uid,
-        client_id: user.uid,
+        clientId: actualUser.uid,
+        client_id: actualUser.uid,
         clientName: clientName,
         phone: clientPhone.replace(/\D/g, ''),
         serviceType,
@@ -475,10 +490,10 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
 
     await initializePayment(
       invoiceData,
-      { uid: user.uid, name: clientName, phone: clientPhone.replace(/\D/g, '') },
+      { uid: actualUser.uid, name: clientName, phone: clientPhone.replace(/\D/g, '') },
       async () => {
          // Payment successful
-         await updateDoc(doc(db, 'users', user.uid), {
+         await updateDoc(doc(db, 'users', actualUser.uid), {
            name: clientName,
            applicationDetails: app,
            locationDetails: loc
@@ -535,7 +550,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
               file = await imageCompression(file, { maxSizeMB: 1, maxWidthOrHeight: 1920, useWebWorker: true });
             } catch (error) { console.error('Image compression failed:', error); }
           }
-          const fileRef = ref(storage, `service_requests/${user.uid}/${Date.now()}_${file.name}`);
+          const fileRef = ref(storage, `service_requests/${actualUser.uid}/${Date.now()}_${file.name}`);
           
           // Fix for Capacitor Android WebView where raw File object might fail Firebase upload
           let uploadData = file;
@@ -564,8 +579,8 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     let resultData;
     try {
       resultData = await createServiceRequest({
-        clientId: user.uid,
-        client_id: user.uid,
+        clientId: actualUser.uid,
+        client_id: actualUser.uid,
         clientName: clientName,
         phone: clientPhone.replace(/\D/g, ''),
         serviceType,
@@ -598,7 +613,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         updateData.expert_access_granted = true;
       }
       
-      await updateDoc(doc(db, 'users', user.uid), updateData);
+      await updateDoc(doc(db, 'users', actualUser.uid), updateData);
       
       setSuccess(true);
       localStorage.removeItem(draftKey);
