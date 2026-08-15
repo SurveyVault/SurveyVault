@@ -196,6 +196,29 @@ export default function Signup() {
     }
   };
 
+  const handleSwitchOtpMode = async () => {
+    const newMode = otpMode === 'email' ? 'phone' : 'email';
+    setOtpMode(newMode);
+    setOtp(['', '', '', '', '', '']);
+    setError('');
+    
+    setLoading(true);
+    try {
+      if (newMode === 'email') {
+        const res = await sendEmailOTPApi(form.email, true);
+        setEmailHint(res.maskedEmail);
+      } else {
+        await sendOTP(form.phone, true); // bypass cooldown when switching modes
+      }
+      startResendTimer();
+      setTimeout(() => otpRefs.current[0]?.focus(), 100);
+    } catch (err) {
+      setError(err.message || 'Failed to switch OTP method. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handlePINKey = (key) => {
     setError('');
     if (pinMode === 'set') {
@@ -555,12 +578,7 @@ export default function Signup() {
                   <p className="text-xs text-slate-500 mb-2">Didn't receive the {otpMode === 'email' ? 'email' : 'SMS'}?</p>
                   <button
                     type="button"
-                    onClick={() => {
-                      const newMode = otpMode === 'email' ? 'phone' : 'email';
-                      setOtpMode(newMode);
-                      setOtp(['', '', '', '', '', '']);
-                      setError('');
-                    }}
+                    onClick={handleSwitchOtpMode}
                     className="flex items-center justify-center gap-2 w-full py-3 bg-slate-50 hover:bg-slate-100 text-slate-700 font-semibold rounded-xl transition-colors text-sm border border-slate-200"
                   >
                     {otpMode === 'email' ? (
