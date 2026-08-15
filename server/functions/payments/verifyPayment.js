@@ -114,6 +114,18 @@ exports.verifyPayment = async (data, context) => {
       
       await userRef.update(userUpdateData);
 
+      // Grant file access on the request if fully paid
+      if (invoiceFullyPaid && inv.request_id) {
+        const reqQuery = await admin.firestore().collection('service_requests').where('request_id', '==', inv.request_id).get();
+        if (!reqQuery.empty) {
+          const batch = admin.firestore().batch();
+          reqQuery.forEach(docSnap => {
+            batch.update(docSnap.ref, { file_access_granted: true });
+          });
+          await batch.commit();
+        }
+      }
+
       let notifTitle = 'Payment Received';
       let notifMsg = `✅ Payment of ₹${paid.toLocaleString('en-IN')} received.`;
 

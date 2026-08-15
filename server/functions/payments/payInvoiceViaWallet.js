@@ -42,6 +42,16 @@ exports.payInvoiceViaWallet = async (data, context) => {
       }
       const inv = invoiceDoc.data();
 
+      // 2b. Get associated Service Request (to update file access later if fully paid)
+      let serviceReqRef = null;
+      if (inv.request_id) {
+        const reqQuery = admin.firestore().collection('service_requests').where('request_id', '==', inv.request_id);
+        const reqSnap = await transaction.get(reqQuery);
+        if (!reqSnap.empty) {
+          serviceReqRef = reqSnap.docs[0].ref;
+        }
+      }
+
       if (inv.client_id !== client_id) {
         throw new functions.https.HttpsError('permission-denied', 'You do not have permission to pay this invoice.');
       }
@@ -110,6 +120,11 @@ exports.payInvoiceViaWallet = async (data, context) => {
         updated_at: FieldValue.serverTimestamp()
       });
 
+      // Grant file access on the request if fully paid
+      if (invoiceFullyPaid && serviceReqRef) {
+        transaction.update(serviceReqRef, { file_access_granted: true });
+      }
+
       // Create Ledger Entry
       const ledgerRef = admin.firestore().collection('wallet_transactions').doc();
       transaction.set(ledgerRef, {
@@ -141,6 +156,7 @@ exports.payInvoiceViaWallet = async (data, context) => {
       ? `✅ Full payment received via Wallet (Saved ₹${result.discountAmount})! Your account is now ACTIVE.`
       : `✅ Token payment of ₹${result.finalPayable} received via Wallet. Your request is in-progress.`;
 
+    const db = admin.firestore();
     await notify(db, {
       userIds: [client_id],
       title: result.invoiceFullyPaid ? 'Wallet Payment Received' : 'Token Paid via Wallet',
