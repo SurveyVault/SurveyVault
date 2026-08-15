@@ -290,28 +290,48 @@ export async function getUserDataByAuthUser(firebaseUser) {
 
     if (oldUid && oldUid !== firebaseUser.uid) {
       const oldDocRef = doc(db, 'users', oldUid);
+      let oldDocSnap = null;
       try {
-        const oldDocSnap = await getDoc(oldDocRef);
-        if (oldDocSnap.exists()) {
-          const userData = oldDocSnap.data();
-          const migratedData = {
-            ...userData,
-            uid: firebaseUser.uid,
-            id: firebaseUser.uid,
-            pending_auth_claim: false,
-          };
+        oldDocSnap = await getDoc(oldDocRef);
+      } catch (err) {
+        if (err.code === 'permission-denied') {
+          authLog('Migration getDoc threw permission-denied. Document likely does not exist.');
+        } else {
+          authError('Migration getDoc failed:', err.message);
+        }
+      }
 
+      if (oldDocSnap && oldDocSnap.exists()) {
+        const userData = oldDocSnap.data();
+        const migratedData = {
+          ...userData,
+          uid: firebaseUser.uid,
+          id: firebaseUser.uid,
+          pending_auth_claim: false,
+        };
+
+        try {
           authLog('Migrating Firestore doc from', oldUid, '→', firebaseUser.uid);
           await setDoc(doc(db, 'users', firebaseUser.uid), migratedData);
-          await deleteDoc(oldDocRef);
+        } catch (err) {
+          authError('Migration setDoc failed:', err.message);
+          return null; // Stop migration if setDoc fails
+        }
 
+        try {
+          await deleteDoc(oldDocRef);
+        } catch (err) {
+          authError('Migration deleteDoc failed:', err.message);
+        }
+
+        try {
           // Update auth_users with new real UID
           await setDoc(doc(db, 'auth_users', rawPhone), { uid: firebaseUser.uid }, { merge: true });
-
-          return migratedData;
+        } catch (err) {
+          authError('Migration auth_users update failed:', err.message);
         }
-      } catch (err) {
-        authError('Migration failed (permissions or not found):', err.message);
+
+        return migratedData;
       }
     }
   }

@@ -102,15 +102,6 @@ export default function Dashboard() {
   
   return (
     <div className="space-y-6 pb-24 lg:pb-8 max-w-6xl mx-auto">
-      {/* TEMPORARY DEBUG INFO */}
-      <div className="bg-red-50 border-l-4 border-red-500 p-4 rounded-md mb-6">
-        <h3 className="font-bold text-red-700">Debug Info (Please copy this and send to assistant):</h3>
-        <p className="text-sm font-mono text-slate-700 mt-2">
-          User UID: {user?.uid}<br/>
-          Phone: {user?.phone}<br/>
-          Requests Loaded: {requests.length}
-        </p>
-      </div>
       {/* Subtle Depth Background */}
       <div className="absolute inset-x-0 -top-10 -z-10 h-64 bg-gradient-to-b from-primary/5 via-primary/5 to-transparent rounded-t-3xl blur-2xl" />
       {/* Header Profile Section */}
