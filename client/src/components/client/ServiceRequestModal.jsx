@@ -123,6 +123,23 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
               required: true
             });
           }
+          // Ensure boundary config exists
+          if (!config.boundary_rows) {
+            config.boundary_rows = [
+              { id: 'east', label: 'East / తూర్పు', order: 1 },
+              { id: 'west', label: 'West / పడమర', order: 2 },
+              { id: 'north', label: 'North / ఉత్తరము', order: 3 },
+              { id: 'south', label: 'South / దక్షిణము', order: 4 }
+            ];
+          }
+          if (!config.boundary_columns) {
+            config.boundary_columns = [
+              { id: 'survey_no', label: 'Survey No / LPM Number', type: 'text', order: 1, required: false },
+              { id: 'name', label: 'Name / పేరు', type: 'text', order: 2, required: false },
+              { id: 'address', label: 'Address / చిరునామా', type: 'text', order: 3, required: false },
+              { id: 'measurement', label: 'Measurements', type: 'text', order: 4, required: false }
+            ];
+          }
           setFormConfig(config);
         }
 
@@ -873,28 +890,30 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                     </div>
 
                     {/* Boundaries */}
-                    <div className="pt-4 border-t border-border/50">
-                      <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider mb-3 px-1">Land Boundaries / భూమి హద్దులు (Optional)</h4>
+                    {formConfig.enable_land_boundaries !== false && (
+                      <div className="pt-4 border-t border-border/50">
+                        <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider mb-3 px-1">Land Boundaries / భూమి హద్దులు (Optional)</h4>
 
-                      {/* Desktop Table View */}
-                      <div className="hidden md:block overflow-x-auto border border-border rounded-xl">
+                        {/* Desktop Table View */}
+                        <div className="hidden md:block overflow-x-auto border border-border rounded-xl">
                         <table className="w-full text-sm min-w-[540px]">
                           <thead className="bg-muted border-b border-border">
                             <tr>
-                              {['Direction / దిశ', 'Survey No / LPM Number', 'Name / పేరు', 'Address / చిరునామా', 'Measurements'].map(h => (
-                                <th key={h} className="p-3 text-left text-[10px] font-bold text-muted-foreground uppercase border-r border-border last:border-0">{h}</th>
+                              <th className="p-3 text-left text-[10px] font-bold text-muted-foreground uppercase border-r border-border">Direction / దిశ</th>
+                              {(formConfig.boundary_columns || []).sort((a,b) => a.order - b.order).map(col => (
+                                <th key={col.id} className="p-3 text-left text-[10px] font-bold text-muted-foreground uppercase border-r border-border last:border-0">{col.label}</th>
                               ))}
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-200">
-                            {DIR_KEYS.map((dk, i) => (
-                              <tr key={dk} className="hover:bg-inactive/10/30 transition-colors">
-                                <td className="p-3 font-bold text-slate-700 bg-muted border-r border-border whitespace-nowrap text-xs">{DIR_LABELS[i]}</td>
-                                {['survey_no', 'name', 'address', 'measurement'].map(col => (
-                                  <td key={col} className="p-0 border-r border-border last:border-0">
-                                    <input type="text"
-                                      value={loc[`boundary_${dk}_${col}`] || ''}
-                                      onChange={e => setLoc(`boundary_${dk}_${col}`, e.target.value)}
+                            {(formConfig.boundary_rows || []).sort((a,b) => a.order - b.order).map(row => (
+                              <tr key={row.id} className="hover:bg-inactive/10/30 transition-colors">
+                                <td className="p-3 font-bold text-slate-700 bg-muted border-r border-border whitespace-nowrap text-xs">{row.label}</td>
+                                {(formConfig.boundary_columns || []).sort((a,b) => a.order - b.order).map(col => (
+                                  <td key={col.id} className="p-0 border-r border-border last:border-0">
+                                    <input type={col.type || 'text'}
+                                      value={loc[`boundary_${row.id}_${col.id}`] || ''}
+                                      onChange={e => setLoc(`boundary_${row.id}_${col.id}`, e.target.value)}
                                       className="w-full p-2.5 text-sm border-none focus:ring-1 focus:ring-inactive focus:outline-none bg-transparent min-w-[90px]"
                                     />
                                   </td>
@@ -907,21 +926,21 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
 
                       {/* Mobile Card View */}
                       <div className="md:hidden space-y-4">
-                        {DIR_KEYS.map((dk, i) => (
-                          <div key={dk} className="bg-muted border border-border rounded-xl p-4">
+                        {(formConfig.boundary_rows || []).sort((a,b) => a.order - b.order).map(row => (
+                          <div key={row.id} className="bg-muted border border-border rounded-xl p-4">
                             <p className="font-bold text-slate-700 text-xs uppercase tracking-widest mb-3 pb-2 border-b border-border flex items-center gap-2">
                               <span className="w-1.5 h-1.5 rounded-full bg-inactive"></span>
-                              {DIR_LABELS[i]}
+                              {row.label}
                             </p>
                             <div className="grid grid-cols-2 gap-3">
-                              {['survey_no', 'name', 'address', 'measurement'].map(col => (
-                                <div key={col} className={col === 'address' || col === 'measurement' ? 'col-span-2' : ''}>
-                                  <label className="block text-[10px] font-bold text-muted-foreground/80 uppercase mb-1">{col.replace('_', ' ')}</label>
-                                  <input type="text"
-                                    value={loc[`boundary_${dk}_${col}`] || ''}
-                                    onChange={e => setLoc(`boundary_${dk}_${col}`, e.target.value)}
+                              {(formConfig.boundary_columns || []).sort((a,b) => a.order - b.order).map(col => (
+                                <div key={col.id} className={col.id === 'address' || col.id === 'measurement' ? 'col-span-2' : ''}>
+                                  <label className="block text-[10px] font-bold text-muted-foreground/80 uppercase mb-1">{col.label}</label>
+                                  <input type={col.type || 'text'}
+                                    value={loc[`boundary_${row.id}_${col.id}`] || ''}
+                                    onChange={e => setLoc(`boundary_${row.id}_${col.id}`, e.target.value)}
                                     className="w-full bg-white border border-border rounded-lg px-3 py-1.5 text-sm focus:ring-1 focus:ring-inactive outline-none"
-                                    placeholder={col.replace('_', ' ')}
+                                    placeholder={col.label}
                                   />
                                 </div>
                               ))}
@@ -929,7 +948,8 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                           </div>
                         ))}
                       </div>
-                    </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 

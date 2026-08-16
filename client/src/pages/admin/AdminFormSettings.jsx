@@ -17,7 +17,10 @@ export default function AdminFormSettings() {
   const [globalConfig, setGlobalConfig] = useState({
     token_amount: 500,
     applicant_fields: [],
-    land_fields: []
+    land_fields: [],
+    enable_land_boundaries: true,
+    boundary_rows: [],
+    boundary_columns: []
   });
   
   const [documentRules, setDocumentRules] = useState([]);
@@ -70,7 +73,20 @@ export default function AdminFormSettings() {
         setGlobalConfig({
           token_amount: data.token_amount || 500,
           applicant_fields: data.applicant_fields || [],
-          land_fields: data.land_fields || []
+          land_fields: data.land_fields || [],
+          enable_land_boundaries: data.enable_land_boundaries !== undefined ? data.enable_land_boundaries : true,
+          boundary_rows: data.boundary_rows || [
+            { id: 'east', label: 'East / తూర్పు', order: 1 },
+            { id: 'west', label: 'West / పడమర', order: 2 },
+            { id: 'north', label: 'North / ఉత్తరము', order: 3 },
+            { id: 'south', label: 'South / దక్షిణము', order: 4 }
+          ],
+          boundary_columns: data.boundary_columns || [
+            { id: 'survey_no', label: 'Survey No / LPM Number', type: 'text', order: 1, required: false },
+            { id: 'name', label: 'Name / పేరు', type: 'text', order: 2, required: false },
+            { id: 'address', label: 'Address / చిరునామా', type: 'text', order: 3, required: false },
+            { id: 'measurement', label: 'Measurements', type: 'text', order: 4, required: false }
+          ]
         });
       }
 
@@ -190,10 +206,12 @@ export default function AdminFormSettings() {
         <p className="text-[10px] font-mono text-slate-400 mt-1 uppercase">ID: {f.id} | TYPE: {f.type}</p>
       </div>
       <div className="flex items-center gap-2">
-        <button onClick={() => setEditField({ section, section_label: section === 'applicant_fields' ? 'Applicant' : 'Land', isNew: false, data: f })} className="p-2 text-slate-400 hover:text-amber-600 bg-white rounded-lg border border-slate-100 shadow-sm transition-all"><Edit2 size={16} /></button>
+        <button onClick={() => setEditField({ section, section_label: section === 'applicant_fields' ? 'Applicant' : section === 'land_fields' ? 'Land' : section === 'boundary_rows' ? 'Boundary Row' : 'Boundary Column', isNew: false, data: f })} className="p-2 text-slate-400 hover:text-amber-600 bg-white rounded-lg border border-slate-100 shadow-sm transition-all"><Edit2 size={16} /></button>
         <button onClick={() => {
            const newArr = globalConfig[section].filter(x => x.id !== f.id);
-           setGlobalConfig({...globalConfig, [section]: newArr});
+           const newConfig = {...globalConfig, [section]: newArr};
+           setGlobalConfig(newConfig);
+           setDoc(doc(db, 'settings', 'service_request_form'), newConfig).catch(console.error);
         }} className="p-2 text-slate-400 hover:text-red-600 bg-white rounded-lg border border-slate-100 shadow-sm transition-all"><Trash2 size={16} /></button>
       </div>
     </div>
@@ -270,6 +288,48 @@ export default function AdminFormSettings() {
               </div>
               <div className="space-y-2">
                 {globalConfig.land_fields.map((f, i) => <FieldRow key={i} f={f} idx={i} section="land_fields" />)}
+              </div>
+            </div>
+
+            {/* Boundary Rows Section */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                <h2 className="font-black text-slate-900 uppercase tracking-wider text-sm">Land Boundary Directions (Rows)</h2>
+                <button onClick={() => setEditField({ section: 'boundary_rows', section_label: 'Boundary Row', isNew: true, data: { label: '', id: '', type: 'text', required: false, enabled: true, order: globalConfig.boundary_rows.length + 1 } })} className="text-[10px] font-black bg-blue-600 text-white px-3 py-1.5 rounded-lg uppercase tracking-widest">+ Add Row</button>
+              </div>
+              <div className="space-y-2">
+                {globalConfig.boundary_rows.map((f, i) => <FieldRow key={i} f={f} idx={i} section="boundary_rows" />)}
+              </div>
+            </div>
+
+            {/* Boundary Columns Section */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                <h2 className="font-black text-slate-900 uppercase tracking-wider text-sm">Land Boundary Fields (Columns)</h2>
+                <button onClick={() => setEditField({ section: 'boundary_columns', section_label: 'Boundary Column', isNew: true, data: { label: '', id: '', type: 'text', required: false, enabled: true, order: globalConfig.boundary_columns.length + 1 } })} className="text-[10px] font-black bg-blue-600 text-white px-3 py-1.5 rounded-lg uppercase tracking-widest">+ Add Column</button>
+              </div>
+              <div className="space-y-2">
+                {globalConfig.boundary_columns.map((f, i) => <FieldRow key={i} f={f} idx={i} section="boundary_columns" />)}
+              </div>
+            </div>
+
+            {/* Boundaries Settings */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-4">
+                <h2 className="font-black text-slate-900 uppercase tracking-wider text-sm">Land Boundaries Table</h2>
+              </div>
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-bold text-slate-900">Land Boundaries / భూమి హద్దులు</p>
+                  <p className="text-[10px] text-slate-500 mt-1">Show or hide the complex boundaries table (North, South, East, West) in the request form.</p>
+                </div>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={globalConfig.enable_land_boundaries !== false} onChange={async e => {
+                    const newConfig = { ...globalConfig, enable_land_boundaries: e.target.checked };
+                    setGlobalConfig(newConfig);
+                    await setDoc(doc(db, 'settings', 'service_request_form'), newConfig);
+                  }} className="w-5 h-5 rounded text-amber-500" /> <span className="text-xs font-bold text-slate-700">Enabled</span>
+                </label>
               </div>
             </div>
           </div>

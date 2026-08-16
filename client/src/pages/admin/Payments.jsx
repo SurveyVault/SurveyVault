@@ -298,8 +298,7 @@ export default function AdminPayments() {
       });
 
       if (inv.client_id && !inv.client_id.startsWith('CUSTOM_')) {
-        const isFinal = inv.invoice_type === 'final' || inv.payment_stage === 'full' || inv.payment_stage === 'remaining';
-        const newStatus = isFinal ? 'active' : 'in-progress';
+        const newStatus = newPaymentStatus === 'paid' ? 'active' : 'in-progress';
         await updateDoc(doc(db, 'users', inv.client_id), { status: newStatus });
       }
 

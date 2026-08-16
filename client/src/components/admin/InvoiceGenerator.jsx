@@ -149,12 +149,12 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
   const finalTotal = Math.round(numProjectCost + gstAmount);
   
   // Token handling
-  const payableToken = requestType === 'token' ? (Number(tokenAmount) || 0) : 0;
+  const payableToken = (requestType === 'token' || requestType === 'partial') ? (Number(tokenAmount) || 0) : 0;
 
   const handleCreate = async () => {
     if (numProjectCost <= 0) return alert('Enter valid project items with rates.');
-    if (requestType === 'token' && (payableToken <= 0 || payableToken > finalTotal)) {
-      return alert('Enter a valid token amount.');
+    if ((requestType === 'token' || requestType === 'partial') && (payableToken <= 0 || payableToken > finalTotal)) {
+      return alert('Enter a valid payment amount.');
     }
 
     setSaving(true);
@@ -178,7 +178,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
         
         items: cleanedItems,
         
-        invoice_type: requestType === 'quotation' ? 'quotation' : (requestType === 'token' ? 'advance' : 'final'),
+        invoice_type: requestType === 'quotation' ? 'quotation' : ((requestType === 'token' || requestType === 'partial') ? 'advance' : 'final'),
         payment_stage: requestType === 'quotation' ? 'quotation' : requestType,
         
         taxable_amount: numProjectCost,
@@ -269,8 +269,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
         notes: clearNote.trim() || inv.notes || `Paid offline${vaultDeducted > 0 ? ` (₹${vaultDeducted} from Vault)` : ''}`,
       });
 
-      const isFinal = inv.invoice_type === 'final' || inv.payment_stage === 'full' || inv.payment_stage === 'remaining';
-      const newStatus = isFinal ? 'active' : 'in-progress';
+      const newStatus = newPaymentStatus === 'paid' ? 'active' : 'in-progress';
       await updateDoc(doc(db, 'users', clientId), { status: newStatus });
 
       await addDoc(collection(db, 'notifications'), {
@@ -428,6 +427,15 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
               </button>
               <button
                 type="button"
+                onClick={() => setRequestType('partial')}
+                className={`px-4 py-2 rounded-xl text-sm font-bold border shadow-md transition-all ${
+                  requestType === 'partial' ? 'bg-orange-600 text-white border-orange-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                Partial Payment
+              </button>
+              <button
+                type="button"
                 onClick={() => setRequestType('quotation')}
                 disabled={activeIsConverting}
                 className={`px-4 py-2 rounded-xl text-sm font-bold border shadow-md transition-all ${
@@ -438,9 +446,9 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
               </button>
             </div>
 
-            {requestType === 'token' && (
+            {(requestType === 'token' || requestType === 'partial') && (
               <div className="mb-6 bg-amber-50 p-4 rounded-xl border border-amber-200">
-                <label className="block text-xs font-bold text-amber-800 uppercase tracking-wider mb-2">Token Payment Amount (₹)</label>
+                <label className="block text-xs font-bold text-amber-800 uppercase tracking-wider mb-2">{requestType === 'token' ? 'Token Payment Amount' : 'Partial Payment Amount'} (₹)</label>
                 <input
                   type="number"
                   value={tokenAmount}
@@ -635,10 +643,10 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                     <div className="bg-gradient-to-br from-amber-50 to-amber-100 rounded-xl p-4 border border-amber-200 flex justify-between items-center shadow-inner">
                       <div>
                         <span className="block text-[10px] font-bold text-amber-800 uppercase tracking-wider">Amount to Request:</span>
-                        <span className="block text-[10px] text-amber-600/80 font-medium mt-0.5">{requestType === 'token' ? 'Token Advance' : requestType === 'quotation' ? 'Quotation Amount' : 'Final Payable Amount'}</span>
+                        <span className="block text-[10px] text-amber-600/80 font-medium mt-0.5">{requestType === 'token' ? 'Token Advance' : requestType === 'partial' ? 'Partial Advance' : requestType === 'quotation' ? 'Quotation Amount' : 'Final Payable Amount'}</span>
                       </div>
                       <span className="text-2xl font-black text-amber-600">
-                        {requestType === 'token' ? formatINR(payableToken) : formatINR(finalTotal)}
+                        {(requestType === 'token' || requestType === 'partial') ? formatINR(payableToken) : formatINR(finalTotal)}
                       </span>
                     </div>
                   </div>
@@ -682,7 +690,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                     <div>
                       <div className="flex items-center gap-2">
                         <h4 className="font-bold text-slate-900">
-                          {isQuotation ? 'Quotation' : (isAdvance ? 'Token Payment Request' : (inv.payment_stage === 'full' ? 'Full Payment Request' : 'Final Payment Request'))}
+                          {isQuotation ? 'Quotation' : (isAdvance ? (inv.payment_stage === 'partial' ? 'Partial Payment Request' : 'Token Payment Request') : (inv.payment_stage === 'full' ? 'Full Payment Request' : 'Final Payment Request'))}
                         </h4>
                         <span className={`px-2 py-0.5 text-[10px] font-bold rounded uppercase ${
                           isPaid ? 'bg-emerald-100 text-emerald-700' :

@@ -125,7 +125,7 @@ export default function Invoice() {
     const baseAmount = isTokenPayment ? (inv.token_amount || TOKEN_AMOUNT) : (inv.balance_due || 0);
     
     let discount = 0;
-    if (!isTokenPayment && paymentMethod === 'wallet') {
+    if (paymentMethod === 'wallet') {
       discount = Math.round(baseAmount * (walletDiscount / 100));
     }
     
@@ -279,7 +279,14 @@ export default function Invoice() {
                     </div>
                     <div>
                       <h4 className="font-bold text-slate-900 text-lg">
-                        {isQuotation ? 'Quotation' : (isAdvance ? 'Token Payment' : (inv.payment_stage === 'full' ? 'Full Payment' : 'Final Payment'))}
+                        {(() => {
+                          if (isQuotation) return 'Quotation';
+                          if (inv.payment_stage === 'token') return 'Token Payment';
+                          if (inv.payment_stage === 'partial') return isPaid ? 'Full Payment' : 'Partial Payment';
+                          if (inv.payment_stage === 'full') return 'Full Payment';
+                          if (inv.invoice_type === 'advance') return 'Token Payment';
+                          return 'Final Payment';
+                        })()}
                       </h4>
                       <p className="text-slate-400 text-xs font-medium mt-0.5">
                         {dateStr} · Req #{inv.id?.slice(0, 8).toUpperCase()}
@@ -384,12 +391,10 @@ export default function Invoice() {
                       <span className="font-bold text-slate-900">SurveyVault Wallet</span>
                     </div>
                     <p className="text-xs text-slate-500">Pay directly using your internal wallet balance.</p>
-                    {!getPaymentDetails(activeInvoice).isTokenPayment && (
-                      <div className="mt-2 inline-flex items-center gap-1.5 px-2 py-1 bg-emerald-100 text-emerald-700 text-[10px] font-bold rounded-lg uppercase tracking-wider">
-                        <CheckCircle2 className="w-3 h-3" />
-                        {walletDiscount}% Discount Available
-                      </div>
-                    )}
+                    <div className="mt-2 inline-flex items-center gap-1.5 px-2 py-1 bg-emerald-100 text-emerald-700 text-[10px] font-bold rounded-lg uppercase tracking-wider">
+                      <CheckCircle2 className="w-3 h-3" />
+                      {walletDiscount}% Cashback
+                    </div>
                   </div>
                 </label>
 

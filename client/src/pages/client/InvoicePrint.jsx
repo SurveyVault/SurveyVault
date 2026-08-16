@@ -38,6 +38,7 @@ export default function InvoicePrint() {
 
   // --- Calculations ---
   const isPaid = invoice.status === 'paid' || (invoice.advance_paid || 0) > 0 || (invoice.paid_amount || 0) > 0;
+  const isFullyPaid = invoice.balance_due === 0 && invoice.status !== 'quotation';
   const isToken = invoice.invoice_type === 'advance' || invoice.payment_stage === 'token' || invoice.payment_stage === 'partial';
   const grandTotal = Number(invoice.total_amount) || 0;
   
@@ -151,10 +152,15 @@ export default function InvoicePrint() {
       {/* A4 Paper Container Wrapper for Mobile */}
       <div className="w-full overflow-x-auto pb-8 print:overflow-visible print:pb-0">
         <div id="invoice-content" className="w-[210mm] min-w-[210mm] h-[297mm] mx-auto overflow-hidden box-border bg-white text-black font-sans text-[11px] leading-snug border-2 border-black print:border-0 relative flex flex-col">
-        {/* Top Header Row */}
         <div className="flex justify-between items-center px-4 py-2 border-b-2 border-black font-bold text-blue-500 tracking-widest text-xs uppercase">
           <div className="flex-1 text-center pl-32">
-            {isToken ? (isPaid ? 'PARTIAL PAYMENT RECEIPT' : 'PARTIAL PAYMENT REQUEST') : (isPaid ? 'TAX INVOICE / RECEIPT' : 'TAX INVOICE')}
+            {(() => {
+              if (invoice.payment_stage === 'token') return isPaid ? 'TOKEN PAYMENT RECEIPT' : 'TOKEN PAYMENT REQUEST';
+              if (invoice.payment_stage === 'partial') return isFullyPaid ? 'TAX INVOICE / RECEIPT' : (isPaid ? 'PARTIAL PAYMENT RECEIPT' : 'PARTIAL PAYMENT REQUEST');
+              if (invoice.payment_stage === 'full') return isPaid ? 'TAX INVOICE / RECEIPT' : 'TAX INVOICE';
+              if (invoice.invoice_type === 'advance') return isPaid ? 'TOKEN PAYMENT RECEIPT' : 'TOKEN PAYMENT REQUEST';
+              return isPaid ? 'TAX INVOICE / RECEIPT' : 'TAX INVOICE';
+            })()}
           </div>
           <div className="text-right text-[10px] text-gray-600">ORIGINAL FOR RECIPIENT</div>
         </div>
@@ -344,9 +350,14 @@ export default function InvoicePrint() {
 
         {/* Amount Payable */}
         <div className="flex justify-between p-1.5 border-b-2 border-black font-bold bg-gray-50 text-xs">
-          {isToken ? (
+          {(!isFullyPaid && isToken) ? (
             <>
-              <div className="text-purple-700">{isPaid ? 'Token Payment Receipt' : 'Token Payment Request'}</div>
+              <div className="text-purple-700">
+                {(() => {
+                  if (invoice.payment_stage === 'partial') return isPaid ? 'PARTIAL PAYMENT RECEIPT' : 'PARTIAL PAYMENT REQUEST';
+                  return isPaid ? 'TOKEN PAYMENT RECEIPT' : 'TOKEN PAYMENT REQUEST';
+                })()}
+              </div>
               <div className="flex flex-col gap-1 items-end">
                  <div className="flex justify-between w-48">
                    <span className="text-gray-600">Total Invoice Value:</span>

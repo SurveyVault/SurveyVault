@@ -40,7 +40,22 @@ export default function ClientDataTabs({ user, onSave, isSaving, readOnly = fals
   
   const [dynamicAppFields, setDynamicAppFields] = useState(APP_FIELDS); // fallback to hardcoded
   const [dynamicLocFields, setDynamicLocFields] = useState(LOC_FIELDS); // fallback to hardcoded
+  const [enableBoundaries, setEnableBoundaries] = useState(true);
   
+  const [boundaryRows, setBoundaryRows] = useState([
+    { id: 'east', label: 'East / తూర్పు', order: 1 },
+    { id: 'west', label: 'West / పడమర', order: 2 },
+    { id: 'north', label: 'North / ఉత్తరము', order: 3 },
+    { id: 'south', label: 'South / దక్షిణము', order: 4 }
+  ]);
+  
+  const [boundaryColumns, setBoundaryColumns] = useState([
+    { id: 'survey_no', label: 'Survey No/LPM Number / సర్వే నెం/LPM', type: 'text', order: 1 },
+    { id: 'name', label: 'Name / పేరు', type: 'text', order: 2 },
+    { id: 'father', label: 'Father/Husband / తండ్రి/భర్త', type: 'text', order: 3 },
+    { id: 'address', label: 'Address / చిరునామా', type: 'text', order: 4 }
+  ]);
+
   useEffect(() => {
     const fetchFields = async () => {
       try {
@@ -81,6 +96,15 @@ export default function ClientDataTabs({ user, onSave, isSaving, readOnly = fals
           }));
           if (enabledLocFields.length > 0) {
             setDynamicLocFields(enabledLocFields);
+          }
+          if (data.enable_land_boundaries !== undefined) {
+            setEnableBoundaries(data.enable_land_boundaries);
+          }
+          if (data.boundary_rows && data.boundary_rows.length > 0) {
+            setBoundaryRows(data.boundary_rows);
+          }
+          if (data.boundary_columns && data.boundary_columns.length > 0) {
+            setBoundaryColumns(data.boundary_columns);
           }
         }
       } catch (err) {
@@ -261,28 +285,29 @@ export default function ClientDataTabs({ user, onSave, isSaving, readOnly = fals
           <form onSubmit={handleSubmit} className="space-y-6">
             {renderFields(dynamicLocFields, locData, handleLocChange)}
             
-            <h4 className="text-sm font-bold text-slate-800 mt-8 mb-4">Land Boundaries / ల్యాండ్ బౌండరీస్</h4>
-            <div className="overflow-x-auto rounded-xl border border-slate-200 mb-6">
+            {enableBoundaries && (
+              <>
+                <h4 className="text-sm font-bold text-slate-800 mt-8 mb-4">Land Boundaries / ల్యాండ్ బౌండరీస్</h4>
+                <div className="overflow-x-auto rounded-xl border border-slate-200 mb-6">
               <table className="w-full text-sm text-left border-collapse">
                 <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
                   <tr>
                     <th className="p-3 whitespace-nowrap">Direction / దిక్కు</th>
-                    <th className="p-3 whitespace-nowrap border-l border-slate-200">Survey No/LPM Number / సర్వే నెం/LPM</th>
-                    <th className="p-3 whitespace-nowrap border-l border-slate-200">Name / పేరు</th>
-                    <th className="p-3 whitespace-nowrap border-l border-slate-200">Father/Husband / తండ్రి/భర్త</th>
-                    <th className="p-3 whitespace-nowrap border-l border-slate-200">Address / చిరునామా</th>
+                    {[...boundaryColumns].sort((a,b) => a.order - b.order).map(col => (
+                      <th key={col.id} className="p-3 whitespace-nowrap border-l border-slate-200">{col.label}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  {DIRECTIONS.map(dir => (
-                    <tr key={dir.key} className="bg-white">
-                      <td className="p-3 font-bold text-slate-700 whitespace-nowrap bg-slate-50">{dir.label}</td>
-                      {['survey_no', 'name', 'father', 'address'].map(col => (
-                        <td key={col} className="p-0 border-l border-slate-200">
+                  {[...boundaryRows].sort((a,b) => a.order - b.order).map(row => (
+                    <tr key={row.id} className="bg-white">
+                      <td className="p-3 font-bold text-slate-700 whitespace-nowrap bg-slate-50">{row.label}</td>
+                      {[...boundaryColumns].sort((a,b) => a.order - b.order).map(col => (
+                        <td key={col.id} className="p-0 border-l border-slate-200">
                           <input
-                            type="text"
-                            value={locData[`boundary_${dir.key}_${col}`] || ''}
-                            onChange={(e) => handleLocChange(`boundary_${dir.key}_${col}`, e.target.value)}
+                            type={col.type || 'text'}
+                            value={locData[`boundary_${row.id}_${col.id}`] || ''}
+                            onChange={(e) => handleLocChange(`boundary_${row.id}_${col.id}`, e.target.value)}
                             disabled={readOnly}
                             className="w-full h-full p-3 min-w-[120px] border-none focus:ring-2 focus:ring-amber-400 focus:outline-none bg-transparent disabled:opacity-60"
                           />
@@ -293,6 +318,8 @@ export default function ClientDataTabs({ user, onSave, isSaving, readOnly = fals
                 </tbody>
               </table>
             </div>
+            </>
+            )}
 
             {!readOnly && (
               <div className="flex justify-end pt-4">
