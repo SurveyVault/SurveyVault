@@ -346,7 +346,7 @@ export default function InvoicePrint() {
         <div className="flex justify-between p-1.5 border-b-2 border-black font-bold bg-gray-50 text-xs">
           {isToken ? (
             <>
-              <div className="text-purple-700">{isPaid ? 'Partial Payment Receipt' : 'Partial Payment Request'}</div>
+              <div className="text-purple-700">{isPaid ? 'Token Payment Receipt' : 'Token Payment Request'}</div>
               <div className="flex flex-col gap-1 items-end">
                  <div className="flex justify-between w-48">
                    <span className="text-gray-600">Total Invoice Value:</span>

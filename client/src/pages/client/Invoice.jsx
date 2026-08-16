@@ -111,7 +111,8 @@ export default function Invoice() {
 
   let paymentStageStr = 'No Payment Requests';
   if (totalInvoiced > 0) {
-    if (totalPaid === 0) paymentStageStr = 'Token Pending';
+    if (totalPaid === 0 && !invoices.some(i => i.status === 'quotation')) paymentStageStr = 'Token Pending';
+    else if (invoices.some(i => i.status === 'quotation')) paymentStageStr = 'Quotation Received';
     else if (remainingDue > 0 || !hasFinalInvoice) paymentStageStr = 'In Progress';
     else paymentStageStr = 'Fully Paid';
   }
@@ -131,7 +132,7 @@ export default function Invoice() {
     return {
       baseAmount,
       discount,
-      finalAmount: baseAmount - discount,
+      finalAmount: baseAmount, // Full amount is paid, discount is given as cashback later
       isTokenPayment
     };
   };
@@ -260,8 +261,9 @@ export default function Invoice() {
           
           <div className="space-y-4">
             {sortedInvoices.map((inv) => {
-              const isPaid = inv.balance_due === 0;
-              const isPending = inv.balance_due > 0;
+              const isQuotation = inv.status === 'quotation';
+              const isPaid = inv.balance_due === 0 && !isQuotation;
+              const isPending = inv.balance_due > 0 && !isQuotation;
               const isAdvance = inv.invoice_type === 'advance' || inv.payment_stage === 'token';
               const balanceDue = inv.balance_due || 0;
               const dateStr = inv.created_at?.toDate?.()?.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -270,19 +272,20 @@ export default function Invoice() {
                 <div key={inv.id} className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm flex flex-col sm:flex-row sm:items-center justify-between p-5 gap-4 hover:shadow-md transition-shadow">
                   <div className="flex items-center gap-4">
                     <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-inner ${
+                      isQuotation ? 'bg-purple-50 text-purple-600' :
                       isPaid ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'
                     }`}>
                       {isPaid ? <CheckCircle2 className="w-6 h-6" /> : <Banknote className="w-6 h-6" />}
                     </div>
                     <div>
                       <h4 className="font-bold text-slate-900 text-lg">
-                        {isAdvance ? 'Partial Payment' : (inv.payment_stage === 'full' ? 'Full Payment' : 'Final Payment')}
+                        {isQuotation ? 'Quotation' : (isAdvance ? 'Token Payment' : (inv.payment_stage === 'full' ? 'Full Payment' : 'Final Payment'))}
                       </h4>
                       <p className="text-slate-400 text-xs font-medium mt-0.5">
                         {dateStr} · Req #{inv.id?.slice(0, 8).toUpperCase()}
                       </p>
-                      {inv.payment_mode && inv.wallet_discount > 0 && (
-                        <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider mt-1">Wallet Discount Applied</p>
+                      {inv.payment_mode && inv.wallet_cashback > 0 && (
+                        <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider mt-1">Wallet Cashback Earned</p>
                       )}
                       {inv.payment_mode === 'offline' && (
                         <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider mt-1">Cleared Offline</p>
@@ -292,8 +295,8 @@ export default function Invoice() {
 
                   <div className="flex items-center justify-between sm:justify-end gap-5">
                     <div className="text-left sm:text-right">
-                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">{isPaid ? 'Amount Paid' : 'Amount Due'}</p>
-                      <p className={`font-black text-xl ${isPaid ? 'text-slate-900' : 'text-amber-600'}`}>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">{isQuotation ? 'Quoted Amount' : (isPaid ? 'Amount Paid' : 'Amount Due')}</p>
+                      <p className={`font-black text-xl ${isPaid ? 'text-slate-900' : (isQuotation ? 'text-purple-600' : 'text-amber-600')}`}>
                         {fmtINR(isPaid ? inv.total_amount : (isAdvance && (inv.advance_paid || 0) === 0 ? inv.token_amount : balanceDue))}
                       </p>
                     </div>
@@ -307,12 +310,21 @@ export default function Invoice() {
                         Invoice
                       </button>
                       
-                      {!isPaid && isPending && (
+                      {!isPaid && isPending && !isQuotation && (
                         <button
                           onClick={() => handleOpenPayment(inv)}
                           className="py-3 px-6 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-sm transition-all shadow-sm shadow-blue-500/30 whitespace-nowrap"
                         >
                           Pay Now
+                        </button>
+                      )}
+                      
+                      {isQuotation && (
+                        <button
+                          disabled
+                          className="py-3 px-6 bg-slate-100 text-slate-500 font-bold rounded-xl text-sm whitespace-nowrap cursor-not-allowed"
+                        >
+                          Contact Admin to Approve
                         </button>
                       )}
                       
@@ -440,8 +452,8 @@ export default function Invoice() {
                     
                     {getPaymentDetails(activeInvoice).discount > 0 && (
                       <div className="flex justify-between text-emerald-600">
-                        <span>Wallet Discount ({walletDiscount}%)</span>
-                        <span>- {fmtINR(getPaymentDetails(activeInvoice).discount)}</span>
+                        <span>Wallet Cashback Earned ({walletDiscount}%)</span>
+                        <span>+ {fmtINR(getPaymentDetails(activeInvoice).discount)} to Wallet</span>
                       </div>
                     )}
                     

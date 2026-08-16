@@ -8,7 +8,7 @@ import {
   LayoutDashboard, Users, ClipboardList, CreditCard, Tag, 
   Settings, Link as LinkIcon, CalculatorIcon, Menu, Bell, 
   Map as MapIcon, ChevronLeft, LogOut, CheckCheck, X, PhoneCall,
-  ArrowLeft, Contact, Gift
+  ArrowLeft, Contact, Gift, CalendarCheck, Folder
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import UpdateBanner from './UpdateBanner';
@@ -20,10 +20,12 @@ const NAV = [
   { to: '/admin/team', label: 'Manage Roles', icon: <Users strokeWidth={2} className="w-4.5 h-4.5" /> },
   { to: '/admin/contacts', label: 'Contacts', icon: <Contact strokeWidth={2} className="w-4.5 h-4.5" /> },
   { to: '/admin/requests', label: 'Service Requests', icon: <ClipboardList strokeWidth={2} className="w-4.5 h-4.5" /> },
+  { to: '/admin/schedule', label: 'My Schedule', icon: <CalendarCheck strokeWidth={2} className="w-4.5 h-4.5" /> },
   { to: '/admin/services', label: 'Manage Services', icon: <Settings strokeWidth={2} className="w-4.5 h-4.5" /> },
   { to: '/admin/form-settings', label: 'Form Settings', icon: <Settings strokeWidth={2} className="w-4.5 h-4.5" /> },
   { to: '/admin/gift-requests', label: 'Gift Requests', icon: <Gift strokeWidth={2} className="w-4.5 h-4.5" /> },
   { to: '/admin/payments', label: 'Payments', icon: <CreditCard strokeWidth={2} className="w-4.5 h-4.5" /> },
+  { to: '/admin/backup', label: 'Backup & Export', icon: <Folder strokeWidth={2} className="w-4.5 h-4.5" /> },
   { to: '/admin/govt-links', label: 'Govt Services', icon: <LinkIcon strokeWidth={2} className="w-4.5 h-4.5" /> },
   { to: '/admin/call-experts', label: 'Call Experts', icon: <PhoneCall strokeWidth={2} className="w-4.5 h-4.5" /> },
   { to: '/admin/offers', label: 'Offers', icon: <Tag strokeWidth={2} className="w-4.5 h-4.5" /> },

@@ -71,6 +71,7 @@ export default function AdminPayments() {
   const [toDate, setToDate] = useState('');
   const [sortBy, setSortBy] = useState('date');
   const [sortOrder, setSortOrder] = useState('desc');
+  const [minAmount, setMinAmount] = useState('');
   
   // Wallet Settings
   const [walletDiscount, setWalletDiscount] = useState(10);
@@ -141,6 +142,14 @@ export default function AdminPayments() {
       const s = search.toLowerCase();
       res = res.filter(inv => (inv.client_name || inv.clientName || '').toLowerCase().includes(s) || inv.id.toLowerCase().includes(s));
     }
+
+    if (minAmount) {
+      const min = Number(minAmount);
+      if (!isNaN(min)) {
+        res = res.filter(inv => Number(inv.advance_paid || inv.paid_amount || 0) >= min);
+      }
+    }
+
     res.sort((a, b) => {
       let cmp = 0;
       if (sortBy === 'name') {
@@ -153,13 +162,17 @@ export default function AdminPayments() {
         const timeA = new Date(resolveTimestamp(a));
         const timeB = new Date(resolveTimestamp(b));
         cmp = (timeA.getHours() * 60 + timeA.getMinutes()) - (timeB.getHours() * 60 + timeB.getMinutes());
+      } else if (sortBy === 'amount') {
+        const amtA = Number(a.advance_paid || a.paid_amount || 0);
+        const amtB = Number(b.advance_paid || b.paid_amount || 0);
+        cmp = amtA - amtB;
       } else {
         cmp = resolveTimestamp(a) - resolveTimestamp(b);
       }
       return sortOrder === 'desc' ? -cmp : cmp;
     });
     return res;
-  }, [invoices, invFilterStatus, search, fromDate, toDate, sortBy, sortOrder]);
+  }, [invoices, invFilterStatus, search, fromDate, toDate, minAmount, sortBy, sortOrder]);
 
   const filteredWalletTxns = useMemo(() => {
     let res = walletTxns;
@@ -180,6 +193,14 @@ export default function AdminPayments() {
         return (u.name?.toLowerCase().includes(s) || tx.id.toLowerCase().includes(s));
       });
     }
+
+    if (minAmount) {
+      const min = Number(minAmount);
+      if (!isNaN(min)) {
+        res = res.filter(tx => Number(tx.final_amount || tx.original_amount || 0) >= min);
+      }
+    }
+
     res.sort((a, b) => {
       let cmp = 0;
       if (sortBy === 'name') {
@@ -194,13 +215,17 @@ export default function AdminPayments() {
         const timeA = new Date(resolveTimestamp(a));
         const timeB = new Date(resolveTimestamp(b));
         cmp = (timeA.getHours() * 60 + timeA.getMinutes()) - (timeB.getHours() * 60 + timeB.getMinutes());
+      } else if (sortBy === 'amount') {
+        const amtA = Number(a.final_amount || a.original_amount || 0);
+        const amtB = Number(b.final_amount || b.original_amount || 0);
+        cmp = amtA - amtB;
       } else {
         cmp = resolveTimestamp(a) - resolveTimestamp(b);
       }
       return sortOrder === 'desc' ? -cmp : cmp;
     });
     return res;
-  }, [walletTxns, search, fromDate, toDate, users, sortBy, sortOrder]);
+  }, [walletTxns, search, fromDate, toDate, minAmount, users, sortBy, sortOrder]);
 
   const stats = useMemo(() => ({
     totalCollected: filteredInvs.reduce((s, inv) => s + Number(inv.advance_paid || 0), 0),
@@ -288,6 +313,16 @@ export default function AdminPayments() {
     }
   };
 
+  const [editQuotation, setEditQuotation] = useState(null);
+  const [isConverting, setIsConverting] = useState(false);
+
+  const handleConvertToPayment = async (inv) => {
+    // If they want to convert to full or token payment, let's just open the editQuotation modal 
+    // so they can choose the type and save.
+    setEditQuotation(inv);
+    setIsConverting(true);
+  };
+
   const InvoiceCard = ({ inv }) => (
     <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">
       <div className="flex justify-between items-start">
@@ -297,7 +332,8 @@ export default function AdminPayments() {
         </div>
         <span className={`text-[10px] font-black px-2 py-1 rounded uppercase tracking-wider border ${
           inv.status === 'paid' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' :
-          inv.status === 'partial' ? 'bg-blue-50 text-blue-600 border-blue-200' : 'bg-red-50 text-red-600 border-red-200'
+          inv.status === 'partial' ? 'bg-blue-50 text-blue-600 border-blue-200' :
+          inv.status === 'quotation' ? 'bg-purple-50 text-purple-600 border-purple-200' : 'bg-red-50 text-red-600 border-red-200'
         }`}>{inv.status}</span>
       </div>
       <div className="grid grid-cols-2 gap-4 py-2 border-y border-slate-100">
@@ -323,6 +359,16 @@ export default function AdminPayments() {
               </button>
               <button onClick={() => { setClearTarget(inv); setClearNote(''); setClearAmountType('token'); }} className="text-[10px] font-black text-white uppercase tracking-widest hover:bg-slate-800 bg-slate-900 px-2 py-1 rounded">
                 Clear Offline
+              </button>
+            </>
+          )}
+          {inv.status === 'quotation' && (
+            <>
+              <button onClick={() => { setEditQuotation(inv); setIsConverting(false); }} className="text-[10px] font-black text-purple-600 uppercase tracking-widest hover:underline bg-purple-50 px-2 py-1 rounded">
+                Edit Quotation
+              </button>
+              <button onClick={() => handleConvertToPayment(inv)} className="text-[10px] font-black text-white uppercase tracking-widest hover:bg-purple-800 bg-purple-600 px-2 py-1 rounded">
+                Convert
               </button>
             </>
           )}
@@ -399,6 +445,7 @@ export default function AdminPayments() {
               <option value="time">Sort by Time</option>
               <option value="name">Sort by Name</option>
               <option value="id">Sort by ID</option>
+              <option value="amount">Sort by Amount Paid</option>
             </select>
             <button 
               onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')} 
@@ -450,12 +497,23 @@ export default function AdminPayments() {
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
           <input type="text" placeholder="Search by name or ID..." value={search} onChange={e => setSearch(e.target.value)} className="w-full pl-12 pr-4 py-3 bg-white border border-slate-200 rounded-2xl focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 outline-none text-sm transition-all shadow-sm" />
         </div>
+        <div className="relative w-full sm:w-48">
+          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 font-bold">₹</span>
+          <input 
+            type="number" 
+            placeholder="Min Paid (e.g. 10000)" 
+            value={minAmount} 
+            onChange={e => setMinAmount(e.target.value)} 
+            className="w-full pl-8 pr-4 py-3 bg-white border border-slate-200 rounded-2xl focus:ring-2 focus:ring-amber-500/20 focus:border-amber-400 outline-none text-sm transition-all shadow-sm" 
+          />
+        </div>
         {activeTab === 'invoices' && (
           <select value={invFilterStatus} onChange={e => setInvFilterStatus(e.target.value)} className="bg-white border border-slate-200 rounded-2xl px-4 py-3 text-xs font-black uppercase outline-none shadow-sm cursor-pointer">
             <option value="all">All Status</option>
             <option value="paid">Paid</option>
             <option value="pending">Pending</option>
             <option value="partial">Partial</option>
+            <option value="quotation">Quotation</option>
           </select>
         )}
       </div>
@@ -587,6 +645,23 @@ export default function AdminPayments() {
                 {clearingId ? 'Clearing...' : 'Confirm Clear'}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* Edit Quotation Modal */}
+      {editQuotation && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm overflow-y-auto pt-10 pb-20">
+          <div className="bg-white rounded-3xl shadow-xl w-full max-w-4xl max-h-[90vh] overflow-y-auto">
+            <InvoiceGenerator 
+              editInvoice={editQuotation}
+              isConverting={isConverting}
+              clientId={editQuotation.client_id}
+              clientName={editQuotation.client_name}
+              clientPhone={editQuotation.client_phone}
+              clientAddress={editQuotation.client_address}
+              onCreated={() => { setEditQuotation(null); setIsConverting(false); }}
+              onClose={() => { setEditQuotation(null); setIsConverting(false); }}
+            />
           </div>
         </div>
       )}

@@ -18,9 +18,9 @@ const firebaseConfig = {
 
 const app = initializeApp(firebaseConfig);
 
-// Use indexedDB to survive backgrounding on Native and to share auth state across tabs on Web
+// Use indexedDB to survive backgrounding on Native, but use session persistence on Web to clear on tab close
 export const auth = initializeAuth(app, {
-  persistence: indexedDBLocalPersistence,
+  persistence: Capacitor.isNativePlatform() ? indexedDBLocalPersistence : browserSessionPersistence,
   popupRedirectResolver: browserPopupRedirectResolver
 });
 

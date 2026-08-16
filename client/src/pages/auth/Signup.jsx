@@ -540,8 +540,9 @@ export default function Signup() {
                 <h1 className="text-2xl font-bold text-slate-900 mb-1">Verify {otpMode === 'email' ? 'email' : 'phone'}</h1>
                 <p className="text-slate-500 text-sm">Code sent to <span className="text-amber-500 font-semibold">{otpMode === 'email' ? emailHint || form.email : '+91 ' + form.phone}</span></p>
                 {otpMode === 'email' && (
-                  <p className="text-xs text-rose-500 font-medium mt-2">
-                    Please check your Spam or Promotions folder if you don't see the email.
+                  <p className="text-[11px] text-slate-500 font-medium mt-2 leading-relaxed">
+                    Email delivery can take up to 60 seconds.<br/>
+                    <span className="text-rose-500">Please check your Spam or Promotions folder if you don't see it.</span>
                   </p>
                 )}
               </div>

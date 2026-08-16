@@ -13,8 +13,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { formatDate, resolveTimestamp } from '../../utils/helpers';
 import { exportToExcel } from '../../utils/exportExcel';
 import { useNavigate } from 'react-router-dom';
+import { createNotification } from '../../services/notificationService';
+import { sendScheduleEmail } from '../../services/emailService';
+import InternalTeamChat from '../../components/shared/InternalTeamChat';
+import useAuth from '../../hooks/useAuth';
 
-export default function AdminServiceRequests() {
+export default function AdminServiceRequests({ isSubAdmin = false }) {
+  const { user } = useAuth();
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [limitCount, setLimitCount] = useState(100);
@@ -29,6 +34,7 @@ export default function AdminServiceRequests() {
   const [adminNotes, setAdminNotes] = useState('');
   const [subadminSearch, setSubadminSearch] = useState('');
   const [isAssigning, setIsAssigning] = useState(false);
+  const [expectedDate, setExpectedDate] = useState('');
   const navigate = useNavigate();
 
   // Filtering & Sorting
@@ -71,6 +77,38 @@ export default function AdminServiceRequests() {
     }
   };
 
+  const handleUpdateExpectedDate = async (newDate) => {
+    if (!selectedRequest) return;
+    try {
+      await updateDoc(doc(db, 'service_requests', selectedRequest.id), { expected_completion_date: newDate });
+      setSelectedRequest(prev => ({ ...prev, expected_completion_date: newDate }));
+      setExpectedDate(newDate);
+
+      const userId = selectedRequest.user_id || selectedRequest.userId;
+      if (userId) {
+        await createNotification({
+          userId: userId,
+          title: "Service Scheduled",
+          message: `Your service request has been scheduled for ${new Date(newDate).toLocaleDateString('en-IN')}`,
+          type: "status_changed"
+        });
+      }
+
+      if (selectedRequest.email) {
+        await sendScheduleEmail(
+          selectedRequest.email, 
+          selectedRequest.clientName || selectedRequest.client_name, 
+          newDate, 
+          servicesMap[selectedRequest.service_type || selectedRequest.serviceType] || 'Service'
+        );
+      }
+
+    } catch (err) {
+      console.error("Error updating expected date:", err);
+      alert("Failed to update expected date");
+    }
+  };
+
   const handleDeleteRequest = async (requestId) => {
     if (!window.confirm("Are you sure you want to delete this request? This action cannot be undone.")) return;
     try {
@@ -108,6 +146,7 @@ export default function AdminServiceRequests() {
   useEffect(() => {
     if (selectedRequest) {
       setAdminNotes(selectedRequest.admin_notes || '');
+      setExpectedDate(selectedRequest.expected_completion_date || '');
       setIsAssigning(false);
       setSubadminSearch('');
     }
@@ -147,9 +186,16 @@ export default function AdminServiceRequests() {
   useEffect(() => {
     let unsub;
     const timer = setTimeout(() => {
-      const q = query(collection(db, 'service_requests'), orderBy('created_at', 'desc'), limit(limitCount));
+      let q = query(collection(db, 'service_requests'), orderBy('created_at', 'desc'), limit(limitCount));
+      if (isSubAdmin && user?.uid) {
+        q = query(collection(db, 'service_requests'), where('assigned_subadmin_id', '==', user.uid), limit(limitCount));
+      }
       unsub = onSnapshot(q, (snap) => {
-        setRequests(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        let docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        if (isSubAdmin) {
+          docs.sort((a, b) => resolveTimestamp(b) - resolveTimestamp(a));
+        }
+        setRequests(docs);
         setLoading(false);
       });
     }, 50);
@@ -348,9 +394,20 @@ export default function AdminServiceRequests() {
                            ))}
                          </select>
                       </div>
-                      <div className="flex justify-between items-center gap-4 relative">
-                         <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Assigned Sub-Admin</span>
-                         <div className="relative">
+                      <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
+                         <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Expected Completion</span>
+                         <input 
+                           type="date"
+                           value={expectedDate}
+                           onChange={e => handleUpdateExpectedDate(e.target.value)}
+                           className="text-xs font-bold bg-white border border-slate-200 rounded-lg px-2 py-1.5 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+                         />
+                      </div>
+                       
+                       {!isSubAdmin && (
+                         <div className="flex justify-between items-center gap-4 relative">
+                            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Assigned Sub-Admin</span>
+                            <div className="relative">
                            <button 
                              onClick={() => setIsAssigning(!isAssigning)}
                              className="text-xs font-bold bg-white border border-slate-200 rounded-lg px-3 py-1.5 hover:border-amber-500 transition-colors flex items-center justify-between gap-2 min-w-[160px] max-w-[200px]"
@@ -401,10 +458,11 @@ export default function AdminServiceRequests() {
                                  )}
                                </div>
                              </div>
-                           )}
-                         </div>
-                      </div>
-                   </div>
+                            )}
+                          </div>
+                       </div>
+                       )}
+                    </div>
 
                    {selectedRequest.applicationDetails && (
                      <div className="space-y-3">
@@ -440,24 +498,35 @@ export default function AdminServiceRequests() {
                     )}
 
                     <div className="space-y-3">
-                       <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Admin Notes</h4>
-                       <div className="relative">
-                          <textarea 
-                            value={adminNotes}
-                            onChange={e => setAdminNotes(e.target.value)}
-                            className="w-full bg-white border border-slate-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all resize-none min-h-[80px]"
-                            placeholder="Add notes about this request..."
-                          ></textarea>
-                          <button 
-                            onClick={handleUpdateNotes}
-                            disabled={adminNotes === (selectedRequest.admin_notes || '')}
-                            className="absolute bottom-3 right-3 p-1.5 bg-amber-100 text-amber-700 hover:bg-amber-200 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                            title="Save Notes"
-                          >
-                            <Save size={16} />
-                          </button>
-                       </div>
-                    </div>
+                        <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Admin Notes</h4>
+                        <div className="relative">
+                           <textarea 
+                             value={adminNotes}
+                             onChange={e => setAdminNotes(e.target.value)}
+                             disabled={isSubAdmin}
+                             className="w-full bg-white border border-slate-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all resize-none min-h-[80px] disabled:opacity-50 disabled:bg-slate-50"
+                             placeholder={isSubAdmin ? "Notes from admin..." : "Add notes about this request..."}
+                           ></textarea>
+                           {!isSubAdmin && (
+                             <button 
+                               onClick={handleUpdateNotes}
+                               disabled={adminNotes === (selectedRequest.admin_notes || '')}
+                               className="absolute bottom-3 right-3 p-1.5 bg-amber-100 text-amber-700 hover:bg-amber-200 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                               title="Save Notes"
+                             >
+                               <Save size={16} />
+                             </button>
+                           )}
+                        </div>
+                     </div>
+                     
+                     <div className="mt-6">
+                       <InternalTeamChat 
+                         requestId={selectedRequest.id} 
+                         requestStatus={selectedRequest.status}
+                         isAdmin={!isSubAdmin} 
+                       />
+                     </div>
                 </div>
                 <div className="p-4 border-t border-slate-100 bg-slate-50 flex flex-wrap sm:flex-nowrap gap-3">
                    <a href={`tel:+91${selectedRequest.phone}`} className="flex-1 bg-primary text-white font-black py-3 rounded-xl text-center uppercase text-[10px] tracking-widest shadow-lg">Call Client</a>

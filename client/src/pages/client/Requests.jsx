@@ -271,6 +271,17 @@ export default function Requests() {
                       </div>
                     </div>
 
+                    {req.expected_completion_date && (
+                      <div className="mt-4 pl-16 pr-4">
+                        <div className="flex items-center gap-2 bg-blue-50 text-blue-700 px-4 py-3 rounded-xl border border-blue-100/50 shadow-sm">
+                          <Clock className="w-4 h-4 shrink-0 text-blue-500" />
+                          <span className="text-sm font-semibold">
+                            Expected Completion: <span className="font-bold">{new Date(req.expected_completion_date).toLocaleDateString('en-IN', { dateStyle: 'medium' })}</span>
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
                     {req.message && (
                       <div className="mt-4 pl-16 pr-4">
                         <p className="text-foreground text-sm bg-background/50 rounded-xl px-4 py-3 border border-border font-medium italic break-words">

@@ -45,6 +45,8 @@ const AdminTeam         = lazy(() => import('../pages/admin/ManageRoles'));
 const AdminFormSettings = lazy(() => import('../pages/admin/AdminFormSettings'));
 const AdminContacts     = lazy(() => import('../pages/admin/ManageContacts'));
 const AdminGiftRequests = lazy(() => import('../pages/admin/GiftRequests'));
+const AdminSchedule     = lazy(() => import('../pages/admin/AdminSchedule'));
+const AdminBackup       = lazy(() => import('../pages/admin/AdminBackup'));
 
 const SubAdminLayout    = lazy(() => import('../components/layout/SubAdminLayout'));
 const SubAdminDashboard = lazy(() => import('../pages/subadmin/Dashboard'));
@@ -177,6 +179,8 @@ export default function AppRoutes() {
             <Route path="team" element={<AdminTeam />} />
             <Route path="contacts" element={<AdminContacts />} />
             <Route path="calculator" element={<Calculator />} />
+            <Route path="schedule" element={<AdminSchedule />} />
+            <Route path="backup" element={<AdminBackup />} />
             <Route path="profile" element={<ClientProfile />} />
             <Route path="referrals" element={<ClientReferrals />} />
             <Route index element={<Navigate to="dashboard" replace />} />
@@ -191,6 +195,7 @@ export default function AppRoutes() {
             <Route path="dashboard" element={<SubAdminDashboard />} />
             <Route path="client/:id" element={<AdminClientDetail isSubAdmin={true} />} />
             <Route path="referrals" element={<ClientReferrals />} />
+            <Route path="requests" element={<AdminRequests isSubAdmin={true} />} />
             <Route index element={<Navigate to="dashboard" replace />} />
           </Route>
 

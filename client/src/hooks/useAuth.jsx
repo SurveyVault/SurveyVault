@@ -112,9 +112,9 @@ export const AuthProvider = ({ children }) => {
             if (fbUser.metadata && fbUser.metadata.lastSignInTime) {
               const signInTime = new Date(fbUser.metadata.lastSignInTime).getTime();
               const now = Date.now();
-              const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
-              if (now - signInTime > TWENTY_FOUR_HOURS) {
-                console.warn('[Auth] Session expired (24h limit). Signing out.');
+              const ONE_HOUR = 60 * 60 * 1000;
+              if (now - signInTime > ONE_HOUR) {
+                console.warn('[Auth] Session expired (1h limit). Signing out.');
                 await auth.signOut();
                 setUser(null);
                 sessionStorage.removeItem(SESSION_KEY);

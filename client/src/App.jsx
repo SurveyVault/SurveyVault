@@ -60,7 +60,15 @@ function AppContent() {
             const timeInBackground = Date.now() - backgroundTime;
             console.log(`[TRACE] AppLifecycle: Resumed after ${timeInBackground}ms`);
             
-            if (timeInBackground > LOCK_THRESHOLD_MS) {
+            const ONE_HOUR_MS = 60 * 60 * 1000;
+            if (timeInBackground > ONE_HOUR_MS) {
+              console.log("[TRACE] AppLifecycle: Triggering Logout due to 1hr timeout");
+              auth.signOut().then(() => {
+                sessionStorage.removeItem('sv_user');
+                sessionStorage.removeItem('sv_last_unlocked');
+                window.location.href = '/login';
+              });
+            } else if (timeInBackground > LOCK_THRESHOLD_MS) {
               const appLockEnabled = localStorage.getItem('applock_enabled') !== 'false';
               if (appLockEnabled) {
                 console.log("[TRACE] AppLifecycle: Triggering AppLock due to timeout");

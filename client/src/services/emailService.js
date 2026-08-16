@@ -21,3 +21,22 @@ export const sendWelcomeEmail = async (email, name) => {
     console.error('[EmailService] Failed to send welcome email:', error.response?.data || error.message);
   }
 };
+
+/**
+ * Send an email notifying the client that their service request is scheduled.
+ */
+export const sendScheduleEmail = async (email, name, date, serviceName) => {
+  if (!email) return;
+
+  try {
+    const response = await axios.post('/api/sendSchedule', {
+      email,
+      name,
+      date,
+      serviceName
+    });
+    console.log('[EmailService] Schedule email sent successfully:', response.data);
+  } catch (error) {
+    console.error('[EmailService] Failed to send schedule email:', error.response?.data || error.message);
+  }
+};

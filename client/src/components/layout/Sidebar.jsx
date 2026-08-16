@@ -22,6 +22,7 @@ const ADMIN_NAV = [
       { label: "Clients", path: "/admin/clients", icon: <Users className="w-4.5 h-4.5" /> },
       { label: "Service Requests", path: "/admin/service-requests", badgeKey: "pendingRequests", icon: <ClipboardList className="w-4.5 h-4.5" /> },
       { label: "Payments", path: "/admin/payments", icon: <CreditCard className="w-4.5 h-4.5" /> },
+      { label: "Backup & Export", path: "/admin/backup", icon: <Folder className="w-4.5 h-4.5" /> },
     ],
   },
   {

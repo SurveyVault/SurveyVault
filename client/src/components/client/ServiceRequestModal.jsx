@@ -154,7 +154,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
   };
   const draft = loadDraft();
 
-  const [requestType, setRequestType] = useState(draft?.requestType || 'full');
+  const [requestType, setRequestType] = useState('token');
   const [serviceType, setServiceType] = useState(draft?.serviceType || service?.id || '');
   const [message, setMessage] = useState(draft?.message || '');
   
@@ -1047,22 +1047,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                     </div>
                   </div>
 
-                  {/* Payment Selection */}
-                  <div className="flex flex-wrap gap-2 mb-6">
-                    {[
-                      { id: 'full', label: 'Full Payment' },
-                      { id: 'token', label: 'Partial Payment' }
-                    ].map(t => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setRequestType(t.id)}
-                        className={`px-4 py-2 rounded-xl text-sm font-bold transition-all border ${requestType === t.id ? 'bg-blue-600 text-white border-blue-600 shadow-md' : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'}`}
-                      >
-                        {t.label}
-                      </button>
-                    ))}
-                  </div>
+                  
 
                   {/* Payment Warning Box */}
                   {!isAdmin ? (

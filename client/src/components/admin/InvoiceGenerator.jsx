@@ -12,7 +12,7 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 import { db } from "../../services/firebase";
-import { CheckCircle, Clock, CreditCard, ChevronRight, PlusCircle, CheckSquare, Square } from 'lucide-react';
+import { CheckCircle, Clock, CreditCard, ChevronRight, PlusCircle, CheckSquare, Square, X } from 'lucide-react';
 import { processVaultTransaction } from '../../services/vaultService';
 
 function formatINR(amount) {
@@ -23,15 +23,21 @@ function formatINR(amount) {
   }).format(amount || 0);
 }
 
-export default function InvoiceGenerator({ clientId, clientName, clientPhone, clientAddress, clientVaultBalance = 0, onCreated, prefillRequestIds = [] }) {
+export default function InvoiceGenerator({ clientId, clientName, clientPhone, clientAddress, clientVaultBalance = 0, onCreated, prefillRequestIds = [], editInvoice = null, isConverting = false, onClose }) {
   const navigate = useNavigate();
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  
+  const [localEditInvoice, setLocalEditInvoice] = useState(null);
+  const [localIsConverting, setLocalIsConverting] = useState(false);
+
+  const activeEditInvoice = editInvoice || localEditInvoice;
+  const activeIsConverting = isConverting || localIsConverting;
 
   // Form fields for "Create Payment Request"
-  const [requestType, setRequestType] = useState('full'); // 'full' or 'token'
+  const [requestType, setRequestType] = useState('full'); // 'full', 'token', or 'quotation'
   
   // Dynamic Items Array
   const [items, setItems] = useState([
@@ -47,12 +53,25 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
   const [editPhone, setEditPhone] = useState(clientPhone || '');
   const [editAddress, setEditAddress] = useState(clientAddress || '');
 
-  // Update local state if props change
   useEffect(() => {
-    setEditName(clientName || '');
-    setEditPhone(clientPhone || '');
-    setEditAddress(clientAddress || '');
-  }, [clientName, clientPhone, clientAddress]);
+    if (activeEditInvoice) {
+      setRequestType(activeIsConverting ? 'token' : (activeEditInvoice.invoice_type === 'quotation' ? 'quotation' : activeEditInvoice.payment_stage || 'full'));
+      setItems(activeEditInvoice.items || [{ id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0 }]);
+      setGstPercent(activeEditInvoice.cgst_percent ? activeEditInvoice.cgst_percent * 2 : 0);
+      setTokenAmount(activeEditInvoice.token_amount || '');
+      setNotes(activeEditInvoice.notes || '');
+      setEditName(activeEditInvoice.client_name || '');
+      setEditPhone(activeEditInvoice.client_phone || '');
+      setEditAddress(activeEditInvoice.client_address || '');
+      setSelectedRequests(activeEditInvoice.request_ids || (activeEditInvoice.request_id ? [activeEditInvoice.request_id] : []));
+      setShowForm(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      setEditName(clientName || '');
+      setEditPhone(clientPhone || '');
+      setEditAddress(clientAddress || '');
+    }
+  }, [activeEditInvoice, activeIsConverting, clientName, clientPhone, clientAddress]);
 
   // Offline Clear Bill state
   const [clearingId, setClearingId] = useState(null);
@@ -149,7 +168,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
       }));
 
       const invoice = {
-        client_id: clientId,
+        client_id: clientId || activeEditInvoice?.client_id || `CUSTOM_${Date.now()}`,
         client_name: editName.trim() || 'Unknown Client',
         client_phone: editPhone.trim() || '',
         client_address: editAddress.trim() || '',
@@ -159,8 +178,8 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
         
         items: cleanedItems,
         
-        invoice_type: requestType === 'token' ? 'advance' : 'final',
-        payment_stage: requestType,
+        invoice_type: requestType === 'quotation' ? 'quotation' : (requestType === 'token' ? 'advance' : 'final'),
+        payment_stage: requestType === 'quotation' ? 'quotation' : requestType,
         
         taxable_amount: numProjectCost,
         cgst_percent: gstPercent / 2,
@@ -172,24 +191,28 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
         token_amount: payableToken,
         total_amount: finalTotal,
         balance_due: finalTotal,
-        advance_paid: 0,
-        paid_amount: 0,
+        advance_paid: activeEditInvoice?.advance_paid || 0,
+        paid_amount: activeEditInvoice?.paid_amount || 0,
         
-        payment_status: 'unpaid',
-        status: 'pending',
+        payment_status: activeEditInvoice?.payment_status || 'unpaid',
+        status: requestType === 'quotation' ? 'quotation' : (activeEditInvoice?.status && activeEditInvoice.status !== 'quotation' ? activeEditInvoice.status : 'pending'),
         notes: notes.trim(),
-        created_at: serverTimestamp(),
+        created_at: activeEditInvoice?.created_at || serverTimestamp(),
       };
 
-      await addDoc(collection(db, 'invoices'), invoice);
+      if (activeEditInvoice) {
+        await updateDoc(doc(db, 'invoices', activeEditInvoice.id || activeEditInvoice.invoice_id), invoice);
+      } else {
+        await addDoc(collection(db, 'invoices'), invoice);
 
-      await addDoc(collection(db, 'notifications'), {
-        userId: clientId,
-        title: 'Payment Request Received',
-        message: `A new payment request for ${formatINR(finalTotal)} has been generated.`,
-        read: false,
-        createdAt: serverTimestamp(),
-      });
+        await addDoc(collection(db, 'notifications'), {
+          userId: clientId,
+          title: requestType === 'quotation' ? 'Quotation Received' : 'Payment Request Received',
+          message: requestType === 'quotation' ? `A quotation for ${formatINR(finalTotal)} has been generated.` : `A new payment request for ${formatINR(finalTotal)} has been generated.`,
+          read: false,
+          createdAt: serverTimestamp(),
+        });
+      }
 
       // Reset form
       setItems([{ id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0 }]);
@@ -197,6 +220,8 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
       setNotes('');
       setSelectedRequests([]);
       setShowForm(false);
+      setLocalEditInvoice(null);
+      setLocalIsConverting(false);
       onCreated?.();
     } catch (err) {
       console.error(err);
@@ -362,13 +387,21 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><CreditCard size={20} /></div>
             <div>
-              <h3 className="font-bold text-slate-800">Create Payment Request</h3>
-              <p className="text-xs text-slate-500">Request token, balance, or full payment</p>
+              <h3 className="font-bold text-slate-800">{activeIsConverting ? 'Convert Quotation to Payment' : (activeEditInvoice ? 'Edit Request / Quotation' : 'Create Payment Request')}</h3>
+              <p className="text-xs text-slate-500">Request token, balance, full payment, or send quotation</p>
             </div>
           </div>
-          <button className={`p-2 rounded-full transition-transform duration-300 text-slate-400 ${showForm ? 'rotate-90 bg-slate-100' : 'hover:bg-slate-100'}`}>
-            <ChevronRight size={20} />
-          </button>
+          <div className="flex items-center gap-2">
+            {onClose && (
+              <button onClick={(e) => { e.stopPropagation(); onClose(); }} className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors"><X size={20} /></button>
+            )}
+            {localEditInvoice && (
+              <button onClick={(e) => { e.stopPropagation(); setLocalEditInvoice(null); setLocalIsConverting(false); setShowForm(false); }} className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors"><X size={20} /></button>
+            )}
+            <button className={`p-2 rounded-full transition-transform duration-300 text-slate-400 ${showForm ? 'rotate-90 bg-slate-100' : 'hover:bg-slate-100'}`}>
+              <ChevronRight size={20} />
+            </button>
+          </div>
         </div>
 
         {showForm && (
@@ -391,13 +424,23 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                   requestType === 'token' ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                 }`}
               >
-                Partial Payment
+                Token Payment
+              </button>
+              <button
+                type="button"
+                onClick={() => setRequestType('quotation')}
+                disabled={activeIsConverting}
+                className={`px-4 py-2 rounded-xl text-sm font-bold border shadow-md transition-all ${
+                  requestType === 'quotation' ? 'bg-purple-600 text-white border-purple-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                } ${activeIsConverting ? 'opacity-50 cursor-not-allowed hidden' : ''}`}
+              >
+                Quotation
               </button>
             </div>
 
             {requestType === 'token' && (
               <div className="mb-6 bg-amber-50 p-4 rounded-xl border border-amber-200">
-                <label className="block text-xs font-bold text-amber-800 uppercase tracking-wider mb-2">Partial Payment Amount (₹)</label>
+                <label className="block text-xs font-bold text-amber-800 uppercase tracking-wider mb-2">Token Payment Amount (₹)</label>
                 <input
                   type="number"
                   value={tokenAmount}
@@ -592,7 +635,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                     <div className="bg-gradient-to-br from-amber-50 to-amber-100 rounded-xl p-4 border border-amber-200 flex justify-between items-center shadow-inner">
                       <div>
                         <span className="block text-[10px] font-bold text-amber-800 uppercase tracking-wider">Amount to Request:</span>
-                        <span className="block text-[10px] text-amber-600/80 font-medium mt-0.5">{requestType === 'token' ? 'Token Advance' : 'Final Payable Amount'}</span>
+                        <span className="block text-[10px] text-amber-600/80 font-medium mt-0.5">{requestType === 'token' ? 'Token Advance' : requestType === 'quotation' ? 'Quotation Amount' : 'Final Payable Amount'}</span>
                       </div>
                       <span className="text-2xl font-black text-amber-600">
                         {requestType === 'token' ? formatINR(payableToken) : formatINR(finalTotal)}
@@ -601,7 +644,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                   </div>
 
                   <button onClick={handleCreate} disabled={saving} className="w-full mt-4 py-3.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-sm font-bold rounded-xl transition-all disabled:opacity-60 flex justify-center items-center gap-2 shadow-sm shadow-blue-500/30">
-                    {saving ? "Creating Request..." : "Send Payment Request"}
+                    {saving ? "Processing..." : (activeIsConverting ? "Convert to Payment" : (activeEditInvoice ? "Save Changes" : (requestType === 'quotation' ? 'Send Quotation' : 'Send Payment Request')))}
                   </button>
                 </div>
               </div>
@@ -620,9 +663,10 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
           </div>
         ) : (
           invoices.map((inv) => {
+            const isQuotation = inv.status === 'quotation';
             const isPaid = inv.status === 'paid';
             const isPartial = inv.status === 'partial';
-            const isPending = inv.status === 'pending' || inv.status === 'unpaid';
+            const isPending = (inv.status === 'pending' || inv.status === 'unpaid') && !isQuotation;
             const isAdvance = inv.invoice_type === 'advance' || inv.payment_stage === 'token';
             
             return (
@@ -630,6 +674,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div className="flex items-center gap-4">
                     <div className={`w-12 h-12 rounded-full flex items-center justify-center shrink-0 ${
+                      isQuotation ? 'bg-purple-100 text-purple-600' :
                       isPaid ? 'bg-emerald-100 text-emerald-600' : 'bg-amber-100 text-amber-600'
                     }`}>
                       {isPaid ? <CheckCircle size={24} /> : <Clock size={24} />}
@@ -637,12 +682,13 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                     <div>
                       <div className="flex items-center gap-2">
                         <h4 className="font-bold text-slate-900">
-                          {isAdvance ? 'Partial Payment Request' : (inv.payment_stage === 'full' ? 'Full Payment Request' : 'Final Payment Request')}
+                          {isQuotation ? 'Quotation' : (isAdvance ? 'Token Payment Request' : (inv.payment_stage === 'full' ? 'Full Payment Request' : 'Final Payment Request'))}
                         </h4>
                         <span className={`px-2 py-0.5 text-[10px] font-bold rounded uppercase ${
-                          isPaid ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700'
+                          isPaid ? 'bg-emerald-100 text-emerald-700' :
+                          isQuotation ? 'bg-purple-100 text-purple-700' : 'bg-amber-100 text-amber-700'
                         }`}>
-                          {isPaid ? 'Paid' : 'Pending'}
+                          {inv.status}
                         </span>
                       </div>
                       <p className="text-xs font-medium text-slate-500 mt-0.5">
@@ -674,6 +720,22 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                     >
                       View Invoice
                     </button>
+                    {isQuotation && (
+                      <>
+                        <button
+                          onClick={() => { setLocalEditInvoice(inv); setLocalIsConverting(false); }}
+                          className="px-3 py-2 text-purple-600 hover:bg-purple-50 text-xs font-bold rounded-xl transition-all shadow-sm border border-purple-100"
+                        >
+                          Edit Quotation
+                        </button>
+                        <button
+                          onClick={() => { setLocalEditInvoice(inv); setLocalIsConverting(true); }}
+                          className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold rounded-xl transition-all whitespace-nowrap shadow-sm"
+                        >
+                          Convert
+                        </button>
+                      </>
+                    )}
                     {(isPending || isPartial) && (
                       <>
                         <button

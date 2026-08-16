@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { collection, query, where, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, addDoc, serverTimestamp, deleteDoc, doc, updateDoc, getDocs, limit } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from '../../services/firebase';
 import { ChevronDown, ChevronRight, UploadCloud, FileText, CheckCircle, Clock, Trash2, Eye, Lock } from 'lucide-react';
@@ -155,17 +155,32 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
             uploaded_by_uid: currentUserId || clientId,
             version_number: versionNumber,
             visibility: isAdmin ? 'client_visible' : 'client_visible', // default visible
+            status: isSubAdmin ? 'pending_approval' : 'approved',
           });
 
           const catLabel = DOCUMENT_CATEGORIES.find(c => c.id === catId)?.label || 'Document';
-          if (!isAdmin) {
-             // Client uploaded, maybe notify admin? Wait, existing code doesn't do that.
-          } else {
-             // Admin uploaded, notify client
+          if (isSubAdmin) {
+             // Subadmin uploaded, notify master admin
+             try {
+               const adminSnap = await getDocs(query(collection(db, 'users'), where('role', '==', 'admin'), limit(1)));
+               if (!adminSnap.empty) {
+                 const masterAdminId = adminSnap.docs[0].id;
+                 await addDoc(collection(db, 'notifications'), {
+                   userId: masterAdminId,
+                   title: 'Document Pending Approval',
+                   message: `Subadmin has uploaded a new document (${file.name}) that requires your approval.`,
+                   type: 'file_pending_approval',
+                   read: false,
+                   createdAt: serverTimestamp(),
+                 });
+               }
+             } catch (err) { console.error('Failed to notify admin:', err); }
+          } else if (isAdmin) {
+             // Admin uploaded directly, notify client
              await addDoc(collection(db, 'notifications'), {
                userId: clientId,
                title: 'New Document Uploaded',
-               message: 'A new document (' + catLabel + ') has been added to your request.',
+               message: `A new document (${file.name}) has been added to your request.`,
                type: 'file_uploaded',
                read: false,
                createdAt: serverTimestamp(),
@@ -271,7 +286,13 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
                         
                         return activeCategories;
                       })().map(category => {
-                        const catFiles = (activeTab === 'client_uploads' ? clientUploads : adminUploads).filter(f => f.category === category.id).sort((a,b) => (b.version_number || 0) - (a.version_number || 0));
+                        let catFiles = (activeTab === 'client_uploads' ? clientUploads : adminUploads).filter(f => f.category === category.id).sort((a,b) => (b.version_number || 0) - (a.version_number || 0));
+                        
+                        // Hide pending and rejected files from client
+                        if (!isAdmin && !isSubAdmin) {
+                          catFiles = catFiles.filter(f => f.status !== 'pending_approval' && f.status !== 'rejected');
+                        }
+
                         const uploadKey = req.id + '_' + category.id;
                         const isUp = uploading[uploadKey];
                         const badgeClass = category.color ? BADGE_COLORS[category.color] : BADGE_COLORS.slate;
@@ -287,7 +308,7 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
                                 </span>
                                 <h4 className="text-xs font-semibold text-foreground leading-tight">{category.label}</h4>
                               </div>
-                              {(!readOnly || (isAdmin && activeTab === 'admin_uploads') || (!isAdmin && activeTab === 'client_uploads')) && (
+                              {(!readOnly && ((isAdmin && activeTab === 'admin_uploads') || (!isAdmin && !isSubAdmin && activeTab === 'client_uploads'))) && (
                                 <button
                                   onClick={() => {
                                     const ctx = { reqId: req.id, catId: category.id };
@@ -310,12 +331,13 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
                                   const clientStatus = clientData?.status || userStatus;
                                   const reqFullyPaid = clientData?.file_access_granted || req.file_access_granted || clientStatus === 'active' || isRequestFullyPaid(req.id) || req.payment_status === 'fully_paid';
                                   const isUnlocked = isAdmin || file.uploaded_by === 'client' || file.uploadedBy === 'client' || reqFullyPaid;
+                                  const isPendingApproval = file.status === 'pending_approval';
                                   
                                   return (
                                     <div key={file.id} className="flex items-center justify-between gap-3 p-3 bg-muted/20 border border-border rounded-xl">
                                       <div className="flex items-center gap-3 min-w-0 flex-1">
                                         <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded bg-muted text-muted-foreground border border-border">V{vNum}</span>
-                                        <div className="min-w-0">
+                                        <div className="min-w-0 flex items-center gap-2">
                                           {isUnlocked ? (
                                             <a href={file.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold text-primary hover:underline truncate block">{file.file_name}</a>
                                           ) : (
@@ -323,20 +345,57 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
                                               <Lock size={12} /> {file.file_name}
                                             </span>
                                           )}
-                                          <div className="flex gap-2 text-[10px] text-muted-foreground font-medium mt-0.5">
-                                            <span>{friendlyMimeType(file.file_type || file.mime_type)}</span>
-                                            <span>{formatBytes(file.size)}</span>
-                                            <span>{file.timestamp?.toDate ? file.timestamp.toDate().toLocaleDateString('en-IN') : ''}</span>
-                                          </div>
+                                          {isPendingApproval && (isAdmin || isSubAdmin) && (
+                                            <span className="px-1.5 py-0.5 text-[9px] font-bold bg-amber-100 text-amber-700 rounded border border-amber-200 shrink-0">PENDING APPROVAL</span>
+                                          )}
+                                          {file.status === 'rejected' && (isAdmin || isSubAdmin) && (
+                                            <span className="px-1.5 py-0.5 text-[9px] font-bold bg-red-100 text-red-700 rounded border border-red-200 shrink-0">REJECTED</span>
+                                          )}
                                         </div>
                                       </div>
-                                      <div className="flex items-center gap-2">
+                                      <div className="flex flex-col sm:flex-row gap-1 text-[10px] text-muted-foreground font-medium mt-0.5 whitespace-nowrap min-w-0">
+                                        <span className="truncate">{friendlyMimeType(file.file_type || file.mime_type)}</span>
+                                        <span className="hidden sm:inline">•</span>
+                                        <span>{formatBytes(file.size)}</span>
+                                        <span className="hidden sm:inline">•</span>
+                                        <span>{file.timestamp?.toDate ? file.timestamp.toDate().toLocaleDateString('en-IN') : ''}</span>
+                                      </div>
+                                      <div className="flex items-center gap-2 ml-2">
+                                        {isPendingApproval && isAdmin && !isSubAdmin && (
+                                          <>
+                                            <button 
+                                              onClick={async () => {
+                                                await updateDoc(doc(db, 'files', file.id), { status: 'approved' });
+                                                await addDoc(collection(db, 'notifications'), {
+                                                  userId: clientId,
+                                                  title: 'New Document Added',
+                                                  message: `A new document (${file.file_name}) has been approved and added to your request.`,
+                                                  type: 'file_uploaded',
+                                                  read: false,
+                                                  createdAt: serverTimestamp(),
+                                                });
+                                              }}
+                                              className="px-2.5 py-1 text-[10px] font-bold text-white bg-amber-500 hover:bg-amber-600 rounded-lg shadow-sm whitespace-nowrap transition-colors"
+                                            >
+                                              Approve
+                                            </button>
+                                            <button 
+                                              onClick={async () => {
+                                                await updateDoc(doc(db, 'files', file.id), { status: 'rejected' });
+                                                // Optional: Notify subadmin here if required
+                                              }}
+                                              className="px-2.5 py-1 text-[10px] font-bold text-red-600 bg-red-50 border border-red-200 hover:bg-red-100 rounded-lg shadow-sm whitespace-nowrap transition-colors"
+                                            >
+                                              Reject
+                                            </button>
+                                          </>
+                                        )}
                                         {isUnlocked ? (
                                           <a href={file.url} target="_blank" rel="noopener noreferrer" className="p-1.5 text-muted-foreground hover:text-primary transition-colors bg-surface border border-border rounded-lg shadow-sm"><Eye size={14}/></a>
                                         ) : (
                                           <button disabled title="Available after full payment" className="p-1.5 text-muted-foreground/30 bg-surface border border-border/50 rounded-lg shadow-sm cursor-not-allowed"><Lock size={14}/></button>
                                         )}
-                                        {((isAdmin) || (!isAdmin && (file.uploaded_by === 'client' || file.uploadedBy === 'client'))) && (
+                                        {((isAdmin) || (!isAdmin && !isSubAdmin && (file.uploaded_by === 'client' || file.uploadedBy === 'client'))) && (
                                           <button onClick={() => handleDelete(file)} className="p-1.5 text-muted-foreground hover:text-red-500 hover:bg-red-50 transition-colors bg-surface border border-border rounded-lg shadow-sm"><Trash2 size={14}/></button>
                                         )}
                                       </div>

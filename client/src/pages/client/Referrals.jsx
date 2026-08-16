@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useOutletContext, Link } from 'react-router-dom';
 import { collection, query, where, getDocs, doc, getDoc } from 'firebase/firestore';
-import { httpsCallable } from 'firebase/functions';
-import { db, functions } from '../../services/firebase';
+import { db } from '../../services/firebase';
+import { auth } from '../../services/firebase';
 import { Copy, Gift, Coins, History, Share2, Check, Users, CheckCircle2, ArrowRight } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -78,13 +78,16 @@ export default function Referrals() {
     
     setConverting(true);
     try {
-      const conversionRate = config?.conversionRateToCash || 1;
-      const cashValue = pts * conversionRate;
+      const token = await auth.currentUser?.getIdToken();
+      const response = await fetch('https://asia-south1-vault-f3d47.cloudfunctions.net/redeemPoints', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ data: { type: 'cash', amount: pts } })
+      });
+      const res = await response.json();
+      if (res.error) throw new Error(res.error.message);
 
-      const redeemPoints = httpsCallable(functions, 'redeemPoints');
-      const res = await redeemPoints({ type: 'cash', amount: pts });
-
-      alert(res.data.message || `Successfully converted ${pts} points!`);
+      alert(res.result?.message || `Successfully converted ${pts} points!`);
       setCashAmount('');
       window.location.reload();
     } catch (err) {
@@ -106,10 +109,16 @@ export default function Referrals() {
 
     setConverting(true);
     try {
-      const redeemPoints = httpsCallable(functions, 'redeemPoints');
-      const res = await redeemPoints({ type: 'gift', gift: redeemGift });
+      const token = await auth.currentUser?.getIdToken();
+      const response = await fetch('https://asia-south1-vault-f3d47.cloudfunctions.net/redeemPoints', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        body: JSON.stringify({ data: { type: 'gift', gift: redeemGift } })
+      });
+      const res = await response.json();
+      if (res.error) throw new Error(res.error.message);
 
-      alert(res.data.message || "Gift request submitted! Admin will contact you.");
+      alert(res.result?.message || "Gift request submitted! Admin will contact you.");
       setRedeemGift(null);
       window.location.reload();
     } catch (err) {
@@ -338,8 +347,14 @@ export default function Referrals() {
                  </div>
                  <div>
                    <p className="font-bold text-slate-900 text-sm md:text-base">{tx.description}</p>
-                   <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-0.5">
+                   <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">
                      {tx.createdAt?.toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                     {tx.type === 'earned' && tx.expiresAt && tx.status !== 'expired' && (
+                       <> • Expires: {tx.expiresAt.toDate().toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</>
+                     )}
+                     {tx.status === 'expired' && (
+                       <> • <span className="text-red-400">Expired</span></>
+                     )}
                    </p>
                  </div>
               </div>
