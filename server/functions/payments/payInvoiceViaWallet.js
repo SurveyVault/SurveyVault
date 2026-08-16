@@ -132,7 +132,7 @@ exports.payInvoiceViaWallet = async (data, context) => {
         transaction_id: ledgerRef.id,
         user_id: client_id,
         invoice_id: invoice_id,
-        transaction_type: 'Wallet Payment',
+        transaction_type: isCallExperts ? 'Paid for Call Experts' : 'Wallet Payment',
         original_amount: finalPayable,
         discount_percentage_used: 0,
         discount_amount: 0,
@@ -164,8 +164,10 @@ exports.payInvoiceViaWallet = async (data, context) => {
 
       return { 
         invoiceFullyPaid, 
-        cashbackAmount: discountAmount, 
-        originalAmountToPay, 
+        cashbackAmount: discountAmount,
+        discountAmount, // added for line 200
+        originalAmountToPay,
+        finalPayable, // added for line 191
         newClientStatus, 
         newInvoiceStatus 
       };
