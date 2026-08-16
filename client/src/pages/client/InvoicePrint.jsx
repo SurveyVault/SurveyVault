@@ -23,7 +23,60 @@ export default function InvoicePrint() {
     const fetchInvoice = async () => {
       try {
         const snap = await getDoc(doc(db, 'invoices', id));
-        if (snap.exists()) setInvoice({ id: snap.id, ...snap.data() });
+        if (snap.exists()) {
+          const invData = { id: snap.id, ...snap.data() };
+          
+          if (invData.client_id && !invData.client_id.startsWith('CUSTOM_')) {
+            try {
+              const userSnap = await getDoc(doc(db, 'users', invData.client_id));
+              if (userSnap.exists()) {
+                const userData = userSnap.data();
+                invData.client_email = userData.email;
+                
+                const extractUserAddress = (user) => {
+                  if (!user) return "";
+                  if (user.applicationDetails) {
+                    const ad = user.applicationDetails;
+                    const getVal = (keywords) => {
+                      for (const [k, v] of Object.entries(ad)) {
+                        if (keywords.some(kw => k.toLowerCase().includes(kw)) && v) return v;
+                      }
+                      return null;
+                    };
+                    const houseNo = getVal(['house', 'bldg', 'apt', 'door']);
+                    const street = getVal(['street', 'road', 'lane']);
+                    const area = getVal(['area', 'locality', 'sector']);
+                    const landmark = getVal(['landmark']);
+                    const village = getVal(['village', 'town', 'city']);
+                    const mandal = getVal(['mandal']);
+                    const district = getVal(['district']);
+                    const state = getVal(['state']);
+                    const pincode = getVal(['pin', 'zip']);
+                    
+                    const parts = [
+                      houseNo ? `Door No: ${houseNo}` : null,
+                      street, area, landmark ? `landmark: ${landmark}` : null,
+                      village, mandal, district, state, pincode
+                    ].filter(Boolean);
+                    
+                    if (parts.length > 0) return parts.join(', ');
+                  }
+                  if (user.locationDetails) {
+                    const ld = user.locationDetails;
+                    const parts = [ld.land_village || ld.village, ld.land_mandal || ld.mandal, ld.land_district || ld.district, ld.land_state || ld.state].filter(Boolean);
+                    if (parts.length > 0) return parts.join(', ');
+                  }
+                  return "";
+                };
+                
+                const generatedAddress = extractUserAddress(userData);
+                // ALWAYS override with the fresh, correct address for the invoice print
+                if (generatedAddress) invData.client_address = generatedAddress;
+              }
+            } catch(e) { console.error('Failed to fetch user data', e); }
+          }
+          setInvoice(invData);
+        }
       } catch (err) {
         console.error(err);
       } finally {
@@ -212,17 +265,18 @@ export default function InvoicePrint() {
         </div>
 
         {/* Customer Details */}
-        <div className="p-3 border-b-2 border-black">
-          <p className="text-[10px] text-gray-600 mb-1">Customer Details:</p>
-          <div className="flex justify-between items-start">
-            <div>
-              <h3 className="font-bold text-sm">{invoice.client_name || 'Client'}</h3>
-              {invoice.client_phone && <p className="text-[10px] text-gray-800 font-medium">Ph: +91 {invoice.client_phone}</p>}
-            </div>
+        <div className="p-3 border-b-2 border-black flex justify-between items-start">
+          <div className="flex-1">
+            <p className="text-[10px] text-gray-600 mb-1">Customer Details:</p>
+            <h3 className="font-bold text-sm">{invoice.client_name || 'Client'}</h3>
+            {invoice.client_phone && <p className="text-[10px] text-gray-800 font-medium">Ph: +91 {invoice.client_phone}</p>}
+            {invoice.client_email && <p className="text-[10px] text-gray-800 font-medium">Email: {invoice.client_email}</p>}
             {invoice.client_address && (
-              <div className="text-right max-w-[250px]">
-                <p className="text-[10px] text-gray-600 mb-0.5">Billing Address:</p>
-                <p className="text-[10px] leading-tight">{invoice.client_address}</p>
+              <div className="mt-1">
+                <p className="text-[10px] leading-tight max-w-[350px]">
+                  <span className="font-bold text-gray-600">Address: </span>
+                  {invoice.client_address}
+                </p>
               </div>
             )}
           </div>
@@ -266,7 +320,7 @@ export default function InvoicePrint() {
                     <div className="col-span-1 p-1.5 text-center italic">{cgstRate + sgstRate}%</div>
                     <div className="col-span-1 p-1.5 text-right">{Number(item.qty).toFixed(2)}</div>
                     <div className="col-span-2 p-1.5 text-right">{fmt(item.rate)}</div>
-                    <div className="col-span-1 p-1.5 text-center italic">LS</div>
+                    <div className="col-span-1 p-1.5 text-center italic">{item.per || 'LS'}</div>
                     <div className="col-span-2 p-1.5 text-right pr-2">{fmt(Number(item.qty) * Number(item.rate))}</div>
                  </div>
                ))}

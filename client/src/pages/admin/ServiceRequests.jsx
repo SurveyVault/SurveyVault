@@ -257,7 +257,10 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
              <span className="text-[9px] font-black uppercase px-2 py-1 rounded border bg-amber-50 text-amber-600 border-amber-100">{req.status || 'PENDING'}</span>
           </div>
           <h3 className="font-bold text-slate-900 text-lg line-clamp-1">{req.clientName || req.client_name}</h3>
-          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">{servicesMap[req.service_type || req.serviceType] || 'General Survey'}</p>
+          <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">
+            {servicesMap[req.service_type || req.serviceType] || 'General Survey'}
+            {req.subservice && ` - ${req.subservice}`}
+          </p>
           <p className="text-[10px] font-bold text-slate-400 mt-2">{(req.created_at || req.createdAt) ? formatDate(resolveTimestamp(req)) : ''}</p>
        </div>
        <div className="mt-5 pt-4 border-t border-slate-50 flex items-center gap-2">
@@ -380,7 +383,10 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
                       </div>
                       <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
                          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Service</span>
-                         <span className="text-sm font-bold text-slate-900 text-right">{servicesMap[selectedRequest.service_type || selectedRequest.serviceType] || 'General Survey'}</span>
+                         <span className="text-sm font-bold text-slate-900 text-right">
+                           {servicesMap[selectedRequest.service_type || selectedRequest.serviceType] || 'General Survey'}
+                           {selectedRequest.subservice && ` - ${selectedRequest.subservice}`}
+                         </span>
                       </div>
                       <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
                          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Status</span>

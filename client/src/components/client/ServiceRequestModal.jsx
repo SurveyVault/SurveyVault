@@ -172,7 +172,10 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
   const draft = loadDraft();
 
   const [requestType, setRequestType] = useState('token');
-  const [serviceType, setServiceType] = useState(draft?.serviceType || service?.id || '');
+  const [serviceType, setServiceType] = useState(service ? service.id : (draft?.serviceType || ''));
+  const [subserviceType, setSubserviceType] = useState(draft?.subserviceType || '');
+  
+  const activeService = service || services.find(s => s.id === serviceType);
   const [message, setMessage] = useState(draft?.message || '');
   
   // Dynamic App & Loc details based on fields
@@ -185,12 +188,12 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
   const [isDirty, setIsDirty] = useState(false);
 
   useEffect(() => {
-    if (isDirty || message || serviceType || Object.keys(app).length > 0 || Object.keys(loc).length > 0) {
+    if (isDirty || message || serviceType || subserviceType || Object.keys(app).length > 0 || Object.keys(loc).length > 0) {
       localStorage.setItem(draftKey, JSON.stringify({
-        requestType, serviceType, message, app, loc
+        requestType, serviceType, subserviceType, message, app, loc
       }));
     }
-  }, [requestType, serviceType, message, app, loc, isDirty, draftKey]);
+  }, [requestType, serviceType, subserviceType, message, app, loc, isDirty, draftKey]);
 
   const [categoryFiles, setCategoryFiles] = useState({});
   const filePickerRef = useRef(null);
@@ -444,6 +447,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         phone: clientPhone.replace(/\D/g, ''),
         serviceType,
         service_type: serviceType,
+        subservice: subserviceType,
         message: message.trim(),
         token_amount: tokenAmountToPay,
         applicationDetails: app,
@@ -481,6 +485,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         phone: clientPhone.replace(/\D/g, ''),
         serviceType,
         service_type: serviceType,
+        subservice: subserviceType,
         message: message.trim(),
         token_amount: tokenAmountToPay,
         applicationDetails: app,
@@ -602,6 +607,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         phone: clientPhone.replace(/\D/g, ''),
         serviceType,
         service_type: serviceType,
+        subservice: subserviceType,
         message: message.trim(),
         token_amount: tokenAmountToPay,
         applicationDetails: app,
@@ -847,13 +853,26 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                       <span className="w-6 h-6 rounded-full bg-inactive text-white text-xs font-bold flex items-center justify-center">1</span>
                       <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider">Service Details</h4>
                     </div>
-                    <Field label={<>Service Type / సేవ రకం <span className="text-red-500">*</span></>}>
-                      <select value={serviceType} onChange={e => { setServiceType(e.target.value); setCategoryFiles({}); }} className={inputCls} disabled={service?.id === 'call_experts'}>
-                        <option value="">Select a service...</option>
-                        {service?.id === 'call_experts' && <option value="call_experts">Expert Consultation</option>}
-                        {services.map(s => <option key={s.id} value={s.id}>{s.label}{s.label_te ? ` · ${s.label_te}` : ''}</option>)}
-                      </select>
-                    </Field>
+                    {console.log('[DEBUG] serviceType:', serviceType, 'found service:', services.find(s => s.id === serviceType), 'subservices:', services.find(s => s.id === serviceType)?.subservices)}
+                    {!service && (
+                      <Field label={<>Service Type / సేవ రకం <span className="text-red-500">*</span></>}>
+                        <select value={serviceType} onChange={e => { setServiceType(e.target.value); setSubserviceType(''); setCategoryFiles({}); setIsDirty(true); }} className={inputCls} required>
+                          <option value="">Select a service...</option>
+                          {services.map(s => <option key={s.id} value={s.id}>{s.label}{s.label_te ? ` · ${s.label_te}` : ''}</option>)}
+                        </select>
+                      </Field>
+                    )}
+                    
+                    {activeService?.subservices?.length > 0 && (
+                      <Field label={<>Sub Service / ఉప సేవ <span className="text-red-500">*</span></>}>
+                        <select value={subserviceType} onChange={e => { setSubserviceType(e.target.value); setIsDirty(true); }} className={inputCls} required>
+                          <option value="">Select a sub-service...</option>
+                          {activeService.subservices.map(sub => (
+                            <option key={sub} value={sub}>{sub}</option>
+                          ))}
+                        </select>
+                      </Field>
+                    )}
                     <Field label="Message / సందేశం (optional)">
                       <textarea value={message} onChange={e => setMessage(e.target.value)}
                         placeholder="Any additional details about your requirement..."
@@ -1035,7 +1054,10 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                     {/* Summary Blocks */}
                     <div>
                       <h5 className="text-xs font-bold text-muted-foreground uppercase tracking-wider border-b border-border pb-1 mb-2">Service Details</h5>
-                      <p className="text-sm font-semibold text-slate-800">{services.find(s => s.id === serviceType)?.label}</p>
+                      <p className="text-sm font-semibold text-slate-800">
+                        {activeService?.label}
+                        {subserviceType && ` - ${subserviceType}`}
+                      </p>
                       {message && <p className="text-xs text-slate-600 mt-1 italic">Note: {message}</p>}
                     </div>
 

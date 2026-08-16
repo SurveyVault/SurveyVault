@@ -41,10 +41,10 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
   
   // Dynamic Items Array
   const [items, setItems] = useState([
-    { id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0 }
+    { id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0, per: 'LS' }
   ]);
 
-  const [gstPercent, setGstPercent] = useState(18); // 0, 5, 12, 18
+  const [gstPercent, setGstPercent] = useState(0); // 0, 5, 12, 18
   const [tokenAmount, setTokenAmount] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -56,7 +56,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
   useEffect(() => {
     if (activeEditInvoice) {
       setRequestType(activeIsConverting ? 'token' : (activeEditInvoice.invoice_type === 'quotation' ? 'quotation' : activeEditInvoice.payment_stage || 'full'));
-      setItems(activeEditInvoice.items || [{ id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0 }]);
+      setItems(activeEditInvoice.items || [{ id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0, per: 'LS' }]);
       setGstPercent(activeEditInvoice.cgst_percent ? activeEditInvoice.cgst_percent * 2 : 0);
       setTokenAmount(activeEditInvoice.token_amount || '');
       setNotes(activeEditInvoice.notes || '');
@@ -129,7 +129,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
 
   // Dynamic Item Handlers
   const handleAddItem = () => {
-    setItems([...items, { id: Date.now(), description: '', hsn: '', qty: 1, rate: 0 }]);
+    setItems([...items, { id: Date.now(), description: '', hsn: '', qty: 1, rate: 0, per: 'LS' }]);
   };
 
   const handleRemoveItem = (id) => {
@@ -164,7 +164,8 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
         description: i.description.trim() || 'Service Item',
         hsn: i.hsn.trim(),
         qty: Number(i.qty) || 1,
-        rate: Number(i.rate) || 0
+        rate: Number(i.rate) || 0,
+        per: i.per || 'LS'
       }));
 
       const invoice = {
@@ -215,7 +216,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
       }
 
       // Reset form
-      setItems([{ id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0 }]);
+      setItems([{ id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0, per: 'LS' }]);
       setTokenAmount('');
       setNotes('');
       setSelectedRequests([]);
@@ -529,6 +530,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                           <th className="px-4 py-3 w-28">HSN/SAC</th>
                           <th className="px-4 py-3 w-24">Qty</th>
                           <th className="px-4 py-3 w-32">Rate (₹)</th>
+                          <th className="px-4 py-3 w-28">Per</th>
                           <th className="px-4 py-3 w-32 text-right">Amount</th>
                           <th className="px-4 py-3 w-10"></th>
                         </tr>
@@ -551,6 +553,17 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                               <td className="px-4 py-3">
                                 <input type="number" value={item.rate || ''} onChange={e => handleItemChange(item.id, 'rate', e.target.value)} className="w-full bg-transparent border-none focus:ring-0 p-0 text-slate-900 font-semibold text-sm" placeholder="0.00" />
                               </td>
+                              <td className="px-4 py-3">
+                                <select value={item.per || 'LS'} onChange={e => handleItemChange(item.id, 'per', e.target.value)} className="w-full bg-transparent border-none focus:ring-0 p-0 text-slate-900 font-semibold text-sm">
+                                  <option value="LS">LS</option>
+                                  <option value="Acres">Acres</option>
+                                  <option value="Guntas">Guntas</option>
+                                  <option value="Sq. Yards">Sq. Yards</option>
+                                  <option value="Sq. Feet">Sq. Feet</option>
+                                  <option value="Hectares">Hectares</option>
+                                  <option value="Sq. Meters">Sq. Meters</option>
+                                </select>
+                              </td>
                               <td className="px-4 py-3 text-right font-bold text-slate-800">
                                 {formatINR(amount)}
                               </td>
@@ -563,7 +576,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                           );
                         })}
                         <tr>
-                          <td colSpan="7" className="px-4 py-3 text-center border-t border-slate-100 bg-slate-50/30">
+                          <td colSpan="8" className="px-4 py-3 text-center border-t border-slate-100 bg-slate-50/30">
                             <button onClick={handleAddItem} className="text-xs font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1.5 justify-center w-full py-1.5 transition-colors">
                               <PlusCircle size={14} /> Add Another Item
                             </button>

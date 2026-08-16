@@ -1,22 +1,17 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { ShieldAlert, Trash2, Mail, Phone, ArrowRight, Shield } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import Footer from '../../components/common/Footer';
+import SEOHead from '../../components/common/SEOHead';
 
 export default function DeleteAccount() {
-  useEffect(() => {
-    document.title = "Delete Account | SurveyVault";
-    let metaDescription = document.querySelector('meta[name="description"]');
-    if (!metaDescription) {
-      metaDescription = document.createElement('meta');
-      metaDescription.name = "description";
-      document.head.appendChild(metaDescription);
-    }
-    metaDescription.content = "Request deletion of your SurveyVault account and learn how your personal data is removed from our platform.";
-  }, []);
-
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+      <SEOHead
+        title="Delete Account | The Survey Vault"
+        description="Request deletion of your SurveyVault account and learn how your personal data is removed from our platform."
+        canonical="/delete-account"
+      />
       <div className="bg-white border-b border-slate-200 py-6 px-6">
         <div className="max-w-4xl mx-auto flex items-center gap-4">
           <Link to="/" className="text-amber-500 hover:text-amber-600 transition-colors">

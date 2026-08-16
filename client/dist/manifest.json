@@ -1,9 +1,17 @@
 {
-  "name": "SurveyVault",
+  "name": "The Survey Vault",
   "short_name": "SurveyVault",
-  "start_url": ".",
+  "description": "Professional land surveying services — manage projects, track progress, and access deliverables securely.",
+  "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#ffffff",
-  "icons": []
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
 }

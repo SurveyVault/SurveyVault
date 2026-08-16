@@ -87,11 +87,15 @@ export default function AdminServices() {
 
   const handleEdit = (svc = null) => {
     if (svc) {
-      setCurrentSvc({ ...svc, features: svc.features?.join(', ') || '' });
+      setCurrentSvc({ 
+        ...svc, 
+        features: svc.features?.join(', ') || '',
+        subservices: svc.subservices?.join(', ') || ''
+      });
     } else {
       setCurrentSvc({
         label: '', label_te: '', desc: '', desc_te: '', price: '', 
-        duration: '', features: '', icon: '🌟', image: '', order: services.length, enabled: true
+        duration: '', features: '', subservices: '', icon: '🌟', image: '', order: services.length, enabled: true
       });
     }
     setIsEditing(true);
@@ -103,7 +107,8 @@ export default function AdminServices() {
     try {
       const dataToSave = {
         ...currentSvc,
-        features: currentSvc.features.split(',').map(f => f.trim()).filter(Boolean),
+        features: currentSvc.features ? currentSvc.features.split(',').map(f => f.trim()).filter(Boolean) : [],
+        subservices: currentSvc.subservices ? currentSvc.subservices.split(',').map(f => f.trim()).filter(Boolean) : [],
         updatedAt: serverTimestamp()
       };
       
@@ -227,6 +232,10 @@ export default function AdminServices() {
                       <div>
                         <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Token Deposit (₹)</label>
                         <input type="number" value={currentSvc.tokenAmount || ''} onChange={e => setCurrentSvc({...currentSvc, tokenAmount: Number(e.target.value)})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none" />
+                      </div>
+                      <div className="md:col-span-2">
+                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Subservices (Comma Separated)</label>
+                        <textarea value={currentSvc.subservices || ''} onChange={e => setCurrentSvc({...currentSvc, subservices: e.target.value})} placeholder="e.g. Property Marking, Boundary Verification, Fencing" className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none resize-none" rows="2" />
                       </div>
                    </div>
                    <div className="pt-4 border-t border-slate-100 flex gap-3">

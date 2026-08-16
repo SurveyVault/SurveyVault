@@ -2,10 +2,16 @@ import React from 'react';
 import { CreditCard } from 'lucide-react';
 import Footer from '../../components/common/Footer';
 import { Link } from 'react-router-dom';
+import SEOHead from '../../components/common/SEOHead';
 
 export default function RefundPolicy() {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+      <SEOHead
+        title="Refund Policy | The Survey Vault"
+        description="Understand the refund and cancellation policy for The Survey Vault's land surveying services."
+        canonical="/refund-policy"
+      />
       <div className="bg-white border-b border-slate-200 py-6 px-6">
         <div className="max-w-4xl mx-auto flex items-center gap-4">
           <Link to="/" className="text-amber-500 hover:text-amber-600 transition-colors">

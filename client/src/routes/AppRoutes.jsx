@@ -29,6 +29,7 @@ const ClientVersions    = lazy(() => import('../pages/client/ClientVersions'));
 const ClientRequests    = lazy(() => import('../pages/client/Requests'));
 const ClientVault       = lazy(() => import('../pages/client/ClientVault'));
 const ClientReferrals   = lazy(() => import('../pages/client/Referrals'));
+const ClientSubscriptions = lazy(() => import('../pages/client/ClientSubscriptions'));
 const ClientGovtLinks   = lazy(() => import('../pages/client/ClientGovtLinks'));
 const Calculator        = lazy(() => import('../pages/common/Calculator'));
 const CallExperts       = lazy(() => import('../pages/client/CallExperts'));
@@ -40,6 +41,7 @@ const AdminPayments     = lazy(() => import('../pages/admin/Payments'));
 const AdminOffers       = lazy(() => import('../pages/admin/Offers'));
 const AdminRequests     = lazy(() => import('../pages/admin/ServiceRequests'));
 const AdminServices     = lazy(() => import('../pages/admin/AdminServices'));
+const AdminSubscriptions = lazy(() => import('../pages/admin/AdminSubscriptions'));
 const AdminGovtLinks    = lazy(() => import('../pages/admin/AdminGovtLinks'));
 const AdminTeam         = lazy(() => import('../pages/admin/ManageRoles'));
 const AdminFormSettings = lazy(() => import('../pages/admin/AdminFormSettings'));
@@ -153,6 +155,7 @@ export default function AppRoutes() {
             <Route path="requests" element={<ClientRequests />} />
             <Route path="vault" element={<ClientVault />} />
             <Route path="referrals" element={<ClientReferrals />} />
+            <Route path="subscriptions" element={<ClientSubscriptions />} />
             <Route path="govt-links" element={<ClientGovtLinks />} />
             <Route path="calculator" element={<Calculator />} />
             <Route path="call-experts" element={<CallExperts />} />
@@ -172,6 +175,7 @@ export default function AppRoutes() {
             <Route path="offers" element={<AdminOffers />} />
             <Route path="requests" element={<AdminRequests />} />
             <Route path="services" element={<AdminServices />} />
+            <Route path="subscriptions" element={<AdminSubscriptions />} />
             <Route path="form-settings" element={<AdminFormSettings />} />
             <Route path="gift-requests" element={<AdminGiftRequests />} />
             <Route path="govt-links" element={<AdminGovtLinks />} />

@@ -21,6 +21,7 @@ const NAV = [
   { to: '/client/files',      label: 'Files',      labelTe: 'ఫైళ్లు',         icon: <Folder strokeWidth={2} className="w-5 h-5" /> },
   { to: '/client/invoice',    label: 'Invoice',    labelTe: 'ఇన్వాయిస్',      icon: <FileText strokeWidth={2} className="w-5 h-5" /> },
   { to: '/client/requests',   label: 'Requests',   labelTe: 'అభ్యర్థనలు',    icon: <ClipboardList strokeWidth={2} className="w-5 h-5" /> },
+  { to: '/client/subscriptions',label: 'Subscriptions',labelTe: 'చందాలు',         icon: <Layers strokeWidth={2} className="w-5 h-5" /> },
   { to: '/client/vault',      label: 'Vault',      labelTe: 'వాల్ట్',         icon: <Folder strokeWidth={2} className="w-5 h-5" /> }, // Vault uses folder/box
   { to: '/client/profile',    label: 'Profile',    labelTe: 'ప్రొఫైల్',        icon: <UserIcon strokeWidth={2} className="w-5 h-5" /> },
   { to: '/client/calculator', label: 'Calculator', labelTe: 'క్యాలిక్యులేటర్',   icon: <CalculatorIcon strokeWidth={2} className="w-5 h-5" /> },

@@ -21,11 +21,7 @@ import { processVaultTransaction, getClientVaultHistory } from '../../services/v
 
 const extractAddress = (user) => {
   if (!user) return "";
-  if (user.locationDetails) {
-    const ld = user.locationDetails;
-    const parts = [ld.land_village || ld.village, ld.land_mandal || ld.mandal, ld.land_district || ld.district, ld.land_state || ld.state].filter(Boolean);
-    if (parts.length > 0) return parts.join(', ');
-  }
+  
   if (user.applicationDetails) {
     const ad = user.applicationDetails;
     const getVal = (keywords) => {
@@ -45,7 +41,7 @@ const extractAddress = (user) => {
     const pincode = getVal(['pin', 'zip']);
     
     const parts = [
-      houseNo, 
+      houseNo ? `Door No: ${houseNo}` : null,
       street, 
       area, 
       landmark ? `landmark: ${landmark}` : null, 
@@ -58,6 +54,14 @@ const extractAddress = (user) => {
     
     if (parts.length > 0) return parts.join(', ');
   }
+
+  // Fallback to location details if application details is not available
+  if (user.locationDetails) {
+    const ld = user.locationDetails;
+    const parts = [ld.land_village || ld.village, ld.land_mandal || ld.mandal, ld.land_district || ld.district, ld.land_state || ld.state].filter(Boolean);
+    if (parts.length > 0) return parts.join(', ');
+  }
+  
   return "";
 };
 

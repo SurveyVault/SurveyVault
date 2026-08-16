@@ -7,6 +7,7 @@ import useAuth from '../../hooks/useAuth';
 import AdminProfileModal from '../../components/common/AdminProfileModal';
 import Footer from '../../components/common/Footer';
 import BrandLogo from '../../components/common/BrandLogo';
+import SEOHead from '../../components/common/SEOHead';
 
 export default function Landing() {
   const [showAdminModal, setShowAdminModal] = useState(false);
@@ -35,6 +36,11 @@ export default function Landing() {
 
   return (
     <div className="relative w-full max-w-[100vw] min-h-screen bg-background text-primary font-sans overflow-x-hidden isolate">
+      <SEOHead
+        title="The Survey Vault | Professional Land Survey Services"
+        description="The Survey Vault provides professional land surveying services including topographical surveys, boundary demarcation, building surveys, road alignment, and layout marking. Powered by Bharat Land Surveyors."
+        canonical="/"
+      />
       
       {/* Topographic Background */}
       <div className="absolute inset-x-0 top-0 h-[900px] pointer-events-none -z-10">
@@ -56,6 +62,9 @@ export default function Landing() {
             <BrandLogo />
           </div>
           <div className="flex items-center gap-1 sm:gap-4 shrink-0">
+            <Link to="/contact-us" className="text-[10px] sm:text-sm font-semibold text-slate-600 hover:text-primary hover:bg-slate-100 px-1 sm:px-1.5 py-1.5 rounded-lg transition-all whitespace-nowrap">
+              Contact
+            </Link>
             <Link to="/login" className="text-[10px] sm:text-sm font-semibold text-slate-600 hover:text-primary hover:bg-slate-100 px-1 sm:px-1.5 py-1.5 rounded-lg transition-all whitespace-nowrap">
               Login
             </Link>
@@ -67,7 +76,7 @@ export default function Landing() {
       </nav>
 
       {/* Hero Section */}
-      <section className="pt-24 sm:pt-44 pb-12 px-4 sm:px-6 relative flex flex-col items-center text-center">
+      <header className="pt-24 sm:pt-44 pb-12 px-4 sm:px-6 relative flex flex-col items-center text-center">
         <motion.div 
           className="max-w-4xl mx-auto z-10 flex flex-col items-center w-full"
           initial="initial"
@@ -94,11 +103,11 @@ export default function Landing() {
           </motion.div>
           
           <motion.h1 variants={fadeInUp} className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-primary mb-6 font-sora px-2 max-w-3xl">
-            Precision Surveying for <span className="text-blue-500">Infrastructure.</span>
+            Professional Land Survey <span className="text-blue-500">Services</span>
           </motion.h1>
           
           <motion.p variants={fadeInUp} className="text-[14px] sm:text-lg text-slate-600 max-w-2xl mx-auto mb-10 leading-relaxed font-medium px-4">
-            State-of-the-art topographical, boundary, and layout mapping. Manage requests, track progress, and access accurate AutoCAD deliverables securely.
+            The Survey Vault delivers precision topographical, boundary, and layout surveys using advanced DGPS and ETS technology. Manage requests, track progress, and access accurate AutoCAD deliverables securely through our enterprise platform.
           </motion.p>
           
           {/* Admin Highlight Card */}
@@ -106,7 +115,7 @@ export default function Landing() {
             <div className="bg-white/80 backdrop-blur-xl border border-slate-200/60 p-3 rounded-2xl shadow-subtle flex items-center gap-4 hover:shadow-card hover:border-slate-300/60 transition-all pr-6">
               <img 
                 src="https://ui-avatars.com/api/?name=Gade+Mahendra+Babu&background=0f172a&color=fff&size=128" 
-                alt="Gade Mahendra Babu" 
+                alt="Gade Mahendra Babu — Founder, The Survey Vault" 
                 className="w-14 h-14 rounded-xl object-cover shadow-sm"
               />
               <div className="text-left flex-1 min-w-[180px]">
@@ -124,13 +133,23 @@ export default function Landing() {
             <Link to="/signup" className="w-full sm:w-auto px-8 py-4 bg-primary text-white font-bold rounded-full shadow-[0_8px_20px_rgba(15,23,42,0.15)] hover:shadow-[0_10px_25px_rgba(15,23,42,0.2)] hover:-translate-y-0.5 transition-all flex items-center justify-center gap-2 text-[15px]">
               Start New Project <ArrowRight className="w-4.5 h-4.5" />
             </Link>
-            <a href="#platform" className="w-full sm:w-auto px-8 py-4 bg-white text-primary font-bold rounded-full border border-slate-200 shadow-sm hover:bg-slate-50 transition-all text-[15px] text-center active:scale-95">
+            <a href="#services" className="w-full sm:w-auto px-8 py-4 bg-white text-primary font-bold rounded-full border border-slate-200 shadow-sm hover:bg-slate-50 transition-all text-[15px] text-center active:scale-95">
               Explore Services
             </a>
           </motion.div>
           
           {/* Subadmin link removed as requested */}
         </motion.div>
+      </header>
+
+      {/* About / What We Do Section */}
+      <section className="pb-16 px-4 sm:px-6 relative z-10">
+        <div className="max-w-3xl mx-auto text-center">
+          <h2 className="text-2xl md:text-3xl font-extrabold text-primary mb-4 font-sora tracking-tight">What is The Survey Vault?</h2>
+          <p className="text-slate-600 text-sm sm:text-base font-medium leading-relaxed max-w-2xl mx-auto">
+            The Survey Vault is the digital platform of Bharat Land Surveyors — a professional land surveying firm with over 15 years of experience. We provide high-precision topographical surveys, boundary demarcation, building surveys, road alignment surveys, and layout marking for infrastructure, residential, and commercial projects. Our clients can track project progress, access deliverables, and manage service requests through a secure enterprise portal.
+          </p>
+        </div>
       </section>
 
       {/* Stats Grid */}
@@ -161,7 +180,7 @@ export default function Landing() {
       <section id="platform" className="py-24 bg-slate-50/50 border-y border-border/50 relative overflow-hidden">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 relative z-10">
           <div className="text-center max-w-2xl mx-auto mb-16">
-            <h2 className="text-3xl md:text-4xl font-extrabold text-primary mb-4 font-sora tracking-tight">Enterprise Survey Platform</h2>
+            <h2 className="text-3xl md:text-4xl font-extrabold text-primary mb-4 font-sora tracking-tight">Why Choose The Survey Vault</h2>
             <p className="text-slate-500 text-sm sm:text-base font-medium">A secure digital environment to manage your land data, track live progress, and collaborate seamlessly.</p>
           </div>
           
@@ -189,18 +208,18 @@ export default function Landing() {
         <div className="max-w-6xl mx-auto px-4 sm:px-6">
           <div className="flex flex-col md:flex-row justify-between items-end mb-12 gap-6">
             <div className="max-w-2xl">
-              <h2 className="text-3xl font-extrabold text-primary mb-4 font-sora tracking-tight">Field Services</h2>
-              <p className="text-slate-500 font-medium">Comprehensive mapping and land assessment executed with millimeter-level precision using advanced ETS/DGPS technology.</p>
+              <h2 className="text-3xl font-extrabold text-primary mb-4 font-sora tracking-tight">Our Survey Services</h2>
+              <p className="text-slate-500 font-medium">Comprehensive mapping and land assessment executed with millimeter-level precision using advanced ETS and DGPS technology.</p>
             </div>
           </div>
 
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {[
-              { title: "Topographical Survey", desc: "Detailed topographical mapping for project planning.", icon: Navigation },
-              { title: "Building Survey", desc: "Accurate building and structure measurements.", icon: Eye },
-              { title: "Boundary Demarcation", desc: "Precise boundary demarcation and legal marking.", icon: CheckCircle2 },
-              { title: "Road Alignment", desc: "Survey and alignment planning for road projects.", icon: MapPin },
-              { title: "Layout Marking", desc: "Layout marking for National and State Highways.", icon: MapIcon },
+              { title: "Topographical Survey", desc: "Detailed topographical mapping for project planning and design.", icon: Navigation },
+              { title: "Building Survey", desc: "Accurate building and structure measurements for construction projects.", icon: Eye },
+              { title: "Boundary Demarcation", desc: "Precise boundary demarcation and legal marking for property clarity.", icon: CheckCircle2 },
+              { title: "Road Alignment Survey", desc: "Survey and alignment planning for road and highway infrastructure.", icon: MapPin },
+              { title: "Layout Marking", desc: "Layout marking for National and State Highway projects.", icon: MapIcon },
             ].map((service, idx) => (
               <div key={idx} className="bg-white p-6 rounded-[24px] border border-slate-100 shadow-subtle hover:shadow-card transition-all flex items-start gap-5 group">
                 <div className="w-12 h-12 rounded-xl bg-slate-50 border border-slate-100 flex shrink-0 items-center justify-center group-hover:bg-amber-50 group-hover:border-amber-100 transition-colors">
@@ -218,10 +237,34 @@ export default function Landing() {
               <div className="absolute inset-0 bg-gradient-to-br from-white/10 to-transparent pointer-events-none" />
               <h3 className="text-lg font-bold text-white mb-2 relative z-10 font-sora">Need a custom survey?</h3>
               <p className="text-slate-300 text-xs mb-6 relative z-10 font-medium leading-relaxed">We handle complex requirements for large scale commercial projects.</p>
-              <Link to="/signup" className="inline-flex items-center text-sm font-bold text-white hover:text-amber-400 transition-colors relative z-10 w-fit">
+              <Link to="/contact-us" className="inline-flex items-center text-sm font-bold text-white hover:text-amber-400 transition-colors relative z-10 w-fit">
                 Contact our team <ArrowRight className="w-4 h-4 ml-1.5" />
               </Link>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* How It Works Section */}
+      <section className="py-24 bg-slate-50/50 border-y border-border/50">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6">
+          <div className="text-center mb-16">
+            <h2 className="text-3xl md:text-4xl font-extrabold text-primary mb-4 font-sora tracking-tight">How It Works</h2>
+            <p className="text-slate-500 text-sm sm:text-base font-medium">From initial request to final deliverables — a streamlined process for professional land surveys.</p>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {[
+              { step: "1", title: "Create Account", desc: "Sign up and submit your survey requirements through our secure platform." },
+              { step: "2", title: "Get Assigned", desc: "A qualified survey team is assigned to your project based on your location and requirements." },
+              { step: "3", title: "Survey Execution", desc: "Our team conducts the survey using precision DGPS and ETS instruments on site." },
+              { step: "4", title: "Receive Deliverables", desc: "Access your AutoCAD drawings, reports, and documentation securely through the portal." },
+            ].map((item, idx) => (
+              <div key={idx} className="text-center p-6">
+                <div className="w-12 h-12 rounded-full bg-primary text-white font-bold text-lg flex items-center justify-center mx-auto mb-4 font-sora">{item.step}</div>
+                <h3 className="text-sm font-bold text-primary mb-2 font-sora">{item.title}</h3>
+                <p className="text-slate-500 text-xs leading-relaxed font-medium">{item.desc}</p>
+              </div>
+            ))}
           </div>
         </div>
       </section>

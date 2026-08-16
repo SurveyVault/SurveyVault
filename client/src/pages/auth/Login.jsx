@@ -25,6 +25,7 @@ import { Preferences } from '@capacitor/preferences';
 import BrandLogo from '../../components/common/BrandLogo';
 import { sendWelcomeEmail } from '../../services/emailService';
 import PinInput from '../../components/common/PinInput';
+import SEOHead from '../../components/common/SEOHead';
 
 function AppLock({ onUnlock }) {
   console.log('[TRACE] AppLock: Mounting');
@@ -451,6 +452,7 @@ export default function Login() {
       className="min-h-screen bg-slate-50 flex flex-col lg:flex-row relative overflow-x-hidden overflow-y-auto"
       style={{ fontFamily: "'DM Sans', sans-serif" }}
     >
+      <SEOHead title="Login | The Survey Vault" description="Sign in to your SurveyVault account." noindex />
       {/* Left Sidebar / Quick Links — PayPoint-style cards */}
       <div className="lg:w-[600px] w-full bg-white lg:bg-slate-50 p-6 lg:p-10 flex flex-col justify-between relative z-20 border-b lg:border-b-0 lg:border-r border-slate-200 shrink-0 lg:min-h-screen">
         {/* Brand */}

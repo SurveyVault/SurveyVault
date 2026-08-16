@@ -66,6 +66,12 @@ exports.onNotificationCreate = onNotificationCreate;
 exports.deleteBlockedUsers = deleteBlockedUsers;
 exports.sendInvoiceReminders = sendInvoiceReminders;
 
+const { processSubscriptions } = require('./payments/processSubscriptions');
+exports.processSubscriptions = processSubscriptions;
+
+const { scheduleReminders } = require('./notifications/scheduleReminders');
+exports.scheduleReminders = scheduleReminders;
+
 exports.whatsappWebhook = whatsappWebhook;
 exports.cashfreeWebhook = cashfreeWebhook;
 

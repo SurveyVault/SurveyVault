@@ -87,14 +87,38 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
     return () => { reqSub(); fileSub(); invSub(); unsubRules(); unsubClient(); };
   }, [clientId, isSubAdmin]);
 
-  const isRequestFullyPaid = (reqId) => {
-    const reqInvoices = invoices.filter(inv => inv.request_id === reqId || (inv.request_ids && inv.request_ids.includes(reqId)));
-    if (reqInvoices.length === 0) return false;
-    
-    const totalAmount = reqInvoices.reduce((sum, inv) => sum + (inv.total_amount || 0), 0);
-    const totalPaid = reqInvoices.reduce((sum, inv) => sum + (inv.advance_paid || inv.paid_amount || 0), 0);
-    
-    return totalAmount > 0 && totalPaid >= totalAmount;
+  const checkFileAccess = (req, reqInvoices) => {
+    // 1. Admin Manual Access overrides everything
+    if (clientData?.file_access_granted || req.file_access_granted) {
+      return true;
+    }
+
+    if (!reqInvoices || reqInvoices.length === 0) return false;
+
+    // 2. Check for ANY pending invoices related to THIS survey
+    const hasPendingInvoices = reqInvoices.some(inv => 
+      inv.status === 'pending' || inv.status === 'partial' || (inv.balance_due !== undefined && inv.balance_due > 0)
+    );
+    if (hasPendingInvoices) {
+      return false;
+    }
+
+    // 3. Count fully paid invoices EXCLUDING token payments
+    const paidInvoicesCount = reqInvoices.filter(inv => 
+      (inv.status === 'paid' || inv.status === 'completed' || inv.balance_due === 0) && inv.payment_stage !== 'token'
+    ).length;
+
+    // 4. Check if fully paid via total amounts
+    const totalAmount = reqInvoices.reduce((sum, inv) => sum + (Number(inv.total_amount) || 0), 0);
+    const totalPaid = reqInvoices.reduce((sum, inv) => sum + (Number(inv.advance_paid) || Number(inv.paid_amount) || 0), 0);
+    const isFullyPaid = totalAmount > 0 && totalPaid >= totalAmount;
+
+    // If fully paid, or if they have completed at least 2 POST-TOKEN payments
+    if (req.payment_status === 'fully_paid' || isFullyPaid || paidInvoicesCount >= 2) {
+      return true;
+    }
+
+    return false;
   };
 
   const handleFileSelect = async (e) => {
@@ -270,9 +294,19 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
                         const svcRules = documentRules.find(r => r.id === req.service_type)?.rules;
                         const globalRules = documentRules.find(r => r.id === 'global')?.rules;
                         
-                        if (svcRules && svcRules.length > 0) activeCategories = [...svcRules];
-                        else if (globalRules && globalRules.length > 0) activeCategories = [...globalRules];
-                        else activeCategories = [...DOCUMENT_CATEGORIES];
+                        if (globalRules && globalRules.length > 0) {
+                          activeCategories = [...globalRules];
+                        } else {
+                          activeCategories = [...DOCUMENT_CATEGORIES];
+                        }
+                        
+                        if (svcRules && svcRules.length > 0) {
+                          svcRules.forEach(rule => {
+                            if (!activeCategories.find(c => c.id === rule.id)) {
+                              activeCategories.push(rule);
+                            }
+                          });
+                        }
                         
                         const allReqFiles = activeTab === 'client_uploads' ? clientUploads : adminUploads;
                         const uploadedCatIds = [...new Set(allReqFiles.map(f => f.category))];
@@ -328,8 +362,8 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
                               <div className="space-y-2 mt-3">
                                 {catFiles.map((file, idx) => {
                                   const vNum = file.version_number || (catFiles.length - idx);
-                                  const clientStatus = clientData?.status || userStatus;
-                                  const reqFullyPaid = clientData?.file_access_granted || req.file_access_granted || clientStatus === 'active' || isRequestFullyPaid(req.id) || req.payment_status === 'fully_paid';
+                                  const reqInvoices = invoices.filter(inv => inv.request_id === req.id || (inv.request_ids && inv.request_ids.includes(req.id)));
+                                  const reqFullyPaid = checkFileAccess(req, reqInvoices);
                                   const isUnlocked = isAdmin || file.uploaded_by === 'client' || file.uploadedBy === 'client' || reqFullyPaid;
                                   const isPendingApproval = file.status === 'pending_approval';
                                   

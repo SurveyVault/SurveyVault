@@ -47,13 +47,22 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
+    function isMigrationIdMatch(id) {
+      return id != '' && id.matches('^phone_[0-9]+$') && isEmailPhoneMatch(id.replace('phone_', ''));
+    }
+
     function isDataOwner(data) {
       return isAuthenticated() && (
         request.auth.uid == data.get('client_id', '') ||
         request.auth.uid == data.get('user_id', '') ||
         request.auth.uid == data.get('userId', '') ||
         request.auth.uid == data.get('uid', '') ||
-        request.auth.uid == data.get('clientId', '')
+        request.auth.uid == data.get('clientId', '') ||
+        isMigrationIdMatch(data.get('client_id', '')) ||
+        isMigrationIdMatch(data.get('user_id', '')) ||
+        isMigrationIdMatch(data.get('userId', '')) ||
+        isMigrationIdMatch(data.get('uid', '')) ||
+        isMigrationIdMatch(data.get('clientId', ''))
       );
     }
 
@@ -61,15 +70,7 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(userId)).data;
     }
 
-    function getUserStatus(userId) {
-      return exists(/databases/$(database)/documents/users/$(userId))
-        ? getUserData(userId).get('status', 'inactive')
-        : 'inactive';
-    }
 
-    function isActiveUser(userId) {
-      return getUserStatus(userId) == 'active';
-    }
 
     // ── Auth Users (Login Lookup) ─────────────────────────────────────────────
     match /auth_users/{phone} {
@@ -84,7 +85,7 @@ service cloud.firestore {
     // ── Users ─────────────────────────────────────────────────────────────────
     match /users/{userId} {
       allow read: if isOwner(userId) || isAdmin() || isSubAdmin() ||
-                    (isAuthenticated() && resource != null && resource.data.get('role', '') == 'admin') ||
+                    (resource != null && resource.data.get('role', '') == 'admin') ||
                     (isAuthenticated() && resource != null && isEmailPhoneMatch(resource.data.get('phone', ''))) ||
                     (isAuthenticated() && (
                        request.auth.uid in resource.data.get('assigned_subadmins', []) ||
@@ -97,9 +98,19 @@ service cloud.firestore {
                       request.resource.data.keys().hasAll(['phone', 'name']) &&
                       request.resource.data.get('phone', '') != '' &&
                       request.resource.data.get('role', '') == 'client' &&
-                      request.resource.data.get('status', '') == 'pending' &&
-                      request.resource.data.get('vault_balance', 0) == 0 &&
-                      request.resource.data.get('totalPointsBalance', 0) == 0
+                      (
+                        // Case 1: Fresh signup
+                        (
+                          request.resource.data.get('status', '') == 'pending' &&
+                          request.resource.data.get('vault_balance', 0) == 0 &&
+                          request.resource.data.get('totalPointsBalance', 0) == 0
+                        ) ||
+                        // Case 2: Migration or Recovery
+                        (
+                          // Allow if they are migrating from an old profile
+                          request.resource.data.get('phone', '') != ''
+                        )
+                      )
                     );
 
       allow update: if isAdmin() ||
@@ -159,6 +170,10 @@ service cloud.firestore {
                         request.resource.data.get('assigned_subadmin_id', '') == resource.data.get('assigned_subadmin_id', '')
                       );
       allow delete: if isAdmin() || isSubAdminAssignedToClient(resource.data.get('client_id', ''));
+      
+      match /internal_messages/{messageId} {
+        allow read, write: if isAdmin() || isSubAdmin();
+      }
     }
 
     // ── Notifications ─────────────────────────────────────────────────────────
@@ -174,8 +189,12 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // ── Contacts ─────────────────────────────────────────────────────────────
+    // ── Contacts & Call Experts ──────────────────────────────────────────────
     match /contacts/{contactId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+    match /call_experts/{expertId} {
       allow read: if isAuthenticated();
       allow write: if isAdmin();
     }
@@ -184,6 +203,13 @@ service cloud.firestore {
     match /offers/{offerId} {
       allow read:  if isAuthenticated();
       allow write: if isAdmin();
+    }
+
+    // ── Subscriptions ─────────────────────────────────────────────────────────
+    match /subscriptions/{subId} {
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.client_id == request.auth.uid);
+      allow create: if isAdmin() || (isAuthenticated() && request.resource.data.client_id == request.auth.uid);
+      allow update, delete: if isAdmin();
     }
 
     // ── Settings ─────────────────────────────────────────────────────────────

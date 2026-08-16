@@ -17,6 +17,7 @@ import { db } from '../../services/firebase';
 
 import BiometricService from '../../services/BiometricService';
 import { Preferences } from '@capacitor/preferences';
+import SEOHead from '../../components/common/SEOHead';
 
 // ── Eye Toggle Icon ────────────────────────────────────────────────────────
 const EyeIcon = ({ open }) => open ? (
@@ -329,6 +330,7 @@ export default function Signup() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row relative overflow-x-hidden overflow-y-auto" style={{ fontFamily: "'DM Sans', sans-serif" }}>
+      <SEOHead title="Create Account | The Survey Vault" description="Register for a SurveyVault account." noindex />
 
       {/* Brand Panel */}
       <div className="flex w-full lg:w-[600px] bg-slate-900 text-white p-8 lg:p-10 flex-col justify-between shrink-0 relative overflow-hidden">

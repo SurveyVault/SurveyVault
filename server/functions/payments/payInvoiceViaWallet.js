@@ -75,8 +75,13 @@ exports.payInvoiceViaWallet = async (data, context) => {
 
       // Cashback is applied to all payments (except call experts)
       if (!isCallExperts) {
-        appliedDiscountPercent = globalDiscountPercent;
-        discountAmount = Math.round(originalAmountToPay * (appliedDiscountPercent / 100));
+        if (isTokenPayment) {
+          appliedDiscountPercent = 0;
+          discountAmount = 0;
+        } else {
+          appliedDiscountPercent = globalDiscountPercent;
+          discountAmount = Math.round((inv.total_amount || 0) * (appliedDiscountPercent / 100));
+        }
         // finalPayable is the same as originalAmountToPay for deduction, cashback is added back
         finalPayable = originalAmountToPay; 
       }

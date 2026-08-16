@@ -2,10 +2,16 @@ import React from 'react';
 import { Shield } from 'lucide-react';
 import Footer from '../../components/common/Footer';
 import { Link } from 'react-router-dom';
+import SEOHead from '../../components/common/SEOHead';
 
 export default function PrivacyPolicy() {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+      <SEOHead
+        title="Privacy Policy | The Survey Vault"
+        description="Learn how The Survey Vault collects, uses, and protects your personal information. Read our full privacy policy."
+        canonical="/privacy-policy"
+      />
       <div className="bg-white border-b border-slate-200 py-6 px-6">
         <div className="max-w-4xl mx-auto flex items-center gap-4">
           <Link to="/" className="text-amber-500 hover:text-amber-600 transition-colors">

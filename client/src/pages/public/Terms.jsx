@@ -2,10 +2,16 @@ import React from 'react';
 import { FileText } from 'lucide-react';
 import Footer from '../../components/common/Footer';
 import { Link } from 'react-router-dom';
+import SEOHead from '../../components/common/SEOHead';
 
 export default function Terms() {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+      <SEOHead
+        title="Terms & Conditions | The Survey Vault"
+        description="Read the terms and conditions for using The Survey Vault platform and land surveying services."
+        canonical="/terms"
+      />
       <div className="bg-white border-b border-slate-200 py-6 px-6">
         <div className="max-w-4xl mx-auto flex items-center gap-4">
           <Link to="/" className="text-amber-500 hover:text-amber-600 transition-colors">
