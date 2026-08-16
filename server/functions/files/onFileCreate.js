@@ -21,6 +21,7 @@ exports.onFileCreate = functions.firestore
       
       const requestNumber = fileData.request_number || 'General';
 
+      const db = admin.firestore();
       await notify(db, {
         userIds: [fileData.client_id],
         title: `New Document Available`,

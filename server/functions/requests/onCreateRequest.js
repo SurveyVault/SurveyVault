@@ -17,6 +17,7 @@ exports.onCreateRequest = functions.firestore
     console.log(`New service request created: ${requestId}`, requestData);
 
     try {
+      const db = admin.firestore();
       await notifyAdmins(db, {
         title: 'New Service Request',
         message: `Client ${requestData.client_name} requested: ${requestData.service_type}`,

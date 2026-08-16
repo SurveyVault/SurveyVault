@@ -5,6 +5,7 @@ const { notify } = require('../utils/notify');
 
 
 exports.verifyVaultPayment = async (data, context) => {
+  const db = admin.firestore();
   if (!context.auth) {
     throw new functions.https.HttpsError('unauthenticated', 'User must be logged in.');
   }

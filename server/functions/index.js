@@ -82,4 +82,6 @@ exports.onMailCreate = onMailCreate;
 
 // ── Referral Functions ───────────────────────────────────────────────────────
 const { redeemPoints } = require('./referrals/redeemPoints');
-exports.redeemPoints = functions.region('asia-south1').https.onCall(redeemPoints);
+const { expirePoints } = require('./referrals/expirePoints');
+exports.redeemPoints = redeemPoints;
+exports.expirePoints = expirePoints;

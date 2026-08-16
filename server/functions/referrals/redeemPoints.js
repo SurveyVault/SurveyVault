@@ -1,26 +1,58 @@
 const functions = require('firebase-functions');
 const admin = require('firebase-admin');
 
-exports.redeemPoints = async (data, context) => {
-  if (!context.auth) {
-    throw new functions.https.HttpsError('unauthenticated', 'User must be logged in.');
+/**
+ * redeemPoints — Callable function for converting referral points to cash or gifts.
+ * 
+ * Wrapped as onRequest with manual CORS + auth token verification to avoid
+ * GCP IAM blocking preflight OPTIONS requests on Gen1 onCall functions.
+ */
+exports.redeemPoints = functions.region('asia-south1').https.onRequest(async (req, res) => {
+  // Handle CORS preflight
+  res.set('Access-Control-Allow-Origin', '*');
+  res.set('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  
+  if (req.method === 'OPTIONS') {
+    return res.status(204).send('');
   }
 
-  const { type, amount, gift } = data;
-  const uid = context.auth.uid;
-  const db = admin.firestore();
-
-  if (!type) {
-    throw new functions.https.HttpsError('invalid-argument', 'Redemption type is required.');
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
   }
 
   try {
-    return await db.runTransaction(async (t) => {
+    // Verify Firebase Auth token
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: { message: 'Unauthenticated', status: 'UNAUTHENTICATED' } });
+    }
+
+    const idToken = authHeader.split('Bearer ')[1];
+    let decodedToken;
+    try {
+      decodedToken = await admin.auth().verifyIdToken(idToken);
+    } catch (authErr) {
+      return res.status(401).json({ error: { message: 'Invalid auth token', status: 'UNAUTHENTICATED' } });
+    }
+
+    const uid = decodedToken.uid;
+    
+    // onCall wraps data in { data: ... }
+    const payload = req.body.data || req.body;
+    const { type, amount, gift } = payload;
+    const db = admin.firestore();
+
+    if (!type) {
+      return res.status(400).json({ error: { message: 'Redemption type is required.', status: 'INVALID_ARGUMENT' } });
+    }
+
+    const result = await db.runTransaction(async (t) => {
       const userRef = db.collection('users').doc(uid);
       const userDoc = await t.get(userRef);
       
       if (!userDoc.exists) {
-        throw new functions.https.HttpsError('not-found', 'User not found.');
+        throw new Error('NOT_FOUND:User not found.');
       }
       
       const userData = userDoc.data();
@@ -28,8 +60,8 @@ exports.redeemPoints = async (data, context) => {
       
       if (type === 'cash') {
         const pts = parseInt(amount);
-        if (isNaN(pts) || pts <= 0) throw new functions.https.HttpsError('invalid-argument', 'Invalid points amount.');
-        if (currentPoints < pts) throw new functions.https.HttpsError('failed-precondition', 'Insufficient points.');
+        if (isNaN(pts) || pts <= 0) throw new Error('INVALID_ARGUMENT:Invalid points amount.');
+        if (currentPoints < pts) throw new Error('FAILED_PRECONDITION:Insufficient points.');
 
         const confSnap = await t.get(db.collection('settings').doc('referrals'));
         const config = confSnap.exists ? confSnap.data() : {};
@@ -67,10 +99,10 @@ exports.redeemPoints = async (data, context) => {
         return { success: true, message: `Successfully converted ${pts} points to ₹${cashValue}!` };
 
       } else if (type === 'gift') {
-        if (!gift || !gift.name) throw new functions.https.HttpsError('invalid-argument', 'Invalid gift.');
+        if (!gift || !gift.name) throw new Error('INVALID_ARGUMENT:Invalid gift.');
         const reqPts = parseInt(gift.pointsRequired || 0);
         
-        if (currentPoints < reqPts) throw new functions.https.HttpsError('failed-precondition', 'Insufficient points.');
+        if (currentPoints < reqPts) throw new Error('FAILED_PRECONDITION:Insufficient points.');
 
         // Deduct points
         t.update(userRef, {
@@ -99,12 +131,18 @@ exports.redeemPoints = async (data, context) => {
 
         return { success: true, message: 'Gift request submitted successfully!' };
       } else {
-        throw new functions.https.HttpsError('invalid-argument', 'Invalid redemption type.');
+        throw new Error('INVALID_ARGUMENT:Invalid redemption type.');
       }
     });
+
+    // Return in onCall-compatible format
+    return res.status(200).json({ result });
+
   } catch (error) {
     console.error('Error redeeming points:', error);
-    if (error instanceof functions.https.HttpsError) throw error;
-    throw new functions.https.HttpsError('internal', 'An internal error occurred.');
+    const [code, msg] = (error.message || '').includes(':') 
+      ? error.message.split(':') 
+      : ['INTERNAL', error.message || 'An internal error occurred.'];
+    return res.status(500).json({ error: { message: msg, status: code } });
   }
-};
+});

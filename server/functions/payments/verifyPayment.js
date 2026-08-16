@@ -10,6 +10,7 @@ if (!admin.apps.length) {
 
 
 exports.verifyPayment = async (data, context) => {
+  const db = admin.firestore();
   const {
     order_id,
     invoice_id,
@@ -85,8 +86,8 @@ exports.verifyPayment = async (data, context) => {
     };
 
     const finalClientId = client_id || inv.client_id;
-    // Client becomes active ONLY if the invoice is fully paid AND it's not a token/advance invoice
-    const newClientStatus = (invoiceFullyPaid && !isTokenInvoice) ? 'active' : 'in-progress';
+    // Client becomes active if the invoice is fully paid
+    const newClientStatus = invoiceFullyPaid ? 'active' : 'in-progress';
 
     // Update Invoice
     await invoiceRef.update({
@@ -129,7 +130,7 @@ exports.verifyPayment = async (data, context) => {
       let notifTitle = 'Payment Received';
       let notifMsg = `✅ Payment of ₹${paid.toLocaleString('en-IN')} received.`;
 
-      if (invoiceFullyPaid && !isTokenInvoice) {
+      if (invoiceFullyPaid) {
         notifTitle = 'Payment Received – Account Active';
         notifMsg = '✅ Full payment received! Your account is now ACTIVE and survey documents are accessible.';
       } else {

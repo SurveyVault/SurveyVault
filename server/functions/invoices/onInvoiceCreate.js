@@ -17,6 +17,7 @@ exports.onInvoiceCreate = functions.firestore
       const requestNumber = invoiceData.request_id || invoiceData.request_number || 'Unknown';
       const firstName = userData.name ? userData.name.split(' ')[0] : 'Client';
 
+      const db = admin.firestore();
       await notify(db, {
         userIds: [invoiceData.client_id],
         title: `New Invoice Generated - ${requestNumber}`,

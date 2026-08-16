@@ -10,8 +10,7 @@ exports.onInvoiceUpdate = functions.firestore
 
     // Check if invoice became fully paid
     if (beforeData.status !== 'paid' && afterData.status === 'paid') {
-      const isFinal = afterData.invoice_type === 'final' || afterData.payment_stage === 'full' || afterData.payment_stage === 'remaining';
-      if (isFinal && afterData.client_id) {
+      if (afterData.client_id) {
          try {
             const { handleReferralReward } = require('../utils/referrals');
             await handleReferralReward(afterData.client_id, afterData.request_id || afterData.request_ids?.[0] || afterData.invoice_id);

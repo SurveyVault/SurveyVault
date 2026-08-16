@@ -88,6 +88,7 @@ exports.updateInvoiceStatus = async (data, context) => {
       notifMsg = `✅ Payment of ₹${paid.toLocaleString('en-IN')} confirmed. Your request is in-progress.`;
     }
 
+    const db = admin.firestore();
     await notify(db, {
       userIds: [client_id],
       title: notifTitle,

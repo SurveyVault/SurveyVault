@@ -73,24 +73,25 @@ exports.payInvoiceViaWallet = async (data, context) => {
       let finalPayable = originalAmountToPay;
       let appliedDiscountPercent = 0;
 
-      // Discount is applied to remaining balance or full payments (NOT token payment and NOT call experts)
-      if (!isTokenPayment && !isCallExperts) {
+      // Cashback is applied to all payments (except call experts)
+      if (!isCallExperts) {
         appliedDiscountPercent = globalDiscountPercent;
         discountAmount = Math.round(originalAmountToPay * (appliedDiscountPercent / 100));
-        finalPayable = originalAmountToPay - discountAmount;
+        // finalPayable is the same as originalAmountToPay for deduction, cashback is added back
+        finalPayable = originalAmountToPay; 
       }
 
       // 4. Check Wallet Balance
       const currentBalance = userData.vault_balance || 0;
       if (currentBalance < finalPayable) {
-        throw new functions.https.HttpsError('failed-precondition', 'Insufficient wallet balance. Please top up your wallet.');
+        throw new functions.https.HttpsError('failed-precondition', `Insufficient wallet balance. You need ₹${finalPayable} to pay this invoice.`);
       }
 
       // 5. Compute new statuses and balances
-      const newBalance = currentBalance - finalPayable;
+      const newBalance = currentBalance - finalPayable + discountAmount; // Full deduction + cashback
       const updatedAdvancePaid = (inv.advance_paid || 0) + finalPayable;
-      const updatedWalletDiscount = (inv.wallet_discount || 0) + discountAmount;
-      const newBalanceDue = Math.max(0, inv.total_amount - (updatedAdvancePaid + updatedWalletDiscount));
+      const updatedWalletDiscount = (inv.wallet_discount || 0) + discountAmount; // Keep tracking for records
+      const newBalanceDue = Math.max(0, inv.total_amount - updatedAdvancePaid);
       const invoiceFullyPaid = newBalanceDue <= 0;
       const newInvoiceStatus = invoiceFullyPaid ? 'paid' : 'partial';
       const newClientStatus = invoiceFullyPaid ? 'active' : 'in-progress';
@@ -115,7 +116,7 @@ exports.payInvoiceViaWallet = async (data, context) => {
         status: newInvoiceStatus,
         payment_mode: 'wallet',
         payment_type: actualPaymentType,
-        wallet_discount: updatedWalletDiscount,
+        wallet_cashback: updatedWalletDiscount, // Explicitly renamed for clarity if needed, or keep wallet_discount
         paid_amount: updatedAdvancePaid,
         updated_at: FieldValue.serverTimestamp()
       });
@@ -125,27 +126,46 @@ exports.payInvoiceViaWallet = async (data, context) => {
         transaction.update(serviceReqRef, { file_access_granted: true });
       }
 
-      // Create Ledger Entry
+      // Create Ledger Entry for Payment
       const ledgerRef = admin.firestore().collection('wallet_transactions').doc();
       transaction.set(ledgerRef, {
         transaction_id: ledgerRef.id,
         user_id: client_id,
         invoice_id: invoice_id,
         transaction_type: 'Wallet Payment',
-        original_amount: originalAmountToPay,
-        discount_percentage_used: appliedDiscountPercent,
-        discount_amount: discountAmount,
+        original_amount: finalPayable,
+        discount_percentage_used: 0,
+        discount_amount: 0,
         final_amount: finalPayable,
         balance_before: currentBalance,
-        balance_after: newBalance,
+        balance_after: currentBalance - finalPayable,
         status: 'completed',
         created_at: FieldValue.serverTimestamp()
       });
 
+      // Create Ledger Entry for Cashback (if any)
+      if (discountAmount > 0) {
+        const cashbackRef = admin.firestore().collection('wallet_transactions').doc();
+        transaction.set(cashbackRef, {
+          transaction_id: cashbackRef.id,
+          user_id: client_id,
+          invoice_id: invoice_id,
+          transaction_type: 'Wallet Cashback',
+          original_amount: discountAmount,
+          discount_percentage_used: appliedDiscountPercent,
+          discount_amount: 0,
+          final_amount: discountAmount,
+          balance_before: currentBalance - finalPayable,
+          balance_after: newBalance,
+          status: 'completed',
+          created_at: FieldValue.serverTimestamp()
+        });
+      }
+
       return { 
         invoiceFullyPaid, 
-        discountAmount, 
-        finalPayable, 
+        cashbackAmount: discountAmount, 
+        originalAmountToPay, 
         newClientStatus, 
         newInvoiceStatus 
       };
@@ -153,8 +173,8 @@ exports.payInvoiceViaWallet = async (data, context) => {
 
     // 7. Notification outside of transaction (best practice)
     const notifMsg = result.invoiceFullyPaid
-      ? `✅ Full payment received via Wallet (Saved ₹${result.discountAmount})! Your account is now ACTIVE.`
-      : `✅ Token payment of ₹${result.finalPayable} received via Wallet. Your request is in-progress.`;
+      ? `✅ Full payment received via Wallet (Earned ₹${result.cashbackAmount} Cashback)! Your account is now ACTIVE.`
+      : `✅ Token payment of ₹${result.originalAmountToPay} received via Wallet. Your request is in-progress.`;
 
     const db = admin.firestore();
     await notify(db, {
