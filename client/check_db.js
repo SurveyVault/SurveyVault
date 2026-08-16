@@ -1,6 +1,6 @@
 import fs from 'fs';
 import { initializeApp } from "firebase/app";
-import { getFirestore, collection, getDocs } from "firebase/firestore";
+import { getFirestore, collection, getDocs, writeBatch, doc } from "firebase/firestore";
 
 const env = fs.readFileSync('.env.local', 'utf-8').split('\n').reduce((acc, line) => {
   const [key, ...value] = line.split('=');
@@ -23,10 +23,25 @@ const db = getFirestore(app);
 async function checkContacts() {
   console.log("Fetching contacts from Firestore...");
   const querySnapshot = await getDocs(collection(db, "contacts"));
-  console.log(`Found ${querySnapshot.size} contacts in database:`);
-  querySnapshot.forEach((doc) => {
-    console.log(`Contact: ID=${doc.id}, Name=${doc.data().name}, Phone=${doc.data().phone}, Status=${doc.data().status}`);
+  console.log(`Found ${querySnapshot.size} contacts in database.`);
+  
+  if (querySnapshot.size === 0) return;
+
+  const batch = writeBatch(db);
+  let count = 0;
+  
+  querySnapshot.forEach((document) => {
+    // Create new doc in call_experts
+    const newDocRef = doc(db, 'call_experts', document.id);
+    batch.set(newDocRef, document.data());
+    
+    // Delete old doc from contacts
+    batch.delete(document.ref);
+    count++;
   });
+
+  await batch.commit();
+  console.log(`Successfully migrated and deleted ${count} contacts.`);
 }
 
 checkContacts().catch(console.error);

@@ -29,9 +29,9 @@ export default function ManageContacts() {
   const [form, setForm] = useState({
     name: '',
     phone: '',
-    email: '',
     role: '',
-    notes: '',
+    village: '',
+    mandal: '',
     status: 'Active'
   });
 
@@ -62,7 +62,7 @@ export default function ManageContacts() {
 
       for (const row of rows) {
         const name = row.Name || row.name;
-        const phone = String(row.Phone || row.phone || '');
+        const phone = String(row['Phone No'] || row['Phone Number'] || row.Phone || row.phone || '');
 
         if (!name || !phone) {
           errorCount++;
@@ -73,9 +73,9 @@ export default function ManageContacts() {
         batch.set(newDocRef, {
           name: name.trim(),
           phone: phone.trim(),
-          email: String(row.Email || row.email || '').trim(),
           role: String(row.Role || row.role || 'Other').trim(),
-          notes: String(row.Notes || row.notes || '').trim(),
+          village: String(row.Village || row.village || '').trim(),
+          mandal: String(row.Mandal || row.mandal || '').trim(),
           status: 'Active',
           created_at: serverTimestamp(),
           updated_at: serverTimestamp()
@@ -148,9 +148,9 @@ export default function ManageContacts() {
     setForm({
       name: contact.name || '',
       phone: contact.phone || '',
-      email: contact.email || '',
       role: contact.role || roles[0] || '',
-      notes: contact.notes || '',
+      village: contact.village || '',
+      mandal: contact.mandal || '',
       status: contact.status || 'Active'
     });
     setShowModal(true);
@@ -165,9 +165,9 @@ export default function ManageContacts() {
       const contactData = {
         name: form.name.trim(),
         phone: form.phone.trim(),
-        email: form.email.trim(),
-        role: form.role || roles[0] || 'Site Engineer',
-        notes: form.notes.trim(),
+        role: form.role || roles[0] || 'Other',
+        village: form.village.trim(),
+        mandal: form.mandal.trim(),
         status: form.status,
         updated_at: serverTimestamp()
       };
@@ -332,7 +332,8 @@ export default function ManageContacts() {
     const matchesSearch = 
       c.name?.toLowerCase().includes(searchTerm.toLowerCase()) || 
       c.phone?.includes(searchTerm) ||
-      c.notes?.toLowerCase().includes(searchTerm.toLowerCase());
+      c.village?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      c.mandal?.toLowerCase().includes(searchTerm.toLowerCase());
       
     const matchesRole = filterRole === 'All' || c.role === filterRole;
     
@@ -368,9 +369,9 @@ export default function ManageContacts() {
         <div>
           <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
             <Contact className="w-8 h-8 text-amber-500" />
-            <span className="text-amber-500">Contacts</span>
+            <span className="text-amber-500">Personal Contacts</span>
           </h1>
-          <p className="text-slate-500 text-sm mt-1.5 font-medium">Add and coordinate with on-field engineers, surveyors, graph experts, and workers.</p>
+          <p className="text-slate-500 text-sm mt-1.5 font-medium">Manage your personal contacts and send bulk announcements.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button 
@@ -498,17 +499,18 @@ export default function ManageContacts() {
                     <span>+91 {contact.phone}</span>
                   </a>
                   
-                  {contact.email && (
+                  
+                  {contact.village && (
                     <div className="text-slate-500 text-xs font-medium flex items-center gap-2 px-2 py-1">
-                      <Mail className="w-3.5 h-3.5 text-slate-400" />
-                      <span className="truncate">{contact.email}</span>
+                      <span className="font-semibold w-12 shrink-0">Village:</span>
+                      <span className="truncate">{contact.village}</span>
                     </div>
                   )}
 
-                  {contact.notes && (
-                    <div className="text-slate-500 text-xs font-medium flex items-start gap-2 bg-slate-50/50 p-2.5 rounded-xl border border-slate-100/50 mt-1">
-                      <FileText className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
-                      <p className="line-clamp-2">{contact.notes}</p>
+                  {contact.mandal && (
+                    <div className="text-slate-500 text-xs font-medium flex items-start gap-2 px-2 py-1 mt-1">
+                      <span className="font-semibold w-12 shrink-0">Mandal:</span>
+                      <span className="truncate">{contact.mandal}</span>
                     </div>
                   )}
                 </div>
@@ -600,24 +602,26 @@ export default function ManageContacts() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Email Address (Optional)</label>
-                <input 
-                  type="email"
-                  value={form.email} onChange={e => setForm({...form, email: e.target.value})}
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
-                  placeholder="name@example.com"
-                />
-              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Village</label>
+                  <input 
+                    type="text"
+                    value={form.village} onChange={e => setForm({...form, village: e.target.value})}
+                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
+                    placeholder="e.g. Kondapur"
+                  />
+                </div>
 
-              <div>
-                <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Internal Notes / Skills (Optional)</label>
-                <textarea 
-                  rows={3}
-                  value={form.notes} onChange={e => setForm({...form, notes: e.target.value})}
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
-                  placeholder="List specialized survey equipment, on-field qualifications, or area coverage..."
-                />
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Mandal</label>
+                  <input 
+                    type="text"
+                    value={form.mandal} onChange={e => setForm({...form, mandal: e.target.value})}
+                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
+                    placeholder="e.g. Serilingampalle"
+                  />
+                </div>
               </div>
 
               <div>

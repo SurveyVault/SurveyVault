@@ -155,6 +155,8 @@ export default function InvoicePrint() {
         <div className="flex justify-between items-center px-4 py-2 border-b-2 border-black font-bold text-blue-500 tracking-widest text-xs uppercase">
           <div className="flex-1 text-center pl-32">
             {(() => {
+              if (invoice.status === 'quotation') return 'QUOTATION / ESTIMATE';
+              if (invoice.service_id === 'call_experts' || invoice.service_type === 'call_experts') return isPaid ? 'CALL EXPERTS PAYMENT RECEIPT' : 'CALL EXPERTS PAYMENT REQUEST';
               if (invoice.payment_stage === 'token') return isPaid ? 'TOKEN PAYMENT RECEIPT' : 'TOKEN PAYMENT REQUEST';
               if (invoice.payment_stage === 'partial') return isFullyPaid ? 'TAX INVOICE / RECEIPT' : (isPaid ? 'PARTIAL PAYMENT RECEIPT' : 'PARTIAL PAYMENT REQUEST');
               if (invoice.payment_stage === 'full') return isPaid ? 'TAX INVOICE / RECEIPT' : 'TAX INVOICE';

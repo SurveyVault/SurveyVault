@@ -4,6 +4,7 @@ import { PhoneCall, CheckCircle2, ShieldCheck, IndianRupee, Edit3, Save, X } fro
 import { collection, query, where, getDocs, updateDoc, doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../../services/firebase';
 import ServiceRequestModal from '../../components/client/ServiceRequestModal';
+import AdminCallExpertsManagement from '../admin/AdminCallExpertsManagement';
 
 export default function CallExperts() {
   const context = useOutletContext();
@@ -60,7 +61,7 @@ export default function CallExperts() {
 
   useEffect(() => {
     const q = query(
-      collection(db, 'contacts'),
+      collection(db, 'call_experts'),
       where('status', '==', 'Active')
     );
     const unsub = onSnapshot(q, (snap) => {
@@ -235,7 +236,8 @@ export default function CallExperts() {
         </div>
       </div>
 
-      {/* Team contacts section */}
+      {/* Team contacts section (Only show for non-admins, since admins have their own management UI) */}
+      {!isAdminView ? (
       <div className="mt-12 bg-white rounded-3xl p-8 border border-slate-200 shadow-sm relative overflow-hidden">
         <h2 className="text-xl font-bold text-slate-900 font-sora mb-1">Our On-Field Specialists</h2>
         <p className="text-slate-500 text-xs mb-6 font-medium">Direct contacts of our site engineers, graph experts, and surveyors available for support.</p>
@@ -290,6 +292,11 @@ export default function CallExperts() {
           </div>
         )}
       </div>
+      ) : (
+        <div className="mt-12">
+          <AdminCallExpertsManagement />
+        </div>
+      )}
 
       {isModalOpen && !isAdminView && (
         <ServiceRequestModal 

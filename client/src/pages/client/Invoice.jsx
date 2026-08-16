@@ -281,6 +281,7 @@ export default function Invoice() {
                       <h4 className="font-bold text-slate-900 text-lg">
                         {(() => {
                           if (isQuotation) return 'Quotation';
+                          if (inv.service_id === 'call_experts' || inv.service_type === 'call_experts') return 'Call Experts Payment';
                           if (inv.payment_stage === 'token') return 'Token Payment';
                           if (inv.payment_stage === 'partial') return isPaid ? 'Full Payment' : 'Partial Payment';
                           if (inv.payment_stage === 'full') return 'Full Payment';

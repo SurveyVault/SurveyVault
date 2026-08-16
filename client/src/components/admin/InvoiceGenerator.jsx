@@ -690,7 +690,12 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                     <div>
                       <div className="flex items-center gap-2">
                         <h4 className="font-bold text-slate-900">
-                          {isQuotation ? 'Quotation' : (isAdvance ? (inv.payment_stage === 'partial' ? 'Partial Payment Request' : 'Token Payment Request') : (inv.payment_stage === 'full' ? 'Full Payment Request' : 'Final Payment Request'))}
+                          {(() => {
+                            if (isQuotation) return 'Quotation';
+                            if (inv.service_id === 'call_experts' || inv.service_type === 'call_experts') return 'Call Experts Payment Request';
+                            if (isAdvance) return inv.payment_stage === 'partial' ? 'Partial Payment Request' : 'Token Payment Request';
+                            return inv.payment_stage === 'full' ? 'Full Payment Request' : 'Final Payment Request';
+                          })()}
                         </h4>
                         <span className={`px-2 py-0.5 text-[10px] font-bold rounded uppercase ${
                           isPaid ? 'bg-emerald-100 text-emerald-700' :

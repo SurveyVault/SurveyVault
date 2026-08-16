@@ -1,0 +1,679 @@
+import { useState, useEffect, useRef } from 'react';
+import { db } from '../../services/firebase';
+import { collection, query, onSnapshot, doc, addDoc, updateDoc, deleteDoc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
+import { Phone, Plus, Search, Trash2, Edit2, Loader2, Contact, X, Mail, FileText, Check, Send, AlertTriangle, Upload } from 'lucide-react';
+import * as XLSX from 'xlsx';
+
+export default function AdminCallExpertsManagement() {
+  const [contacts, setContacts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [filterRole, setFilterRole] = useState('All');
+
+  // Dynamic Roles List
+  const [roles, setRoles] = useState(["Site Engineer", "Graph Engineer", "Worker", "Surveyor", "Other"]);
+  const [showRolesModal, setShowRolesModal] = useState(false);
+  const [newRoleName, setNewRoleName] = useState('');
+  const [savingRoles, setSavingRoles] = useState(false);
+
+
+
+  // Modal & Form State
+  const [showModal, setShowModal] = useState(false);
+  const [editingContact, setEditingContact] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [form, setForm] = useState({
+    name: '',
+    phone: '',
+    email: '',
+    role: '',
+    notes: '',
+    status: 'Active'
+  });
+
+  // Bulk Upload State
+  const fileInputRef = useRef(null);
+  const [uploading, setUploading] = useState(false);
+
+  // Handle Bulk Excel Upload
+  const handleFileUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploading(true);
+    try {
+      const data = await file.arrayBuffer();
+      const workbook = XLSX.read(data);
+      const firstSheetName = workbook.SheetNames[0];
+      const worksheet = workbook.Sheets[firstSheetName];
+      const rows = XLSX.utils.sheet_to_json(worksheet);
+
+      if (rows.length === 0) {
+        throw new Error('No data found in the Excel sheet.');
+      }
+
+      let successCount = 0;
+      let errorCount = 0;
+      const batch = writeBatch(db);
+
+      for (const row of rows) {
+        const name = row.Name || row.name;
+        const phone = String(row['Phone No'] || row['Phone Number'] || row.Phone || row.phone || '');
+
+        if (!name || !phone) {
+          errorCount++;
+          continue;
+        }
+
+        const newDocRef = doc(collection(db, 'call_experts'));
+        batch.set(newDocRef, {
+          name: name.trim(),
+          phone: phone.trim(),
+          email: String(row.Email || row.email || '').trim(),
+          role: String(row.Role || row.role || 'Other').trim(),
+          notes: String(row.Notes || row.notes || '').trim(),
+          status: 'Active',
+          created_at: serverTimestamp(),
+          updated_at: serverTimestamp()
+        });
+        successCount++;
+      }
+
+      if (successCount > 0) {
+        await batch.commit();
+      }
+
+      alert(`Successfully added ${successCount} contacts. ${errorCount > 0 ? `Failed to add ${errorCount} rows due to missing Name or Phone.` : ''}`);
+    } catch (err) {
+      console.error('Excel upload error:', err);
+      alert('Failed to process Excel file: ' + err.message);
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  // Subscribe to dynamic contact roles from Firestore settings
+  useEffect(() => {
+    const unsub = onSnapshot(doc(db, 'settings', 'contact_roles'), async (docSnap) => {
+      if (docSnap.exists() && docSnap.data().roles) {
+        setRoles(docSnap.data().roles);
+      } else {
+        // Initialize default roles list if not exists
+        try {
+          await setDoc(doc(db, 'settings', 'contact_roles'), {
+            roles: ["Site Engineer", "Graph Engineer", "Worker", "Surveyor", "Other"]
+          });
+        } catch (err) {
+          console.error("Failed to initialize contact roles settings:", err);
+        }
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  // Subscribe to contacts
+  useEffect(() => {
+      const q = query(collection(db, 'call_experts'));
+    const unsub = onSnapshot(q, (snap) => {
+      const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      setContacts(data);
+      setLoading(false);
+    }, (error) => {
+      console.error("Error loading contacts: ", error);
+      setLoading(false);
+    });
+    return () => unsub();
+  }, []);
+
+  const openAddModal = () => {
+    setEditingContact(null);
+    setForm({
+      name: '',
+      phone: '',
+      email: '',
+      role: roles[0] || '',
+      notes: '',
+      status: 'Active'
+    });
+    setShowModal(true);
+  };
+
+  const openEditModal = (contact) => {
+    setEditingContact(contact);
+    setForm({
+      name: contact.name || '',
+      phone: contact.phone || '',
+      email: contact.email || '',
+      role: contact.role || roles[0] || '',
+      notes: contact.notes || '',
+      status: contact.status || 'Active'
+    });
+    setShowModal(true);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (!form.name || !form.phone) return;
+    
+    setSubmitting(true);
+    try {
+      const contactData = {
+        name: form.name.trim(),
+        phone: form.phone.trim(),
+        email: form.email.trim(),
+        role: form.role || roles[0] || 'Site Engineer',
+        notes: form.notes.trim(),
+        status: form.status,
+        updated_at: serverTimestamp()
+      };
+
+      if (editingContact) {
+        await updateDoc(doc(db, 'call_experts', editingContact.id), contactData);
+      } else {
+        contactData.created_at = serverTimestamp();
+        await addDoc(collection(db, 'call_experts'), contactData);
+      }
+
+      setShowModal(false);
+      alert(editingContact ? 'Contact updated successfully!' : 'Contact added successfully!');
+    } catch (err) {
+      console.error("Failed to save contact:", err);
+      alert(err.message || 'Failed to save contact');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async (contact) => {
+    if (!window.confirm(`Are you sure you want to delete ${contact.name}?`)) return;
+    try {
+      await deleteDoc(doc(db, 'call_experts', contact.id));
+      alert('Contact deleted successfully!');
+    } catch (err) {
+      console.error("Failed to delete contact:", err);
+      alert('Failed to delete contact');
+    }
+  };
+
+  const handleToggleStatus = async (contact) => {
+    const newStatus = contact.status === 'Active' ? 'Inactive' : 'Active';
+    try {
+      await updateDoc(doc(db, 'call_experts', contact.id), { status: newStatus });
+    } catch (err) {
+      console.error("Failed to update status:", err);
+      alert('Failed to update status');
+    }
+  };
+
+  // Add a role to dynamic roles settings
+  const handleAddRole = async (e) => {
+    e.preventDefault();
+    const roleToAdd = newRoleName.trim();
+    if (!roleToAdd) return;
+    if (roles.includes(roleToAdd)) {
+      alert("This role already exists!");
+      return;
+    }
+    setSavingRoles(true);
+    try {
+      const updatedRoles = [...roles, roleToAdd];
+      await setDoc(doc(db, 'settings', 'contact_roles'), { roles: updatedRoles });
+      setNewRoleName('');
+    } catch (err) {
+      console.error("Failed to add role:", err);
+      alert("Failed to add role");
+    } finally {
+      setSavingRoles(false);
+    }
+  };
+
+  // Delete a role from dynamic roles settings
+  const handleDeleteRole = async (roleToDelete) => {
+    if (roles.length <= 1) {
+      alert("You must keep at least one role.");
+      return;
+    }
+    if (!window.confirm(`Are you sure you want to delete the role "${roleToDelete}"? Contacts with this role will keep it until edited.`)) return;
+    setSavingRoles(true);
+    try {
+      const updatedRoles = roles.filter(r => r !== roleToDelete);
+      await setDoc(doc(db, 'settings', 'contact_roles'), { roles: updatedRoles });
+      if (filterRole === roleToDelete) {
+        setFilterRole('All');
+      }
+    } catch (err) {
+      console.error("Failed to delete role:", err);
+      alert("Failed to delete role");
+    } finally {
+      setSavingRoles(false);
+    }
+  };
+
+  // Migrate Function
+  const [migrating, setMigrating] = useState(false);
+  const handleMigrate = async () => {
+    if (!window.confirm("Migrate contacts to call_experts collection?")) return;
+    setMigrating(true);
+    try {
+      const { getDocs } = await import('firebase/firestore');
+      const snap = await getDocs(collection(db, 'contacts'));
+      if (snap.empty) {
+        alert("No legacy contacts found.");
+        setMigrating(false);
+        return;
+      }
+      const batch = writeBatch(db);
+      let count = 0;
+      snap.forEach(document => {
+        batch.set(doc(db, 'call_experts', document.id), document.data());
+        batch.delete(document.ref);
+        count++;
+      });
+      await batch.commit();
+      alert(`Migrated ${count} contacts!`);
+    } catch (e) {
+      console.error(e);
+      alert("Failed to migrate: " + e.message);
+    }
+    setMigrating(false);
+  };
+
+
+  // Filtering & Searching logic
+  const filtered = contacts.filter(c => {
+    const matchesSearch = 
+      c.name?.toLowerCase().includes(searchTerm.toLowerCase()) || 
+      c.phone?.includes(searchTerm) ||
+      c.notes?.toLowerCase().includes(searchTerm.toLowerCase());
+      
+    const matchesRole = filterRole === 'All' || c.role === filterRole;
+    
+    return matchesSearch && matchesRole;
+  });
+
+  const getRoleBadgeStyle = (role) => {
+    switch (role) {
+      case 'Site Engineer':
+        return 'bg-purple-100 text-purple-700 border-purple-200';
+      case 'Graph Engineer':
+        return 'bg-amber-100 text-amber-700 border-amber-200';
+      case 'Worker':
+        return 'bg-blue-100 text-blue-700 border-blue-200';
+      case 'Surveyor':
+        return 'bg-indigo-100 text-indigo-700 border-indigo-200';
+      default:
+        return 'bg-slate-100 text-slate-700 border-slate-200';
+    }
+  };
+
+  // Helper to count active contacts matching role selection
+  const getActiveCountForBroadcast = () => {
+    const r = broadcastForm.role;
+    return contacts.filter(c => c.status === 'Active' && (r === 'All' || c.role === r)).length;
+  };
+
+  return (
+    <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-6">
+      
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-extrabold text-slate-900 tracking-tight flex items-center gap-2">
+            <Contact className="w-8 h-8 text-amber-500" />
+            <span className="text-amber-500">Call Experts</span>
+          </h1>
+          <p className="text-slate-500 text-sm mt-1.5 font-medium">Add and coordinate with on-field engineers, surveyors, graph experts, and workers.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button 
+            onClick={handleMigrate}
+            disabled={migrating}
+            className="flex items-center gap-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-5 py-2.5 rounded-xl font-bold transition-all shadow-sm active:scale-95 disabled:opacity-50"
+          >
+            {migrating ? <Loader2 size={16} className="animate-spin text-amber-500" /> : <AlertTriangle size={16} className="text-amber-500" />}
+            Migrate Legacy
+          </button>
+          <input 
+            type="file" 
+            ref={fileInputRef} 
+            onChange={handleFileUpload} 
+            accept=".xlsx, .xls, .csv" 
+            className="hidden" 
+          />
+          <button 
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+            className="flex items-center gap-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300 px-5 py-2.5 rounded-xl font-bold transition-all shadow-sm disabled:opacity-50"
+          >
+            {uploading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Upload size={20} />}
+            Upload Excel
+          </button>
+          <button 
+            onClick={() => setShowRolesModal(true)}
+            className="flex items-center gap-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-5 py-2.5 rounded-xl font-bold transition-all shadow-sm active:scale-95"
+          >
+            Manage Roles
+          </button>
+          <button 
+            onClick={openAddModal}
+            className="flex items-center gap-2 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 text-white px-5 py-2.5 rounded-xl font-bold transition-all shadow-lg shadow-amber-500/20 active:scale-95"
+          >
+            <Plus size={20} />
+            Add Contact
+          </button>
+        </div>
+      </div>
+
+      {/* Filter and Search Bar */}
+      <div className="flex flex-col md:flex-row gap-4 justify-between items-center">
+        {/* Search */}
+        <div className="relative w-full md:max-w-md">
+          <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
+          <input 
+            type="text"
+            placeholder="Search by name, phone, notes..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full pl-12 pr-4 py-3 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 outline-none transition-all shadow-sm"
+          />
+        </div>
+
+        {/* Filters */}
+        <div className="flex flex-wrap gap-1.5 p-1 bg-slate-100 rounded-xl w-full md:w-auto">
+          <button 
+            onClick={() => setFilterRole('All')} 
+            className={`px-4 py-2 rounded-lg text-xs font-bold uppercase transition-all ${filterRole === 'All' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+          >
+            All
+          </button>
+          {roles.map(role => (
+            <button 
+              key={role}
+              onClick={() => setFilterRole(role)} 
+              className={`px-4 py-2 rounded-lg text-xs font-bold uppercase transition-all ${filterRole === role ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+            >
+              {role}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Contacts List Grid */}
+      {loading ? (
+        <div className="text-center py-20 text-slate-500 flex flex-col items-center justify-center gap-3">
+          <Loader2 className="w-8 h-8 animate-spin text-amber-500" />
+          <span>Loading contacts...</span>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {filtered.map(contact => (
+            <div key={contact.id} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm hover:shadow-md transition-all relative overflow-hidden flex flex-col justify-between min-h-[220px]">
+              
+              {/* Header inside Card */}
+              <div>
+                <div className="flex justify-between items-start mb-3">
+                  <span className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full border ${getRoleBadgeStyle(contact.role)}`}>
+                    {contact.role}
+                  </span>
+                  
+                  <div className="flex gap-1">
+                    <button 
+                      onClick={() => openEditModal(contact)} 
+                      className="text-slate-400 hover:text-amber-500 p-1.5 bg-slate-50 hover:bg-amber-50 rounded-lg border border-slate-100 transition-colors"
+                      title="Edit Contact"
+                    >
+                      <Edit2 size={14} />
+                    </button>
+                    <button 
+                      onClick={() => handleDelete(contact)} 
+                      className="text-slate-400 hover:text-red-500 p-1.5 bg-slate-50 hover:bg-red-50 rounded-lg border border-slate-100 transition-colors"
+                      title="Delete Contact"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+
+                <h3 className="font-bold text-slate-955 text-lg mb-1">{contact.name}</h3>
+                
+                {/* Details */}
+                <div className="space-y-2 mt-4">
+                  <a 
+                    href={`tel:+91${contact.phone}`} 
+                    className="text-slate-600 hover:text-primary text-sm font-semibold flex items-center gap-2 bg-slate-50 hover:bg-amber-50/50 p-2 rounded-xl border border-slate-100 transition-all w-fit"
+                  >
+                    <Phone className="w-4 h-4 text-slate-400" />
+                    <span>+91 {contact.phone}</span>
+                  </a>
+                  
+                  {contact.email && (
+                    <div className="text-slate-500 text-xs font-medium flex items-center gap-2 px-2 py-1">
+                      <Mail className="w-3.5 h-3.5 text-slate-400" />
+                      <span className="truncate">{contact.email}</span>
+                    </div>
+                  )}
+
+                  {contact.notes && (
+                    <div className="text-slate-500 text-xs font-medium flex items-start gap-2 bg-slate-50/50 p-2.5 rounded-xl border border-slate-100/50 mt-1">
+                      <FileText className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
+                      <p className="line-clamp-2">{contact.notes}</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Status Section */}
+              <div className="mt-5 pt-4 border-t border-slate-100 flex justify-between items-center">
+                <div className="flex items-center gap-2">
+                  <span className={`w-2 h-2 rounded-full ${contact.status === 'Active' ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{contact.status || 'Active'}</span>
+                </div>
+                
+                <button 
+                  onClick={() => handleToggleStatus(contact)}
+                  className={`text-[10px] font-black uppercase px-2.5 py-1.5 rounded-lg border transition-all ${
+                    contact.status === 'Active' 
+                      ? 'bg-rose-50 border-rose-100 text-rose-600 hover:bg-rose-100' 
+                      : 'bg-emerald-50 border-emerald-100 text-emerald-600 hover:bg-emerald-100'
+                  }`}
+                >
+                  {contact.status === 'Active' ? 'Deactivate' : 'Activate'}
+                </button>
+              </div>
+
+            </div>
+          ))}
+
+          {filtered.length === 0 && (
+            <div className="col-span-full py-20 text-center bg-white border border-slate-200 border-dashed rounded-3xl">
+              <Contact className="w-12 h-12 mx-auto text-slate-300 mb-4" />
+              <h3 className="text-lg font-bold text-slate-700 mb-1">No Contacts Found</h3>
+              <p className="text-slate-500 text-sm">Create contacts to display here.</p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Add / Edit Contact Modal Overlay */}
+      {showModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md animate-fade-in-up relative max-h-[90vh] flex flex-col border border-slate-100">
+            
+            {/* Header */}
+            <div className="px-6 py-5 border-b border-slate-100 bg-slate-50 flex justify-between items-center shrink-0 rounded-t-3xl">
+              <h2 className="text-lg font-black uppercase text-slate-800 tracking-wider">
+                {editingContact ? 'Edit Contact' : 'Add Contact'}
+              </h2>
+              <button 
+                onClick={() => setShowModal(false)} 
+                className="text-slate-400 hover:text-slate-600 p-1.5 hover:bg-slate-100 rounded-lg transition-all"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Form */}
+            <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto no-scrollbar">
+              
+              <div>
+                <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Full Name <span className="text-rose-500">*</span></label>
+                <input 
+                  type="text" required
+                  value={form.name} onChange={e => setForm({...form, name: e.target.value})}
+                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
+                  placeholder="e.g. Ramesh Kumar"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Phone Number <span className="text-rose-500">*</span></label>
+                  <input 
+                    type="tel" required pattern="[6-9][0-9]{9}" maxLength={10}
+                    value={form.phone} onChange={e => setForm({...form, phone: e.target.value})}
+                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
+                    placeholder="9876543210"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Role / Position</label>
+                  <select 
+                    value={form.role || roles[0] || ''} onChange={e => setForm({...form, role: e.target.value})}
+                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-bold text-slate-700 cursor-pointer"
+                  >
+                    {roles.map(role => (
+                      <option key={role} value={role}>{role}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Email Address (Optional)</label>
+                <input 
+                  type="email"
+                  value={form.email} onChange={e => setForm({...form, email: e.target.value})}
+                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
+                  placeholder="name@example.com"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Internal Notes / Skills (Optional)</label>
+                <textarea 
+                  rows={3}
+                  value={form.notes} onChange={e => setForm({...form, notes: e.target.value})}
+                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
+                  placeholder="List specialized survey equipment, on-field qualifications, or area coverage..."
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Status</label>
+                <select 
+                  value={form.status} onChange={e => setForm({...form, status: e.target.value})}
+                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-bold text-slate-700 cursor-pointer"
+                >
+                  <option value="Active">Active (Visible to Clients)</option>
+                  <option value="Inactive">Inactive (Hidden)</option>
+                </select>
+              </div>
+
+              {/* Actions */}
+              <div className="pt-4 flex gap-3">
+                <button 
+                  type="button" onClick={() => setShowModal(false)}
+                  className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors text-xs uppercase tracking-wider"
+                >
+                  Cancel
+                </button>
+                <button 
+                  type="submit" disabled={submitting}
+                  className="flex-1 py-3 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl transition-colors disabled:opacity-50 text-xs uppercase tracking-wider shadow-md shadow-amber-500/10 flex items-center justify-center gap-2"
+                >
+                  {submitting ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
+                  {editingContact ? 'Save Changes' : 'Create Contact'}
+                </button>
+              </div>
+
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Manage Roles Modal Overlay */}
+      {showRolesModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md animate-fade-in-up relative max-h-[90vh] flex flex-col border border-slate-100">
+            
+            {/* Header */}
+            <div className="px-6 py-5 border-b border-slate-100 bg-slate-50 flex justify-between items-center shrink-0 rounded-t-3xl">
+              <h2 className="text-lg font-black uppercase text-slate-800 tracking-wider">
+                Manage Roles
+              </h2>
+              <button 
+                onClick={() => setShowRolesModal(false)} 
+                className="text-slate-400 hover:text-slate-600 p-1.5 hover:bg-slate-100 rounded-lg transition-all"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="p-6 flex-1 flex flex-col min-h-0">
+              {/* Add Role Form */}
+              <form onSubmit={handleAddRole} className="flex gap-2 mb-6 shrink-0">
+                <input 
+                  type="text" required
+                  value={newRoleName} onChange={e => setNewRoleName(e.target.value)}
+                  className="flex-1 px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
+                  placeholder="e.g. GIS Specialist"
+                  disabled={savingRoles}
+                />
+                <button 
+                  type="submit" disabled={savingRoles}
+                  className="bg-amber-500 hover:bg-amber-600 text-white font-bold px-4 py-2.5 rounded-xl transition-all flex items-center justify-center gap-1 active:scale-95 disabled:opacity-50 text-xs uppercase tracking-wider shadow-md shadow-amber-500/10"
+                >
+                  {savingRoles ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Add
+                </button>
+              </form>
+
+              {/* Roles List */}
+              <p className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-2.5">Available Roles</p>
+              <div className="flex-1 overflow-y-auto no-scrollbar space-y-2 pr-1">
+                {roles.map(role => (
+                  <div key={role} className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200/60 rounded-xl hover:bg-slate-100/50 transition-colors">
+                    <span className="text-sm font-bold text-slate-700">{role}</span>
+                    <button 
+                      type="button"
+                      onClick={() => handleDeleteRole(role)}
+                      disabled={savingRoles}
+                      className="text-slate-400 hover:text-red-500 p-1.5 hover:bg-red-50 rounded-lg transition-colors border border-transparent hover:border-red-100 disabled:opacity-50"
+                      title="Delete Role"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="p-4 border-t border-slate-100 bg-slate-50 shrink-0 rounded-b-3xl flex justify-end">
+              <button 
+                type="button" onClick={() => setShowRolesModal(false)}
+                className="px-6 py-2.5 bg-white border border-slate-200 text-slate-600 font-bold rounded-xl hover:bg-slate-100 transition-colors text-xs uppercase tracking-wider shadow-sm"
+              >
+                Close
+              </button>
+            </div>
+
+          </div>
+        </div>
+      )}
+
+
+
+    </div>
+  );
+}
