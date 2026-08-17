@@ -175,7 +175,6 @@ export default function ClientDataTabs({ user, onSave, isSaving, readOnly = fals
               );
             })()
           ) : f.type === 'date' ? (
-          ) : f.type === 'date' ? (
             <input
               type="date"
               value={(() => {
