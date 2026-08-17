@@ -555,7 +555,7 @@ export default function Signup() {
               <div className="space-y-5">
                 <div className="flex gap-2 justify-between">
                   {otp.map((digit, i) => (
-                    <input key={i} ref={(el) => (otpRefs.current[i] = el)} type="text" inputMode="numeric" maxLength={1} value={digit} onChange={(e) => handleOtpChange(i, e.target.value)} onKeyDown={(e) => handleOtpKeyDown(i, e)} disabled={loading} className={`w-11 h-13 py-3 text-center text-xl font-bold bg-white border rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/60 transition-all ${digit ? 'border-amber-400/60 bg-amber-50' : 'border-slate-200'}`} />
+                    <input key={i} ref={(el) => (otpRefs.current[i] = el)} type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={1} value={digit} onChange={(e) => handleOtpChange(i, e.target.value)} onKeyDown={(e) => handleOtpKeyDown(i, e)} disabled={loading} className={`w-11 h-13 py-3 text-center text-xl font-bold bg-white border rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/60 transition-all ${digit ? 'border-amber-400/60 bg-amber-50' : 'border-slate-200'}`} />
                   ))}
                 </div>
                 {error && <p className="text-red-500 text-xs text-center font-bold">{error}</p>}

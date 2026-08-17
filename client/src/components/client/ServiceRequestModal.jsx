@@ -734,56 +734,34 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     }
     if (field.type === 'date') {
       return (
-        <div className="relative flex items-center">
-          <input
-            id={field.id}
-            type="text"
-            value={val}
-            onChange={(e) => {
-              let newVal = e.target.value.replace(/\D/g, '');
-              if (newVal.length > 2) newVal = newVal.slice(0, 2) + '-' + newVal.slice(2);
-              if (newVal.length > 5) newVal = newVal.slice(0, 5) + '-' + newVal.slice(5, 9);
-              setState(field.id, newVal);
-              setIsDirty(true);
-            }}
-            placeholder="DD-MM-YYYY"
-            maxLength={10}
-            className={`${inputCls} pr-12`}
-            aria-invalid={isInvalid}
-            aria-required={field.required}
-          />
-          <div className="absolute right-0 top-0 bottom-0 w-12 flex items-center justify-center overflow-hidden">
-            <input
-              type="date"
-              value={(() => {
-                if (/^\d{2}-\d{2}-\d{4}$/.test(val)) {
-                  const [d, m, y] = val.split('-');
-                  return `${y}-${m}-${d}`;
-                }
-                return '';
-              })()}
-              onChange={(e) => {
-                const newVal = e.target.value;
-                if (newVal && newVal.includes('-')) {
-                  const [y, m, d] = newVal.split('-');
-                  if (y && m && d) {
-                    setState(field.id, `${d}-${m}-${y}`);
-                  } else {
-                    setState(field.id, newVal);
-                  }
-                } else {
-                  setState(field.id, '');
-                }
-                setIsDirty(true);
-              }}
-              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-              tabIndex="-1"
-            />
-            <svg className="w-5 h-5 text-slate-400 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-            </svg>
-          </div>
-        </div>
+        <input
+          id={field.id}
+          aria-invalid={isInvalid}
+          aria-required={field.required}
+          type="date"
+          value={(() => {
+            if (/^\d{2}-\d{2}-\d{4}$/.test(val)) {
+              const [d, m, y] = val.split('-');
+              return `${y}-${m}-${d}`;
+            }
+            return val;
+          })()}
+          onChange={(e) => {
+            const newVal = e.target.value;
+            if (newVal && newVal.includes('-')) {
+              const [y, m, d] = newVal.split('-');
+              if (y && m && d && y.length === 4) {
+                setState(field.id, `${d}-${m}-${y}`);
+              } else {
+                setState(field.id, newVal);
+              }
+            } else {
+              setState(field.id, '');
+            }
+            setIsDirty(true);
+          }}
+          className={inputCls}
+        />
       );
     }
 
@@ -808,9 +786,31 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
             <h3 id="service-modal-title" className="font-bold text-foreground text-lg" style={{ fontFamily: "'Sora', sans-serif" }}>Book a Service / సేవను బుక్ చేయండి</h3>
             <p className="text-muted-foreground text-xs mt-0.5">Fields marked <span className="text-red-500 font-bold">*</span> are required</p>
           </div>
-          <button onClick={handleAttemptClose} aria-label="Close modal" className="w-11 h-11 flex items-center justify-center text-muted-foreground hover:bg-muted rounded-lg transition-colors">
-            <svg aria-hidden="true" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-          </button>
+          <div className="flex items-center gap-3">
+            {!success && (
+              <button 
+                type="button"
+                onClick={() => {
+                  if(window.confirm('Are you sure you want to clear all form details?')) {
+                    setAppRaw({});
+                    setLocRaw({});
+                    setCategoryFiles({});
+                    setMessage('');
+                    setServiceType('');
+                    setSubserviceType('');
+                    setIsDirty(true);
+                    setCurrentStep(1);
+                  }
+                }}
+                className="hidden sm:block text-[10px] font-bold text-red-600 uppercase tracking-wider bg-red-50 hover:bg-red-100 px-3 py-2 rounded-lg transition-colors border border-red-100"
+              >
+                Clear Details
+              </button>
+            )}
+            <button onClick={handleAttemptClose} aria-label="Close modal" className="w-11 h-11 flex items-center justify-center text-muted-foreground hover:bg-muted rounded-lg transition-colors">
+              <svg aria-hidden="true" className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+            </button>
+          </div>
         </div>
 
         {success ? (

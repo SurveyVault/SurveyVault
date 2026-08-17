@@ -175,54 +175,34 @@ export default function ClientDataTabs({ user, onSave, isSaving, readOnly = fals
               );
             })()
           ) : f.type === 'date' ? (
-            <div className="relative flex items-center">
-              <input
-                type="text"
-                inputMode="numeric"
-                value={data[f.key] || f.defaultValue || ''}
-                onChange={(e) => {
-                  let val = e.target.value.replace(/\D/g, '');
-                  if (val.length > 2) val = val.slice(0, 2) + '-' + val.slice(2);
-                  if (val.length > 5) val = val.slice(0, 5) + '-' + val.slice(5, 9);
-                  onChange(f.key, val);
-                }}
-                disabled={readOnly}
-                placeholder="DD-MM-YYYY"
-                maxLength={10}
-                className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-400 focus:border-transparent transition-all disabled:opacity-60 pr-12"
-              />
-              <div className="absolute right-0 top-0 bottom-0 w-12 flex items-center justify-center overflow-hidden">
-                <input
-                  type="date"
-                  value={(() => {
-                    const val = data[f.key] || f.defaultValue || '';
-                    if (/^\d{2}-\d{2}-\d{4}$/.test(val)) {
-                      const [d, m, y] = val.split('-');
-                      return `${y}-${m}-${d}`;
-                    }
-                    return '';
-                  })()}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    if (val && val.includes('-')) {
-                      const [y, m, d] = val.split('-');
-                      if (y && m && d) {
-                        onChange(f.key, `${d}-${m}-${y}`);
-                      } else {
-                        onChange(f.key, val);
-                      }
-                    } else {
-                      onChange(f.key, '');
-                    }
-                  }}
-                  disabled={readOnly}
-                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
-                />
-                <svg className="w-5 h-5 text-slate-400 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                </svg>
-              </div>
-            </div>
+          ) : f.type === 'date' ? (
+            <input
+              type="date"
+              value={(() => {
+                const val = data[f.key] || f.defaultValue || '';
+                if (/^\d{2}-\d{2}-\d{4}$/.test(val)) {
+                  const [d, m, y] = val.split('-');
+                  return `${y}-${m}-${d}`;
+                }
+                // Also handle YYYY-MM-DD if it was somehow saved that way
+                return val;
+              })()}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val && val.includes('-')) {
+                  const [y, m, d] = val.split('-');
+                  if (y && m && d && y.length === 4) {
+                    onChange(f.key, `${d}-${m}-${y}`);
+                  } else {
+                    onChange(f.key, val);
+                  }
+                } else {
+                  onChange(f.key, '');
+                }
+              }}
+              disabled={readOnly}
+              className="w-full border border-slate-200 rounded-xl px-4 py-2.5 text-sm bg-slate-50 focus:bg-white focus:ring-2 focus:ring-amber-400 focus:border-transparent transition-all disabled:opacity-60"
+            />
           ) : (
             <input
               type={f.type || 'text'}

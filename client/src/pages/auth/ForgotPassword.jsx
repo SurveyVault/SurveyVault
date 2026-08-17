@@ -428,6 +428,7 @@ export default function ForgotPassword() {
                         ref={(el) => (otpRefs.current[i] = el)}
                         type="text"
                         inputMode="numeric"
+                        autoComplete="one-time-code"
                         maxLength={1}
                         value={digit}
                         onChange={(e) => handleOtpChange(i, e.target.value)}
