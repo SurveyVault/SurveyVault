@@ -276,7 +276,7 @@ export default function Requests() {
                         <div className="flex items-center gap-2 bg-blue-50 text-blue-700 px-4 py-3 rounded-xl border border-blue-100/50 shadow-sm">
                           <Clock className="w-4 h-4 shrink-0 text-blue-500" />
                           <span className="text-sm font-semibold">
-                            Expected Completion: <span className="font-bold">{new Date(req.expected_completion_date).toLocaleDateString('en-IN', { dateStyle: 'medium' })}</span>
+                            Slot Date & Time: <span className="font-bold">{new Date(req.expected_completion_date).toLocaleDateString('en-IN', { dateStyle: 'medium' })}</span>
                           </span>
                         </div>
                       </div>

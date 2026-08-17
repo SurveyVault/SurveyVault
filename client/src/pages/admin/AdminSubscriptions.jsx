@@ -1,17 +1,24 @@
 import React, { useState, useEffect } from 'react';
-import { collection, query, onSnapshot, doc, updateDoc, addDoc, serverTimestamp, getDocs } from 'firebase/firestore';
+import { collection, query, onSnapshot, doc, updateDoc, addDoc, deleteDoc, serverTimestamp, getDocs, getDoc } from 'firebase/firestore';
 import { db } from '../../services/firebase';
-import { Calendar, User, DollarSign, Plus, X, StopCircle, CheckCircle, Search } from 'lucide-react';
+import { Calendar, User, DollarSign, Plus, X, StopCircle, CheckCircle, Search, MessageSquare, MapPin, Trash2 } from 'lucide-react';
 import Button from '../../components/common/Button';
 import { AnimatePresence } from 'framer-motion';
+import SubscriptionChat from '../../components/shared/SubscriptionChat';
+import useAuth from '../../hooks/useAuth';
 
 export default function AdminSubscriptions() {
+  const { user } = useAuth();
   const [subscriptions, setSubscriptions] = useState([]);
+  const [invoices, setInvoices] = useState({});
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState('date_desc');
+  const [activeChatId, setActiveChatId] = useState(null);
   
   const [showModal, setShowModal] = useState(false);
   const [clients, setClients] = useState([]);
+  const [availablePackages, setAvailablePackages] = useState([]);
   
   const [newSub, setNewSub] = useState({
     client_id: '',
@@ -24,12 +31,29 @@ export default function AdminSubscriptions() {
 
   useEffect(() => {
     const q = query(collection(db, 'subscriptions'));
-    const unsub = onSnapshot(q, (snap) => {
+    const unsubSubs = onSnapshot(q, (snap) => {
       const data = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-      setSubscriptions(data.sort((a, b) => b.created_at?.toMillis() - a.created_at?.toMillis()));
+      setSubscriptions(data);
       setLoading(false);
     });
-    return unsub;
+
+    const unsubInvoices = onSnapshot(query(collection(db, 'invoices')), (snap) => {
+      const invData = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      // Sort newest first
+      invData.sort((a,b) => (b.created_at?.toMillis() || 0) - (a.created_at?.toMillis() || 0));
+      const subInvoices = {};
+      for (const inv of invData) {
+        if (inv.subscription_id && !subInvoices[inv.subscription_id]) {
+          subInvoices[inv.subscription_id] = inv;
+        }
+      }
+      setInvoices(subInvoices);
+    });
+
+    return () => {
+      unsubSubs();
+      unsubInvoices();
+    };
   }, []);
 
   useEffect(() => {
@@ -39,6 +63,11 @@ export default function AdminSubscriptions() {
           .map(d => ({ id: d.id, ...d.data() }))
           .filter(u => u.role === 'client');
         setClients(data);
+      });
+      getDoc(doc(db, 'settings', 'subscriptions')).then(snap => {
+        if (snap.exists() && snap.data().packages) {
+          setAvailablePackages(snap.data().packages);
+        }
       });
     }
   }, [showModal]);
@@ -51,7 +80,7 @@ export default function AdminSubscriptions() {
         client_id: newSub.client_id,
         client_name: selectedClient?.name || 'Unknown',
         client_phone: selectedClient?.phone || '',
-        service_name: newSub.service_name,
+        service_name: newSub.service_name === 'Custom' ? newSub.custom_service : newSub.service_name,
         amount: Number(newSub.amount),
         status: 'active',
         next_billing_date: new Date(newSub.next_billing_date),
@@ -62,6 +91,16 @@ export default function AdminSubscriptions() {
     } catch (err) {
       console.error(err);
       alert('Failed to create subscription');
+    }
+  };
+
+  const handleDelete = async (id) => {
+    if (!window.confirm("Are you sure you want to permanently delete this subscription?")) return;
+    try {
+      await deleteDoc(doc(db, 'subscriptions', id));
+    } catch (err) {
+      console.error(err);
+      alert('Failed to delete subscription');
     }
   };
 
@@ -78,10 +117,60 @@ export default function AdminSubscriptions() {
     }
   };
 
-  const filtered = subscriptions.filter(s => 
+  const handleSendReminder = async (sub) => {
+    if (!window.confirm(`Send payment reminder to ${sub.client_name}?`)) return;
+    try {
+      await addDoc(collection(db, 'notifications'), {
+        userId: sub.client_id,
+        title: 'Subscription Payment Reminder',
+        message: `This is a reminder that your subscription payment of ₹${sub.amount} for ${sub.service_name} is due.`,
+        type: 'payment_reminder',
+        link: '/client/dashboard',
+        read: false,
+        createdAt: serverTimestamp(),
+      });
+      alert('Reminder sent successfully!');
+    } catch (err) {
+      console.error(err);
+      alert('Failed to send reminder');
+    }
+  };
+
+  const processedSubscriptions = subscriptions.map(sub => {
+    const latestInvoice = invoices[sub.id];
+    let paymentStatus = 'unknown'; // default
+    if (latestInvoice) {
+      paymentStatus = (latestInvoice.payment_status === 'paid' || latestInvoice.balance_due === 0) ? 'paid' : 'unpaid';
+    } else if (sub.status === 'active') {
+      paymentStatus = 'paid'; // If active and no invoice, assume paid initially (or custom plan)
+    }
+    return { ...sub, paymentStatus, latestInvoice };
+  });
+
+  let filtered = processedSubscriptions.filter(s => 
     s.client_name?.toLowerCase().includes(search.toLowerCase()) || 
     s.service_name?.toLowerCase().includes(search.toLowerCase())
   );
+
+  // Sorting
+  filtered.sort((a, b) => {
+    if (sortBy === 'date_desc') return (b.created_at?.toMillis() || 0) - (a.created_at?.toMillis() || 0);
+    if (sortBy === 'date_asc') return (a.created_at?.toMillis() || 0) - (b.created_at?.toMillis() || 0);
+    if (sortBy === 'amount_desc') return (b.amount || 0) - (a.amount || 0);
+    if (sortBy === 'amount_asc') return (a.amount || 0) - (b.amount || 0);
+    if (sortBy === 'type_asc') return (a.service_name || '').localeCompare(b.service_name || '');
+    if (sortBy === 'paid') {
+      if (a.paymentStatus === 'paid' && b.paymentStatus !== 'paid') return -1;
+      if (b.paymentStatus === 'paid' && a.paymentStatus !== 'paid') return 1;
+      return 0;
+    }
+    if (sortBy === 'unpaid') {
+      if (a.paymentStatus === 'unpaid' && b.paymentStatus !== 'unpaid') return -1;
+      if (b.paymentStatus === 'unpaid' && a.paymentStatus !== 'unpaid') return 1;
+      return 0;
+    }
+    return 0;
+  });
 
   return (
     <div className="p-4 md:p-8 max-w-7xl mx-auto pb-24">
@@ -90,8 +179,21 @@ export default function AdminSubscriptions() {
           <h1 className="text-2xl font-black text-slate-900 tracking-tight">Monthly <span className="text-blue-600">Subscriptions</span></h1>
           <p className="text-slate-500 text-xs font-bold uppercase tracking-widest mt-0.5">Manage Recurring Billing</p>
         </div>
-        <div className="flex items-center gap-3 w-full sm:w-auto">
-          <div className="relative flex-1 sm:w-64">
+        <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+          <select 
+            value={sortBy} 
+            onChange={e => setSortBy(e.target.value)} 
+            className="w-full sm:w-auto px-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-100 cursor-pointer"
+          >
+            <option value="date_desc">Newest First</option>
+            <option value="date_asc">Oldest First</option>
+            <option value="amount_desc">Amount (High to Low)</option>
+            <option value="amount_asc">Amount (Low to High)</option>
+            <option value="type_asc">Service Type (A-Z)</option>
+            <option value="unpaid">Show Unpaid First</option>
+            <option value="paid">Show Paid First</option>
+          </select>
+          <div className="relative w-full sm:w-64">
              <Search size={16} className="absolute left-3 top-3 text-slate-400" />
              <input type="text" placeholder="Search..." value={search} onChange={e => setSearch(e.target.value)} className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100" />
           </div>
@@ -117,9 +219,14 @@ export default function AdminSubscriptions() {
                     <p className="text-xs text-slate-500">{sub.client_phone}</p>
                   </div>
                 </div>
-                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider ${sub.status === 'active' ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'}`}>
-                  {sub.status}
-                </span>
+                <div className="flex flex-col gap-1 items-end">
+                  <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider ${sub.status === 'active' ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'}`}>
+                    {sub.status}
+                  </span>
+                  <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider ${sub.paymentStatus === 'paid' ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' : sub.paymentStatus === 'unpaid' ? 'bg-rose-50 text-rose-600 border border-rose-100' : 'bg-slate-50 text-slate-500'}`}>
+                    {sub.paymentStatus === 'paid' ? 'Paid' : sub.paymentStatus === 'unpaid' ? 'Payment Due' : 'Unknown'}
+                  </span>
+                </div>
               </div>
               
               <div className="space-y-3 mb-5">
@@ -137,15 +244,47 @@ export default function AdminSubscriptions() {
                     <p className="text-sm font-semibold text-slate-800 flex items-center mt-1"><Calendar size={14} className="text-slate-400 mr-1"/> {sub.next_billing_date?.toDate ? sub.next_billing_date.toDate().toLocaleDateString('en-IN') : new Date(sub.next_billing_date).toLocaleDateString('en-IN')}</p>
                   </div>
                 </div>
+                {sub.land_details && (
+                  <div className="mt-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
+                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1 mb-1"><MapPin size={12} /> Land Details (Visit: {sub.visit_day ? sub.visit_day + (['1','21','31'].includes(sub.visit_day.toString())?'st':['2','22'].includes(sub.visit_day.toString())?'nd':['3','23'].includes(sub.visit_day.toString())?'rd':'th') : 'N/A'})</p>
+                    <p className="text-xs text-slate-700">{sub.land_details}</p>
+                  </div>
+                )}
               </div>
 
-              <div className="pt-4 border-t border-slate-100">
-                <button 
-                  onClick={() => toggleStatus(sub.id, sub.status)}
-                  className={`w-full py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors ${sub.status === 'active' ? 'text-red-600 bg-red-50 hover:bg-red-100' : 'text-emerald-600 bg-emerald-50 hover:bg-emerald-100'}`}
-                >
-                  {sub.status === 'active' ? <><StopCircle size={14}/> Cancel Subscription</> : <><CheckCircle size={14}/> Reactivate</>}
-                </button>
+              <div className="pt-4 border-t border-slate-100 flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  <button 
+                    onClick={() => setActiveChatId(activeChatId === sub.id ? null : sub.id)}
+                    className="flex-1 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors text-blue-600 bg-blue-50 hover:bg-blue-100"
+                  >
+                    <MessageSquare size={14}/> {activeChatId === sub.id ? 'Close Chat' : 'Chat'}
+                  </button>
+                  <button 
+                    onClick={() => toggleStatus(sub.id, sub.status)}
+                    className={`flex-1 py-2.5 rounded-xl text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors ${sub.status === 'active' ? 'text-amber-600 bg-amber-50 hover:bg-amber-100' : 'text-emerald-600 bg-emerald-50 hover:bg-emerald-100'}`}
+                  >
+                    {sub.status === 'active' ? <><StopCircle size={14}/> Cancel</> : <><CheckCircle size={14}/> Reactivate</>}
+                  </button>
+                  {sub.paymentStatus === 'unpaid' && (
+                    <button 
+                      onClick={() => handleSendReminder(sub)}
+                      className="flex-1 py-2.5 rounded-xl text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors text-indigo-600 bg-indigo-50 hover:bg-indigo-100"
+                    >
+                      Reminder
+                    </button>
+                  )}
+                  <button 
+                    onClick={() => handleDelete(sub.id)}
+                    className="px-3 py-2.5 rounded-xl text-[10px] font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors text-red-600 bg-red-50 hover:bg-red-100"
+                    title="Delete Subscription"
+                  >
+                    <Trash2 size={14}/>
+                  </button>
+                </div>
+                {activeChatId === sub.id && (
+                  <SubscriptionChat subscriptionId={sub.id} user={user} isAdmin={true} />
+                )}
               </div>
             </div>
           ))}
@@ -170,7 +309,23 @@ export default function AdminSubscriptions() {
                 </div>
                 <div>
                   <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Service/Package Name</label>
-                  <input required placeholder="e.g. Monthly Land Monitoring" value={newSub.service_name} onChange={e => setNewSub({...newSub, service_name: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none" />
+                  <select required value={newSub.service_name} onChange={e => {
+                    const selected = availablePackages.find(p => p.title === e.target.value);
+                    if (selected) {
+                      setNewSub({...newSub, service_name: selected.title, amount: selected.amount});
+                    } else {
+                      setNewSub({...newSub, service_name: e.target.value, amount: ''});
+                    }
+                  }} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none">
+                    <option value="" disabled>Select a package...</option>
+                    {availablePackages.map(p => (
+                      <option key={p.id} value={p.title}>{p.title} (₹{p.amount})</option>
+                    ))}
+                    <option value="Custom">Custom</option>
+                  </select>
+                  {newSub.service_name === 'Custom' && (
+                    <input required placeholder="Custom Service Name" value={newSub.custom_service || ''} onChange={e => setNewSub({...newSub, custom_service: e.target.value})} className="w-full mt-2 p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none" />
+                  )}
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>

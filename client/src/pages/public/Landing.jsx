@@ -3,6 +3,8 @@ import { ArrowRight, FileText, Map as MapIcon, Shield, Zap, CheckCircle2, Naviga
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../../services/firebase';
 import useAuth from '../../hooks/useAuth';
 import AdminProfileModal from '../../components/common/AdminProfileModal';
 import Footer from '../../components/common/Footer';
@@ -11,16 +13,27 @@ import SEOHead from '../../components/common/SEOHead';
 
 export default function Landing() {
   const [showAdminModal, setShowAdminModal] = useState(false);
+  const [subscriptionPackages, setSubscriptionPackages] = useState([]);
   const { isAuthenticated, role, loading } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
     if (!loading && isAuthenticated) {
+      const plan = new URLSearchParams(window.location.search).get('plan');
+      const suffix = plan ? `?plan=${encodeURIComponent(plan)}` : '';
       if (role === 'admin') navigate('/admin/dashboard', { replace: true });
       else if (role === 'subadmin') navigate('/subadmin/dashboard', { replace: true });
-      else navigate('/client/dashboard', { replace: true });
+      else navigate(`/client/dashboard${suffix}`, { replace: true });
     }
   }, [isAuthenticated, role, loading, navigate]);
+
+  useEffect(() => {
+    getDoc(doc(db, 'settings', 'subscriptions')).then(snap => {
+      if (snap.exists() && snap.data().packages) {
+        setSubscriptionPackages(snap.data().packages);
+      }
+    }).catch(err => console.error("Failed to load subscription plans", err));
+  }, []);
 
   const stagger = {
     animate: { transition: { staggerChildren: 0.1 } }
@@ -244,6 +257,51 @@ export default function Landing() {
           </div>
         </div>
       </section>
+
+      {/* Subscription Plans */}
+      {subscriptionPackages.length > 0 && (
+        <section id="subscriptions" className="py-24 bg-white relative">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6">
+            <div className="text-center mb-16">
+              <h2 className="text-3xl md:text-4xl font-extrabold text-primary mb-4 font-sora tracking-tight">Monthly Subscription Plans</h2>
+              <p className="text-slate-500 text-sm sm:text-base font-medium max-w-2xl mx-auto">Get continuous land monitoring and regular surveying with our hassle-free monthly subscriptions.</p>
+            </div>
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {subscriptionPackages.map((pkg, idx) => (
+                <div key={pkg.id || idx} className="bg-slate-50 rounded-[28px] p-8 border border-slate-100 shadow-sm hover:shadow-card hover:border-slate-200 transition-all flex flex-col relative overflow-hidden">
+                  {idx === 1 && (
+                    <div className="absolute top-0 right-0 bg-amber-500 text-white text-[10px] font-bold uppercase tracking-wider px-4 py-1.5 rounded-bl-xl shadow-sm">
+                      Most Popular
+                    </div>
+                  )}
+                  <h3 className="text-xl font-bold text-primary mb-2 font-sora">{pkg.title}</h3>
+                  <div className="mb-6">
+                    <span className="text-3xl font-extrabold text-slate-900">₹{pkg.amount}</span>
+                    <span className="text-slate-500 text-sm font-medium">/month</span>
+                  </div>
+                  <ul className="space-y-3 flex-1 mb-8">
+                    {pkg.features && pkg.features.map((feature, i) => (
+                      <li key={i} className="flex items-start gap-2.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                        <span className="text-slate-600 text-sm">{feature}</span>
+                      </li>
+                    ))}
+                    {!pkg.features?.length && (
+                      <li className="flex items-start gap-2.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
+                        <span className="text-slate-600 text-sm">Monthly Land Monitoring</span>
+                      </li>
+                    )}
+                  </ul>
+                  <Link to={`/signup?plan=${pkg.title}`} className="w-full text-center bg-white border border-slate-200 text-primary font-bold py-3.5 rounded-xl hover:bg-slate-50 hover:border-slate-300 transition-all shadow-sm">
+                    Subscribe Now
+                  </Link>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* How It Works Section */}
       <section className="py-24 bg-slate-50/50 border-y border-border/50">

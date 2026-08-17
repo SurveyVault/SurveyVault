@@ -11,7 +11,7 @@ export default function InternalTeamChat({ requestId, requestStatus, isAdmin }) 
   const [newMessage, setNewMessage] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
-  const messagesEndRef = useRef(null);
+  const chatContainerRef = useRef(null);
   const fileInputRef = useRef(null);
 
   useEffect(() => {
@@ -22,8 +22,12 @@ export default function InternalTeamChat({ requestId, requestStatus, isAdmin }) 
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
       setMessages(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-      // Scroll to bottom when new messages arrive
-      setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100);
+      // Scroll only the chat container to the bottom
+      setTimeout(() => {
+        if (chatContainerRef.current) {
+          chatContainerRef.current.scrollTop = chatContainerRef.current.scrollHeight;
+        }
+      }, 100);
     });
 
     return () => unsubscribe();
@@ -144,7 +148,7 @@ export default function InternalTeamChat({ requestId, requestStatus, isAdmin }) 
       </div>
 
       {/* Messages Area */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <div ref={chatContainerRef} className="flex-1 overflow-y-auto p-4 space-y-4 scroll-smooth">
         {messages.length === 0 ? (
           <div className="flex items-center justify-center h-full text-center text-slate-400 text-sm italic">
             No messages yet. Start the internal discussion here.
@@ -190,7 +194,6 @@ export default function InternalTeamChat({ requestId, requestStatus, isAdmin }) 
             );
           })
         )}
-        <div ref={messagesEndRef} />
       </div>
 
       {/* Input Area */}

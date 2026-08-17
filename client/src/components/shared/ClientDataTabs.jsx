@@ -32,7 +32,7 @@ export const DIRECTIONS = [
   { key: 'south', label: 'South / దక్షిణము' }
 ];
 
-export default function ClientDataTabs({ user, onSave, isSaving, readOnly = false, isAdmin = false, currentUserId, hideUploads = false }) {
+export default function ClientDataTabs({ user, onSave, isSaving, readOnly = false, isAdmin = false, currentUserId, hideUploads = false, hideLocation = false }) {
   const [activeTab, setActiveTab] = useState('application');
   
   const [appData, setAppData] = useState(user?.applicationDetails || {});
@@ -247,14 +247,16 @@ export default function ClientDataTabs({ user, onSave, isSaving, readOnly = fals
         >
           Applicant Details
         </button>
-        <button
-          onClick={() => setActiveTab('location')}
-          className={`flex-1 py-4 px-6 text-sm font-bold whitespace-nowrap transition-colors ${
-            activeTab === 'location' ? 'bg-amber-50 text-amber-600 border-b-2 border-amber-500' : 'text-slate-500 hover:bg-slate-50'
-          }`}
-        >
-          Location Details
-        </button>
+        {!hideLocation && (
+          <button
+            onClick={() => setActiveTab('location')}
+            className={`flex-1 py-4 px-6 text-sm font-bold whitespace-nowrap transition-colors ${
+              activeTab === 'location' ? 'bg-amber-50 text-amber-600 border-b-2 border-amber-500' : 'text-slate-500 hover:bg-slate-50'
+            }`}
+          >
+            Location Details
+          </button>
+        )}
         {!hideUploads && (
           <button
             onClick={() => setActiveTab('uploads')}

@@ -225,10 +225,12 @@ export default function Login() {
 
   useEffect(() => {
     if (isAuthenticated && authUser) {
+      const plan = new URLSearchParams(window.location.search).get('plan');
+      const suffix = plan ? `?plan=${encodeURIComponent(plan)}` : '';
       const role = authUser.role;
       if (role === 'admin') navigate('/admin/dashboard', { replace: true });
       else if (role === 'subadmin') navigate('/subadmin/dashboard', { replace: true });
-      else navigate('/client/dashboard', { replace: true });
+      else navigate(`/client/dashboard${suffix}`, { replace: true });
     } else {
       setCheckingAuth(false);
     }
@@ -248,6 +250,11 @@ export default function Login() {
   }, []);
 
 
+
+  const getClientRedirect = () => {
+    const plan = new URLSearchParams(window.location.search).get('plan');
+    return plan ? `/client/dashboard?plan=${encodeURIComponent(plan)}` : '/client/dashboard';
+  };
 
   const handleBiometricLogin = async () => {
     setError('');
@@ -343,7 +350,7 @@ export default function Login() {
         setShowBioPrompt(true);
         setLoading(false);
       } else {
-        navigate(userData.role === 'admin' ? '/admin/dashboard' : '/client/dashboard', { replace: true });
+        navigate(userData.role === 'admin' ? '/admin/dashboard' : getClientRedirect(), { replace: true });
       }
     } catch (err) {
       if (err.message === 'NEEDS_PIN_SETUP') {
@@ -393,7 +400,7 @@ export default function Login() {
     const res = await loginWithSMSOTP(otpValue);
     if (res.success) {
       // OTP logins skip biometric prompt because PIN is not provided
-      navigate(res.role === 'admin' ? '/admin/dashboard' : '/client/dashboard', { replace: true });
+      navigate(res.role === 'admin' ? '/admin/dashboard' : getClientRedirect(), { replace: true });
     } else {
       setError(res.error); setOtp(''); setLoading(false);
     }
@@ -403,7 +410,7 @@ export default function Login() {
     setError(''); setLoading(true);
     const res = await loginWithEmailOTP(authData.email, otpValue);
     if (res.success) {
-      navigate(res.role === 'admin' ? '/admin/dashboard' : '/client/dashboard', { replace: true });
+      navigate(res.role === 'admin' ? '/admin/dashboard' : getClientRedirect(), { replace: true });
     } else {
       setError(res.error); setOtp(''); setLoading(false);
     }
@@ -414,7 +421,7 @@ export default function Login() {
     try {
       const success = await BiometricService.saveCredentials(lastLoggedInUser.phone, lastLoggedInUser.pin);
       if (success) {
-        navigate(lastLoggedInUser.role === 'admin' ? '/admin/dashboard' : '/client/dashboard', { replace: true });
+        navigate(lastLoggedInUser.role === 'admin' ? '/admin/dashboard' : getClientRedirect(), { replace: true });
       }
     } catch (err) {
       console.error(err);
@@ -427,7 +434,7 @@ export default function Login() {
     if (dontAskAgain) {
       await Preferences.set({ key: 'skip_bio_prompt', value: 'true' });
     }
-    navigate(lastLoggedInUser.role === 'admin' ? '/admin/dashboard' : '/client/dashboard', { replace: true });
+    navigate(lastLoggedInUser.role === 'admin' ? '/admin/dashboard' : getClientRedirect(), { replace: true });
   };
 
   // ── Loading screen ─────────────────────────────────────────────────────────

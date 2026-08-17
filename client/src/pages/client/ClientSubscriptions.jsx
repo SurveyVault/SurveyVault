@@ -1,18 +1,30 @@
 import React, { useState, useEffect } from 'react';
-import { collection, query, where, onSnapshot, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, addDoc, serverTimestamp, doc, getDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../../services/firebase';
 import { useOutletContext } from 'react-router-dom';
-import { Calendar, ShieldCheck, Camera, Sparkles, MapPin, CheckCircle, ArrowRight, X } from 'lucide-react';
+import { Calendar, ShieldCheck, Camera, Sparkles, MapPin, CheckCircle, ArrowRight, X, Star, Map, Home, MessageSquare } from 'lucide-react';
 import Button from '../../components/common/Button';
 import { AnimatePresence } from 'framer-motion';
+import SubscriptionChat from '../../components/shared/SubscriptionChat';
 
-const SUBSCRIPTION_PACKAGES = [
+const getIcon = (name) => {
+  switch(name) {
+    case 'ShieldCheck': return <ShieldCheck size={24} className="text-blue-500" />;
+    case 'Camera': return <Camera size={24} className="text-teal-500" />;
+    case 'Sparkles': return <Sparkles size={24} className="text-amber-500" />;
+    case 'Map': return <Map size={24} className="text-emerald-500" />;
+    case 'Home': return <Home size={24} className="text-indigo-500" />;
+    default: return <Star size={24} className="text-amber-500" />;
+  }
+};
+
+const DEFAULT_PACKAGES = [
   {
     id: 'nri_property_management',
     title: 'NRI Property Management',
     price: '₹5,000 / month',
     amount: 5000,
-    icon: <ShieldCheck size={24} className="text-blue-500" />,
+    iconName: 'ShieldCheck',
     gradient: 'from-blue-500 to-indigo-600',
     desc: 'Complete peace of mind for NRIs. Monthly visits, legal checks, boundary monitoring, and full video reports.',
     features: ['Monthly detailed video reports', 'Boundary stone verification', 'Legal status monitoring', 'Dedicated account manager']
@@ -22,7 +34,7 @@ const SUBSCRIPTION_PACKAGES = [
     title: 'Monthly Land Monitoring',
     price: '₹2,500 / month',
     amount: 2500,
-    icon: <Camera size={24} className="text-teal-500" />,
+    iconName: 'Camera',
     gradient: 'from-teal-500 to-emerald-600',
     desc: 'Regular check-ups on your land to prevent encroachment and ensure safety.',
     features: ['1 Physical visit per month', 'Live video confirmation', 'Drone overview images', 'Encroachment alerts']
@@ -32,7 +44,7 @@ const SUBSCRIPTION_PACKAGES = [
     title: 'Land Cleaning & Maintenance',
     price: '₹3,000 / month',
     amount: 3000,
-    icon: <Sparkles size={24} className="text-amber-500" />,
+    iconName: 'Sparkles',
     gradient: 'from-orange-500 to-amber-600',
     desc: 'Keep your property clean and well-maintained. Includes bush clearing and garbage removal.',
     features: ['Monthly bush & weed clearing', 'Garbage removal', 'Fence maintenance', 'Before/After photos']
@@ -42,13 +54,36 @@ const SUBSCRIPTION_PACKAGES = [
 export default function ClientSubscriptions() {
   const { user } = useOutletContext();
   const [subscriptions, setSubscriptions] = useState([]);
+  const [availablePackages, setAvailablePackages] = useState(DEFAULT_PACKAGES);
   const [loading, setLoading] = useState(true);
   
   const [selectedPackage, setSelectedPackage] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [landDetails, setLandDetails] = useState('');
+  const [visitDay, setVisitDay] = useState('');
+  const [activeChatId, setActiveChatId] = useState(null);
 
   useEffect(() => {
     if (!user?.uid) return;
+    
+    const fetchPackages = async () => {
+      try {
+        const docSnap = await getDoc(doc(db, 'settings', 'subscriptions'));
+        if (docSnap.exists() && docSnap.data().packages && docSnap.data().packages.length > 0) {
+          const pkgs = docSnap.data().packages;
+          setAvailablePackages(pkgs);
+          const planParam = new URLSearchParams(window.location.search).get('plan');
+          if (planParam) {
+            const match = pkgs.find(p => p.title === planParam);
+            if (match) setSelectedPackage(match);
+          }
+        }
+      } catch (err) {
+        console.error("Failed to fetch packages:", err);
+      }
+    };
+    fetchPackages();
+
     const q = query(collection(db, 'subscriptions'), where('client_id', '==', user.uid));
     const unsub = onSnapshot(q, (snap) => {
       const data = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
@@ -60,12 +95,20 @@ export default function ClientSubscriptions() {
 
   const handleSubscribe = async () => {
     if (!selectedPackage || !user) return;
+    if (!landDetails.trim() || !visitDay) {
+      alert("Please provide land details and select a preferred visit day.");
+      return;
+    }
+
     setSubmitting(true);
     try {
-      const nextDate = new Date();
-      nextDate.setMonth(nextDate.getMonth() + 1);
+      const today = new Date();
+      let nextDate = new Date(today.getFullYear(), today.getMonth(), Number(visitDay));
+      if (nextDate <= today) {
+        nextDate.setMonth(nextDate.getMonth() + 1);
+      }
 
-      await addDoc(collection(db, 'subscriptions'), {
+      const subRef = await addDoc(collection(db, 'subscriptions'), {
         client_id: user.uid,
         client_name: user.name || 'Unknown',
         client_phone: user.phone || '',
@@ -73,15 +116,86 @@ export default function ClientSubscriptions() {
         amount: selectedPackage.amount,
         status: 'active',
         next_billing_date: nextDate,
+        visit_day: Number(visitDay),
+        land_details: landDetails,
         created_at: serverTimestamp(),
       });
+
+      // Generate the first invoice
+      const invoice = {
+        client_id: user.uid,
+        client_name: user.name || 'Unknown',
+        client_phone: user.phone || '',
+        client_address: landDetails,
+        subscription_id: subRef.id,
+        items: [
+          {
+            id: Date.now(),
+            description: `Subscription Fee: ${selectedPackage.title}`,
+            hsn: '9983',
+            qty: 1,
+            rate: selectedPackage.amount,
+            per: 'Month'
+          }
+        ],
+        invoice_type: 'final',
+        payment_stage: 'full',
+        taxable_amount: selectedPackage.amount,
+        cgst_percent: 0,
+        sgst_percent: 0,
+        cgst_amount: 0,
+        sgst_amount: 0,
+        round_off: 0,
+        total_amount: selectedPackage.amount,
+        balance_due: selectedPackage.amount,
+        advance_paid: 0,
+        paid_amount: 0,
+        payment_status: 'unpaid',
+        status: 'pending',
+        notes: `Initial subscription payment for ${selectedPackage.title}. Next billing will be on the ${visitDay} of every month.`,
+        created_at: serverTimestamp(),
+      };
+      await addDoc(collection(db, 'invoices'), invoice);
+
+      // Notify admins
+      try {
+        const { getDocs } = await import('firebase/firestore');
+        const adminSnap = await getDocs(query(collection(db, 'users'), where('role', '==', 'admin')));
+        adminSnap.forEach(async (adminDoc) => {
+          await addDoc(collection(db, 'notifications'), {
+            userId: adminDoc.id,
+            title: 'New Subscription Added',
+            message: `${user.name || 'A client'} just subscribed to ${selectedPackage.title}.`,
+            type: 'subscription_created',
+            link: '/admin/dashboard',
+            read: false,
+            createdAt: serverTimestamp(),
+          });
+        });
+      } catch (notifErr) {
+        console.warn('Failed to notify admins:', notifErr);
+      }
+
       setSelectedPackage(null);
-      alert('Successfully subscribed! You will be billed monthly.');
+      setLandDetails('');
+      setVisitDay('');
+      alert('Successfully subscribed! An invoice has been generated for your first month.');
     } catch (err) {
       console.error(err);
       alert('Failed to subscribe. Please try again.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleCancelSubscription = async (subId) => {
+    if (!window.confirm("Are you sure you want to cancel this subscription? This action cannot be undone.")) return;
+    try {
+      await deleteDoc(doc(db, 'subscriptions', subId));
+      alert("Subscription cancelled successfully.");
+    } catch (err) {
+      console.error(err);
+      alert("Failed to cancel subscription. You may not have permission.");
     }
   };
 
@@ -121,7 +235,18 @@ export default function ClientSubscriptions() {
                     <Calendar size={16} className="text-blue-500"/>
                     Next bill: {sub.next_billing_date?.toDate ? sub.next_billing_date.toDate().toLocaleDateString('en-IN') : new Date(sub.next_billing_date).toLocaleDateString('en-IN')}
                   </p>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => setActiveChatId(activeChatId === sub.id ? null : sub.id)} className="flex items-center gap-1.5 text-xs font-bold text-blue-600 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-colors">
+                      <MessageSquare size={14} /> {activeChatId === sub.id ? 'Close Chat' : 'Chat'}
+                    </button>
+                    <button onClick={() => handleCancelSubscription(sub.id)} className="text-xs font-bold text-red-600 bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-lg transition-colors">
+                      Cancel
+                    </button>
+                  </div>
                 </div>
+                {activeChatId === sub.id && (
+                  <SubscriptionChat subscriptionId={sub.id} user={user} isAdmin={false} />
+                )}
               </div>
             ))}
           </div>
@@ -136,14 +261,14 @@ export default function ClientSubscriptions() {
         </div>
         
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {SUBSCRIPTION_PACKAGES.map(pkg => {
+          {availablePackages.map(pkg => {
             const isSubscribed = activeSubs.some(s => s.service_name === pkg.title);
             return (
               <div key={pkg.id} className="bg-white rounded-3xl border border-slate-200 overflow-hidden hover:shadow-xl transition-all group flex flex-col h-full">
-                <div className={`h-2 w-full bg-gradient-to-r ${pkg.gradient}`}></div>
+                <div className={`h-2 w-full bg-gradient-to-r ${pkg.gradient || 'from-blue-500 to-indigo-600'}`}></div>
                 <div className="p-6 flex-1 flex flex-col">
                   <div className="w-14 h-14 rounded-2xl bg-slate-50 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                    {pkg.icon}
+                    {getIcon(pkg.iconName)}
                   </div>
                   <h3 className="text-xl font-black text-slate-900 mb-1">{pkg.title}</h3>
                   <p className="text-2xl font-bold text-slate-800 mb-4">{pkg.price}</p>
@@ -207,13 +332,29 @@ export default function ClientSubscriptions() {
               <div className="p-6 space-y-4">
                 <div className="text-center">
                   <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-4">
-                    {selectedPackage.icon}
+                    {getIcon(selectedPackage.iconName)}
                   </div>
                   <h4 className="text-xl font-black text-slate-900">{selectedPackage.title}</h4>
                   <p className="text-slate-500 font-medium mt-1">You will be billed {selectedPackage.price}.</p>
                 </div>
                 
-                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800 font-medium">
+                <div className="space-y-3">
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Land Details (Survey No, Address)</label>
+                    <textarea required value={landDetails} onChange={e => setLandDetails(e.target.value)} className="w-full p-3 border border-slate-200 rounded-xl outline-none text-sm bg-slate-50 focus:bg-white resize-none h-20" placeholder="Enter full details of the land..."></textarea>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Preferred Visit Day (Every Month)</label>
+                    <select required value={visitDay} onChange={e => setVisitDay(e.target.value)} className="w-full p-3 border border-slate-200 rounded-xl outline-none text-sm bg-slate-50 focus:bg-white cursor-pointer">
+                      <option value="" disabled>Select a day</option>
+                      {[...Array(28)].map((_, i) => (
+                        <option key={i+1} value={i+1}>{i+1}{[1,21].includes(i+1)?'st':[2,22].includes(i+1)?'nd':[3,23].includes(i+1)?'rd':'th'} of every month</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800 font-medium mt-4">
                   By confirming, you agree to receive a monthly invoice for this service. You can pay via wallet or UPI each month. You can contact support to cancel at any time.
                 </div>
 

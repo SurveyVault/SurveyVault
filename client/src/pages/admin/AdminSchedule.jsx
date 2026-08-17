@@ -10,6 +10,7 @@ export default function AdminSchedule() {
   const [unavailableDates, setUnavailableDates] = useState([]);
   const [personalEvents, setPersonalEvents] = useState([]);
   const [serviceRequests, setServiceRequests] = useState([]);
+  const [subscriptionsList, setSubscriptionsList] = useState([]);
   
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -50,6 +51,18 @@ export default function AdminSchedule() {
           }
         });
         setServiceRequests(reqs);
+
+        // Fetch active subscriptions
+        const subQuery = query(collection(db, 'subscriptions'), where('status', '==', 'active'));
+        const subSnap = await getDocs(subQuery);
+        const subs = [];
+        subSnap.forEach(doc => {
+          const data = doc.data();
+          if (data.visit_day) {
+            subs.push({ id: doc.id, ...data });
+          }
+        });
+        setSubscriptionsList(subs);
 
       } catch (err) {
         console.error("Error fetching schedule data:", err);
@@ -151,7 +164,8 @@ export default function AdminSchedule() {
       // Get events for this day
       const dayReqs = serviceRequests.filter(req => req.expected_completion_date === dateString);
       const dayPersonal = personalEvents.filter(ev => ev.date === dateString);
-      const hasEvents = dayReqs.length > 0 || dayPersonal.length > 0;
+      const daySubs = subscriptionsList.filter(sub => sub.visit_day === Number(d));
+      const hasEvents = dayReqs.length > 0 || dayPersonal.length > 0 || daySubs.length > 0;
 
       days.push(
         <div 
@@ -187,6 +201,11 @@ export default function AdminSchedule() {
             {dayReqs.map(req => (
               <div key={req.id} className="text-[10px] font-bold bg-blue-50 text-blue-700 px-1.5 py-1 rounded border border-blue-100 truncate shadow-sm">
                 <span className="opacity-70 mr-1">REQ:</span>{req.clientName || req.client_name || 'Client'}
+              </div>
+            ))}
+            {daySubs.map(sub => (
+              <div key={sub.id} className="text-[10px] font-bold bg-emerald-50 text-emerald-700 px-1.5 py-1 rounded border border-emerald-100 truncate shadow-sm">
+                <span className="opacity-70 mr-1">SUB:</span>{sub.client_name || 'Client'}
               </div>
             ))}
             {dayPersonal.map(ev => (
@@ -239,6 +258,10 @@ export default function AdminSchedule() {
 
   const dayReqs = selectedDay ? serviceRequests.filter(req => req.expected_completion_date === selectedDay) : [];
   const dayPersonal = selectedDay ? personalEvents.filter(ev => ev.date === selectedDay) : [];
+  const daySubs = selectedDay ? subscriptionsList.filter(sub => {
+    const d = new Date(selectedDay).getDate();
+    return sub.visit_day === d;
+  }) : [];
   const isSelectedAvailable = selectedDay && !unavailableDates.includes(selectedDay);
 
   return (
@@ -345,6 +368,36 @@ export default function AdminSchedule() {
                         </div>
                       )}
                    </div>
+
+                    {/* Scheduled Subscriptions */}
+                   {daySubs.length > 0 && (
+                     <div className="mt-6 mb-6">
+                        <h4 className="text-[11px] font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-500" /> Scheduled Subscription Visits
+                        </h4>
+                        <div className="space-y-3">
+                          {daySubs.map(sub => (
+                            <div key={sub.id} className="bg-white p-4 rounded-2xl border border-emerald-100 shadow-sm flex items-start justify-between group hover:border-emerald-300 transition-colors">
+                               <div>
+                                 <div className="flex items-center gap-2 mb-1">
+                                    <span className="text-[10px] font-black uppercase text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">Subscription</span>
+                                    <span className="text-xs font-mono text-slate-400">#{sub.id.slice(-6).toUpperCase()}</span>
+                                 </div>
+                                 <h5 className="font-bold text-slate-800">{sub.client_name || 'Client'}</h5>
+                                 <p className="text-xs text-slate-500 font-medium mt-0.5">{sub.service_name}</p>
+                                 {sub.land_details && <p className="text-[10px] text-slate-500 mt-2 bg-slate-50 p-2 rounded truncate max-w-[200px] sm:max-w-xs">{sub.land_details}</p>}
+                               </div>
+                               <button 
+                                 onClick={() => { setIsModalOpen(false); navigate('/admin/subscriptions'); }}
+                                 className="text-xs font-bold text-emerald-600 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-lg transition-colors shrink-0"
+                               >
+                                 View Sub
+                               </button>
+                            </div>
+                          ))}
+                        </div>
+                     </div>
+                   )}
 
                    {/* Personal Schedules */}
                    <div>

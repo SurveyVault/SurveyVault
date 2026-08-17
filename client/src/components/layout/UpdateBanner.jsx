@@ -35,9 +35,9 @@ export default function UpdateBanner() {
           </span>
         </div>
         <div className="flex-1 overflow-hidden relative pl-4 flex items-center justify-between gap-3">
-          <div className="animate-marquee inline-block whitespace-nowrap will-change-transform pr-8 w-full">
-            <span className="text-xs sm:text-sm font-semibold text-amber-900/90 tracking-wide">{updateText}</span>
-          </div>
+          <marquee className="w-full text-xs sm:text-sm font-semibold text-amber-900/90 tracking-wide pr-8" scrollamount="4">
+            {updateText}
+          </marquee>
           <button 
             onClick={() => setIsDismissed(true)} 
             className="flex-shrink-0 p-1.5 rounded-full hover:bg-amber-500/10 text-amber-700/60 hover:text-amber-700 transition-colors ml-2 bg-background/50 border border-amber-500/10 shadow-sm"

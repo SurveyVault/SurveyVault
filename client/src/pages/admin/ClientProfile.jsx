@@ -743,6 +743,7 @@ export default function ClientProfile({ isSubAdmin = false }) {
                   isAdmin={true}
                   currentUserId={adminUser?.uid}
                   hideUploads={true} // Hide uploads since we have a dedicated tab
+                  hideLocation={true} // Hide location details per request
                 />
               </div>
             </div>

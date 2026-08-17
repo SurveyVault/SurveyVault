@@ -401,7 +401,7 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
                          </select>
                       </div>
                       <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
-                         <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Expected Completion</span>
+                         <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Slot Date & Time</span>
                          <input 
                            type="date"
                            value={expectedDate}

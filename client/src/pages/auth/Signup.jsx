@@ -287,7 +287,9 @@ export default function Signup() {
     try {
       const success = await BiometricService.saveCredentials(tempUser.phone, tempUser.pin);
       if (success) {
-        window.location.href = tempUser.role === 'admin' ? '/admin/dashboard' : '/client/dashboard';
+        const plan = new URLSearchParams(window.location.search).get('plan');
+        const suffix = plan ? `?plan=${encodeURIComponent(plan)}` : '';
+        window.location.href = tempUser.role === 'admin' ? '/admin/dashboard' : `/client/dashboard${suffix}`;
       } else {
         alert('Failed to set up biometric login.');
       }
@@ -302,7 +304,9 @@ export default function Signup() {
     if (dontAskAgain) {
       await Preferences.set({ key: 'skip_bio_prompt', value: 'true' });
     }
-    window.location.href = tempUser.role === 'admin' ? '/admin/dashboard' : '/client/dashboard';
+    const plan = new URLSearchParams(window.location.search).get('plan');
+    const suffix = plan ? `?plan=${encodeURIComponent(plan)}` : '';
+    window.location.href = tempUser.role === 'admin' ? '/admin/dashboard' : `/client/dashboard${suffix}`;
   };
 
   const StepIndicator = () => (
@@ -531,7 +535,7 @@ export default function Signup() {
               </form>
 
               <div className="mt-5 text-center text-sm text-slate-600 font-medium">
-                Already have an account? <Link to="/login" className="text-amber-500 font-bold hover:underline">Sign In</Link>
+                Already have an account? <Link to={`/login${new URLSearchParams(window.location.search).get('plan') ? '?plan=' + encodeURIComponent(new URLSearchParams(window.location.search).get('plan')) : ''}`} className="text-amber-500 font-bold hover:underline">Sign In</Link>
               </div>
             </>
           )}

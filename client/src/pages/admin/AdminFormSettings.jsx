@@ -7,6 +7,39 @@ import { useNavigate } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { DOCUMENT_CATEGORIES } from '../../components/shared/DocumentManager';
 
+const DEFAULT_PACKAGES = [
+  {
+    id: 'nri_property_management',
+    title: 'NRI Property Management',
+    price: '₹5,000 / month',
+    amount: 5000,
+    iconName: 'ShieldCheck',
+    gradient: 'from-blue-500 to-indigo-600',
+    desc: 'Complete peace of mind for NRIs. Monthly visits, legal checks, boundary monitoring, and full video reports.',
+    features: ['Monthly detailed video reports', 'Boundary stone verification', 'Legal status monitoring', 'Dedicated account manager']
+  },
+  {
+    id: 'monthly_land_monitoring',
+    title: 'Monthly Land Monitoring',
+    price: '₹2,500 / month',
+    amount: 2500,
+    iconName: 'Camera',
+    gradient: 'from-teal-500 to-emerald-600',
+    desc: 'Regular check-ups on your land to prevent encroachment and ensure safety.',
+    features: ['1 Physical visit per month', 'Live video confirmation', 'Drone overview images', 'Encroachment alerts']
+  },
+  {
+    id: 'land_cleaning_maintenance',
+    title: 'Land Cleaning & Maintenance',
+    price: '₹3,000 / month',
+    amount: 3000,
+    iconName: 'Sparkles',
+    gradient: 'from-orange-500 to-amber-600',
+    desc: 'Keep your property clean and well-maintained. Includes bush clearing and garbage removal.',
+    features: ['Monthly bush & weed clearing', 'Garbage removal', 'Fence maintenance', 'Before/After photos']
+  }
+];
+
 export default function AdminFormSettings() {
   const [activeTab, setActiveTab] = useState('global'); // global, fields, documents, statuses
   const [loading, setLoading] = useState(true);
@@ -45,6 +78,8 @@ export default function AdminFormSettings() {
     min_wallet_topup: 500
   });
 
+  const [subscriptionConfig, setSubscriptionConfig] = useState({ packages: DEFAULT_PACKAGES });
+
   useEffect(() => {
     fetchData();
   }, []);
@@ -58,14 +93,16 @@ export default function AdminFormSettings() {
         referralDoc,
         statusDoc,
         svcSnap,
-        rulesSnap
+        rulesSnap,
+        subsDoc
       ] = await Promise.all([
         getDoc(doc(db, 'settings', 'service_request_form')),
         getDoc(doc(db, 'settings', 'payment')),
         getDoc(doc(db, 'settings', 'referrals')),
         getDoc(doc(db, 'settings', 'request_statuses')),
         getDocs(collection(db, 'services')),
-        getDocs(collection(db, 'service_document_rules'))
+        getDocs(collection(db, 'service_document_rules')),
+        getDoc(doc(db, 'settings', 'subscriptions'))
       ]);
 
       if (formDoc.exists()) {
@@ -93,6 +130,9 @@ export default function AdminFormSettings() {
       if (paymentDoc.exists()) setPaymentConfig(paymentDoc.data());
       if (referralDoc.exists()) setReferralConfig(referralDoc.data());
       if (statusDoc.exists()) setRequestStatuses(statusDoc.data().statuses || []);
+      if (subsDoc.exists() && subsDoc.data().packages && subsDoc.data().packages.length > 0) {
+        setSubscriptionConfig(subsDoc.data());
+      }
 
       setServices(svcSnap.docs.map(d => ({ id: d.id, ...d.data() })));
       setDocumentRules(rulesSnap.docs.map(d => ({ id: d.id, ...d.data() })));
@@ -109,6 +149,7 @@ export default function AdminFormSettings() {
       await setDoc(doc(db, 'settings', 'service_request_form'), globalConfig);
       await setDoc(doc(db, 'settings', 'payment'), paymentConfig);
       await setDoc(doc(db, 'settings', 'referrals'), referralConfig);
+      await setDoc(doc(db, 'settings', 'subscriptions'), subscriptionConfig);
       // Let's ensure we also save statuses if they weren't saved inline, but they are.
       alert('Global configuration saved.');
     } catch (err) {
@@ -237,7 +278,7 @@ export default function AdminFormSettings() {
 
       {/* Tabs */}
       <div className="flex gap-1.5 p-1.5 bg-slate-100 rounded-2xl w-fit overflow-x-auto no-scrollbar max-w-full">
-        {['global', 'fields', 'documents', 'statuses', 'referrals'].map(t => (
+        {['global', 'fields', 'documents', 'statuses', 'referrals', 'subscriptions'].map(t => (
           <button key={t} onClick={() => setActiveTab(t)} className={`shrink-0 whitespace-nowrap px-5 py-2 rounded-xl text-xs font-black uppercase tracking-wider transition-all ${activeTab === t ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}>{t}</button>
         ))}
       </div>
@@ -461,6 +502,91 @@ export default function AdminFormSettings() {
                     ))}
                   </div>
                 </div>
+             </div>
+          </div>
+        )}
+        {activeTab === 'subscriptions' && (
+          <div className="space-y-8 animate-fade-in">
+             <div className="flex justify-between items-center mb-4">
+               <div>
+                 <h2 className="text-xl font-black text-slate-900 tracking-tight">Subscription Packages</h2>
+                 <p className="text-xs text-slate-500 mt-1">Manage the monthly plans available to clients.</p>
+               </div>
+               <button onClick={() => setSubscriptionConfig({...subscriptionConfig, packages: [...(subscriptionConfig.packages || []), { id: Date.now().toString(), title: '', price: '', amount: 0, desc: '', features: [], iconName: 'Star' }]})} className="text-[10px] font-black bg-blue-600 text-white px-3 py-1.5 rounded-lg uppercase tracking-widest">+ Add Package</button>
+             </div>
+             <div className="space-y-4">
+               {(!subscriptionConfig.packages || subscriptionConfig.packages.length === 0) && (
+                  <p className="text-sm text-slate-500 italic">No subscription packages found.</p>
+               )}
+               {subscriptionConfig.packages && subscriptionConfig.packages.map((pkg, i) => (
+                 <div key={i} className="flex flex-col gap-4 p-5 border border-slate-200 rounded-2xl bg-slate-50 relative">
+                   <button onClick={() => setSubscriptionConfig({...subscriptionConfig, packages: subscriptionConfig.packages.filter((_, idx) => idx !== i)})} className="absolute top-4 right-4 text-slate-400 hover:text-red-500 bg-white p-1 rounded-md border border-slate-200 shadow-sm"><X size={16}/></button>
+                   
+                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                     <div>
+                       <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Package Title</label>
+                       <input type="text" value={pkg.title} onChange={e => {
+                         const copy = [...subscriptionConfig.packages];
+                         copy[i].title = e.target.value;
+                         setSubscriptionConfig({...subscriptionConfig, packages: copy});
+                       }} className="w-full p-3 border border-slate-200 rounded-xl outline-none font-bold text-sm bg-white" placeholder="e.g. Monthly Land Monitoring" />
+                     </div>
+                     <div className="grid grid-cols-2 gap-4">
+                       <div>
+                         <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Price Label</label>
+                         <input type="text" value={pkg.price} onChange={e => {
+                           const copy = [...subscriptionConfig.packages];
+                           copy[i].price = e.target.value;
+                           setSubscriptionConfig({...subscriptionConfig, packages: copy});
+                         }} className="w-full p-3 border border-slate-200 rounded-xl outline-none text-sm bg-white" placeholder="e.g. ₹2,500 / month" />
+                       </div>
+                       <div>
+                         <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Amount (₹)</label>
+                         <input type="number" value={pkg.amount} onChange={e => {
+                           const copy = [...subscriptionConfig.packages];
+                           copy[i].amount = Number(e.target.value);
+                           setSubscriptionConfig({...subscriptionConfig, packages: copy});
+                         }} className="w-full p-3 border border-slate-200 rounded-xl outline-none font-bold text-sm bg-white" />
+                       </div>
+                     </div>
+                   </div>
+
+                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                     <div>
+                       <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Description</label>
+                       <textarea value={pkg.desc} onChange={e => {
+                         const copy = [...subscriptionConfig.packages];
+                         copy[i].desc = e.target.value;
+                         setSubscriptionConfig({...subscriptionConfig, packages: copy});
+                       }} className="w-full p-3 border border-slate-200 rounded-xl outline-none text-sm resize-none h-24 bg-white" placeholder="Description of the package..."></textarea>
+                     </div>
+                     <div>
+                       <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Features (Comma Separated)</label>
+                       <textarea value={(pkg.features || []).join(', ')} onChange={e => {
+                         const copy = [...subscriptionConfig.packages];
+                         copy[i].features = e.target.value.split(',').map(s => s.trim()).filter(Boolean);
+                         setSubscriptionConfig({...subscriptionConfig, packages: copy});
+                       }} className="w-full p-3 border border-slate-200 rounded-xl outline-none text-sm resize-none h-24 bg-white" placeholder="Feature 1, Feature 2, ..."></textarea>
+                     </div>
+                   </div>
+
+                   <div>
+                     <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Icon Selection</label>
+                     <select value={pkg.iconName || 'Star'} onChange={e => {
+                         const copy = [...subscriptionConfig.packages];
+                         copy[i].iconName = e.target.value;
+                         setSubscriptionConfig({...subscriptionConfig, packages: copy});
+                     }} className="w-full sm:w-1/2 p-3 border border-slate-200 rounded-xl outline-none text-sm font-bold bg-white cursor-pointer">
+                        <option value="Star">Star (Default)</option>
+                        <option value="ShieldCheck">Shield Check (Security)</option>
+                        <option value="Camera">Camera (Monitoring)</option>
+                        <option value="Sparkles">Sparkles (Cleaning/Premium)</option>
+                        <option value="Map">Map (Land)</option>
+                        <option value="Home">Home (Property)</option>
+                     </select>
+                   </div>
+                 </div>
+               ))}
              </div>
           </div>
         )}
