@@ -178,6 +178,7 @@ export default function ClientDataTabs({ user, onSave, isSaving, readOnly = fals
             <div className="relative flex items-center">
               <input
                 type="text"
+                inputMode="numeric"
                 value={data[f.key] || f.defaultValue || ''}
                 onChange={(e) => {
                   let val = e.target.value.replace(/\D/g, '');
