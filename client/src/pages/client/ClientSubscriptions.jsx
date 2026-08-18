@@ -191,13 +191,14 @@ export default function ClientSubscriptions() {
   const handleCancelSubscription = async (subId) => {
     if (!window.confirm("Are you sure you want to cancel this subscription? This action cannot be undone.")) return;
     try {
-      await deleteDoc(doc(db, 'subscriptions', subId));
+      await updateDoc(doc(db, 'subscriptions', subId), { status: 'cancelled' });
       alert("Subscription cancelled successfully.");
     } catch (err) {
       console.error(err);
       alert("Failed to cancel subscription. You may not have permission.");
     }
   };
+
 
   const activeSubs = subscriptions.filter(s => s.status === 'active');
   const pastSubs = subscriptions.filter(s => s.status !== 'active');

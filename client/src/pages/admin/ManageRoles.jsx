@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { db, functions } from '../../services/firebase';
 import { collection, query, onSnapshot, doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
+import { getAuth } from 'firebase/auth';
 import { Users, Plus, Shield, Search, Trash2, Edit2, Upload, Loader2, AlertTriangle, X } from 'lucide-react';
 import { adminCreateSubAdmin } from '../../services/authService';
 import { bulkCreateSubAdminsViaExcel } from '../../services/adminService';
@@ -11,6 +12,7 @@ export default function ManageRoles() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const currentUser = getAuth().currentUser;
 
   // Modal State
   const [showModal, setShowModal] = useState(false);
@@ -200,19 +202,27 @@ export default function ManageRoles() {
                 }`}>
                   {u.name?.charAt(0)?.toUpperCase() || 'U'}
                 </div>
-                <div className="flex gap-2 relative z-20">
-                  <select 
-                    value={u.role || 'client'} 
-                    onChange={(e) => handleChangeRole(u, e.target.value)}
-                    className="text-xs px-2 py-1 rounded-md border border-slate-200 bg-white font-bold outline-none cursor-pointer"
-                  >
-                    <option value="client">Client</option>
-                    <option value="subadmin">Sub-Admin</option>
-                    <option value="admin">Admin</option>
-                  </select>
-                  <button onClick={() => setUserToDelete(u)} className="text-slate-400 hover:text-red-500 p-1 bg-white rounded-md border border-slate-200 shadow-sm">
-                    <Trash2 size={16} />
-                  </button>
+                <div className="flex gap-2 relative z-20 items-center">
+                  {u.id === currentUser?.uid || u.client_id === 'MASTER-ADMIN' || u.phone === '9494466849' || u.name === 'Master Admin' ? (
+                    <span className="text-[10px] px-2 py-1.5 rounded-md border border-amber-200 bg-amber-50 text-amber-700 font-bold uppercase tracking-widest h-fit">
+                      Master Admin
+                    </span>
+                  ) : (
+                    <>
+                      <select 
+                        value={u.role || 'client'} 
+                        onChange={(e) => handleChangeRole(u, e.target.value)}
+                        className="text-xs px-2 py-1 rounded-md border border-slate-200 bg-white font-bold outline-none cursor-pointer hover:border-amber-400 focus:border-amber-500 transition-colors"
+                      >
+                        <option value="client">Client</option>
+                        <option value="subadmin">Sub-Admin</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                      <button onClick={() => setUserToDelete(u)} className="text-slate-400 hover:text-red-500 p-1 bg-white rounded-md border border-slate-200 shadow-sm transition-colors hover:border-red-200 hover:bg-red-50">
+                        <Trash2 size={16} />
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
               

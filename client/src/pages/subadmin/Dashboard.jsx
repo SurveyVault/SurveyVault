@@ -65,57 +65,7 @@ export default function SubAdminDashboard() {
           setLoading(false);
         }));
 
-        // 2. Fetch clients assigned to this subadmin, then fetch their requests
-        const qClients = query(
-          collection(db, 'users'),
-          where('assigned_subadmins', 'array-contains-any', possibleIds)
-        );
 
-        unsubs.push(onSnapshot(qClients, (clientSnap) => {
-          const clientIds = clientSnap.docs.map(docSnap => docSnap.id);
-          
-          if (clientIds.length === 0) {
-            setRequests(prev => prev.filter(r => r._source === 'direct'));
-            setLoading(false);
-            return;
-          }
-
-          // Chunk clientIds to max 10 for 'in' queries
-          const chunks = [];
-          for (let i = 0; i < clientIds.length; i += 10) {
-            chunks.push(clientIds.slice(i, i + 10));
-          }
-
-          // Fetch requests for each chunk
-          unsubs.slice(2).forEach(u => typeof u === 'function' && u());
-          unsubs = unsubs.slice(0, 2);
-
-          chunks.forEach(chunk => {
-            const qChunk = query(
-              collection(db, 'service_requests'),
-              where('client_id', 'in', chunk)
-            );
-            unsubs.push(onSnapshot(qChunk, (reqSnap) => {
-              const data = reqSnap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data(), _source: 'client' }));
-              setRequests(prev => {
-                const existingDirect = prev.filter(r => r._source === 'direct');
-                const existingClient = prev.filter(r => r._source === 'client' && !chunk.includes(r.client_id));
-                const merged = [...existingDirect, ...existingClient, ...data];
-                
-                const unique = Array.from(new Map(merged.map(item => [item.id, item])).values());
-                unique.sort((a, b) => resolveTimestamp(b) - resolveTimestamp(a));
-                return unique;
-              });
-              setLoading(false);
-            }, (err) => {
-              console.error("Dashboard chunk snap error:", err);
-              setLoading(false);
-            }));
-          });
-        }, (err) => {
-           console.error("Dashboard clients snap error:", err);
-           setLoading(false);
-        }));
 
       } else {
         setLoading(false);

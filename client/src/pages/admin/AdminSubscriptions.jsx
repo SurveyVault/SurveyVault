@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { collection, query, onSnapshot, doc, updateDoc, addDoc, deleteDoc, serverTimestamp, getDocs, getDoc } from 'firebase/firestore';
 import { db } from '../../services/firebase';
-import { Calendar, User, DollarSign, Plus, X, StopCircle, CheckCircle, Search, MessageSquare, MapPin, Trash2 } from 'lucide-react';
+import { Calendar, User, DollarSign, Plus, X, StopCircle, CheckCircle, Search, MessageSquare, MapPin, Trash2, Download } from 'lucide-react';
 import Button from '../../components/common/Button';
 import { AnimatePresence } from 'framer-motion';
 import SubscriptionChat from '../../components/shared/SubscriptionChat';
 import useAuth from '../../hooks/useAuth';
+import { exportToExcel } from '../../utils/exportExcel';
 
 export default function AdminSubscriptions() {
   const { user } = useAuth();
@@ -136,6 +137,21 @@ export default function AdminSubscriptions() {
     }
   };
 
+  const handleExport = () => {
+    const exportData = filtered.map(sub => ({
+      ID: sub.id,
+      Client_Name: sub.client_name,
+      Client_Phone: sub.client_phone,
+      Service_Name: sub.service_name,
+      Amount: sub.amount,
+      Status: sub.status,
+      Payment_Status: sub.paymentStatus,
+      Next_Billing_Date: sub.next_billing_date?.toDate ? sub.next_billing_date.toDate().toLocaleDateString('en-IN') : new Date(sub.next_billing_date).toLocaleDateString('en-IN'),
+      Created_At: sub.created_at?.toDate ? sub.created_at.toDate().toLocaleDateString('en-IN') : ''
+    }));
+    exportToExcel(exportData, 'Subscriptions', 'Subscriptions');
+  };
+
   const processedSubscriptions = subscriptions.map(sub => {
     const latestInvoice = invoices[sub.id];
     let paymentStatus = 'unknown'; // default
@@ -197,6 +213,9 @@ export default function AdminSubscriptions() {
              <Search size={16} className="absolute left-3 top-3 text-slate-400" />
              <input type="text" placeholder="Search..." value={search} onChange={e => setSearch(e.target.value)} className="w-full pl-9 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-100" />
           </div>
+          <button onClick={handleExport} className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-sm font-bold rounded-xl transition-colors shrink-0 shadow-sm">
+            <Download size={16} /> Export
+          </button>
           <Button onClick={() => setShowModal(true)} className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 rounded-xl whitespace-nowrap shadow-md">
             <Plus size={16} className="mr-2" /> New Subscription
           </Button>

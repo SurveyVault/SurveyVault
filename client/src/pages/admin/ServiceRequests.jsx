@@ -271,10 +271,10 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
     <div className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm hover:shadow-xl transition-all group flex flex-col justify-between" onClick={() => setSelectedRequest(req)}>
        <div>
           <div className="flex items-start justify-between mb-4">
-             <div className="w-12 h-12 rounded-2xl bg-amber-50 flex items-center justify-center font-black text-amber-600 text-xl uppercase">{req.clientName?.[0] || 'R'}</div>
+             <div className="w-12 h-12 rounded-2xl bg-amber-50 flex items-center justify-center font-black text-amber-600 text-xl uppercase">{!isSubAdmin ? (req.clientName?.[0] || 'R') : 'R'}</div>
              <span className="text-[9px] font-black uppercase px-2 py-1 rounded border bg-amber-50 text-amber-600 border-amber-100">{req.status || 'PENDING'}</span>
           </div>
-          <h3 className="font-bold text-slate-900 text-lg line-clamp-1">{req.clientName || req.client_name}</h3>
+          <h3 className="font-bold text-slate-900 text-lg line-clamp-1">{!isSubAdmin ? (req.clientName || req.client_name) : `Request ${req.id ? '#' + req.id.slice(-6) : ''}`}</h3>
           <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mt-1">
             {servicesMap[req.service_type || req.serviceType] || 'General Survey'}
             {req.subservice && ` - ${req.subservice}`}
@@ -283,7 +283,7 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
        </div>
        <div className="mt-5 pt-4 border-t border-slate-50 flex items-center gap-2">
           <button className="flex-1 py-2.5 bg-slate-50 text-slate-700 font-black text-[10px] uppercase tracking-widest rounded-xl hover:bg-slate-100 transition-colors">Details</button>
-          <a href={`tel:+91${req.phone}`} onClick={e => e.stopPropagation()} className="p-2.5 bg-blue-50 text-blue-600 rounded-xl hover:bg-blue-100 transition-colors"><Phone size={16}/></a>
+          {!isSubAdmin && <a href={`tel:+91${req.phone}`} onClick={e => e.stopPropagation()} className="p-2.5 bg-blue-50 text-blue-600 rounded-xl hover:bg-blue-100 transition-colors"><Phone size={16}/></a>}
        </div>
     </div>
   );
@@ -391,14 +391,18 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
                          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Scheduled Date</span>
                          <span className="text-sm font-bold text-slate-900 truncate">{(selectedRequest.created_at || selectedRequest.createdAt) ? formatDate(resolveTimestamp(selectedRequest)) : 'N/A'}</span>
                       </div>
-                      <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
-                         <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Client Name</span>
-                         <span className="text-sm font-bold text-slate-900 truncate">{selectedRequest.clientName || selectedRequest.client_name}</span>
-                      </div>
-                      <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
-                         <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Mobile Number</span>
-                         <span className="text-sm font-bold text-slate-900">+91 {selectedRequest.phone}</span>
-                      </div>
+                      {!isSubAdmin && (
+                        <>
+                          <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
+                             <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Client Name</span>
+                             <span className="text-sm font-bold text-slate-900 truncate">{selectedRequest.clientName || selectedRequest.client_name}</span>
+                          </div>
+                          <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
+                             <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Mobile Number</span>
+                             <span className="text-sm font-bold text-slate-900">+91 {selectedRequest.phone}</span>
+                          </div>
+                        </>
+                      )}
                       <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
                          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Service</span>
                          <span className="text-sm font-bold text-slate-900 text-right">
@@ -488,7 +492,7 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
                        )}
                     </div>
 
-                   {selectedRequest.applicationDetails && (
+                   {!isSubAdmin && selectedRequest.applicationDetails && (
                      <div className="space-y-3">
                         <h4 className="text-[10px] font-black text-slate-400 uppercase tracking-widest px-1">Application Information</h4>
                         <div className="grid grid-cols-2 gap-3">
@@ -555,7 +559,6 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
                 <div className="p-4 border-t border-slate-100 bg-slate-50 flex flex-wrap sm:flex-nowrap gap-3">
                    <a href={`tel:+91${selectedRequest.phone}`} className="flex-1 bg-primary text-white font-black py-3 rounded-xl text-center uppercase text-[10px] tracking-widest shadow-lg">Call Client</a>
                    <button onClick={() => handleDeleteRequest(selectedRequest.id)} className="px-6 py-3 bg-red-50 text-red-600 hover:bg-red-100 font-bold rounded-xl text-[10px] uppercase tracking-widest transition-colors">Delete</button>
-                   <button onClick={() => setSelectedRequest(null)} className="px-6 py-3 bg-white border border-slate-200 text-slate-500 hover:bg-slate-50 font-bold rounded-xl text-[10px] uppercase tracking-widest transition-colors">Close</button>
                 </div>
              </div>
           </div>

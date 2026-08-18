@@ -56,11 +56,6 @@ function OfferModal({ offer, onClose }) {
           {!offer.title && !offer.description && (
             <p className="text-slate-500 text-sm text-center py-2">Bharat Land Surveyors — Special Offer</p>
           )}
-          <button
-            onClick={onClose}
-            className="mt-5 w-full py-3 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-900 font-semibold rounded-2xl text-sm transition-all shadow-sm shadow-amber-500/20">
-            Close
-          </button>
         </div>
       </div>
     </div>

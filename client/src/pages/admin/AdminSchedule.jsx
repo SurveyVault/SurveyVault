@@ -461,9 +461,6 @@ export default function AdminSchedule() {
                    </div>
 
                 </div>
-                <div className="p-5 border-t border-slate-100 bg-white flex justify-end gap-3 shrink-0">
-                   <button onClick={() => setIsModalOpen(false)} className="px-6 py-2.5 bg-slate-100 hover:bg-slate-200 font-bold rounded-xl text-sm transition-colors text-slate-700">Close</button>
-                </div>
              </motion.div>
           </div>
         )}

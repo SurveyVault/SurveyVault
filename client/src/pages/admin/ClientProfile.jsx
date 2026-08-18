@@ -76,14 +76,14 @@ const ALL_TABS = [
 
 export default function ClientProfile({ isSubAdmin = false }) {
   const TABS = isSubAdmin 
-    ? ALL_TABS.filter(t => t.id !== 'payments' && t.id !== 'vault')
+    ? ALL_TABS.filter(t => ['documents', 'requests'].includes(t.id))
     : ALL_TABS;
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
   const adminUser = getAuth().currentUser;
 
-  const [activeTab, setActiveTab] = useState(location.state?.openInvoice ? 'payments' : 'overview');
+  const [activeTab, setActiveTab] = useState(location.state?.openInvoice ? 'payments' : (isSubAdmin ? 'requests' : 'overview'));
 
   useEffect(() => {
     if (location.state?.openInvoice) {
@@ -167,8 +167,12 @@ export default function ClientProfile({ isSubAdmin = false }) {
     let unsubFiles = () => {};
 
     const timer = setTimeout(() => {
+      let reqQuery = query(collection(db, 'service_requests'), where('client_id', '==', id), orderBy('created_at', 'desc'), limit(limitCount));
+      if (isSubAdmin && adminUser?.uid) {
+        reqQuery = query(collection(db, 'service_requests'), where('client_id', '==', id), where('assigned_subadmin_id', '==', adminUser.uid), orderBy('created_at', 'desc'), limit(limitCount));
+      }
       unsubReqs = onSnapshot(
-        query(collection(db, 'service_requests'), where('client_id', '==', id), orderBy('created_at', 'desc'), limit(limitCount)),
+        reqQuery,
         (snap) => {
           const reqs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
           reqs.sort((a, b) => (b.created_at?.toMillis?.() || 0) - (a.created_at?.toMillis?.() || 0));
@@ -373,13 +377,13 @@ export default function ClientProfile({ isSubAdmin = false }) {
           </button>
           <div>
             <h1 className="text-base lg:text-lg font-bold text-foreground leading-tight font-sora">
-              {client.name}
+              {!isSubAdmin ? client.name : `Client Profile`}
             </h1>
             <div className="flex items-center gap-2 mt-0.5">
               <span className={`text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider ${statusColors[status] || statusColors['new']}`}>
                 {status}
               </span>
-              {client.client_id && (
+              {client.client_id && !isSubAdmin && (
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-muted border border-border text-muted-foreground hidden sm:inline-block">
                   {client.client_id}
                 </span>
@@ -1488,7 +1492,7 @@ function AdminRequestsTab({ requests, client, setShowModal, isSubAdmin, availabl
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                   
-                  {req.applicationDetails ? (
+                  {!isSubAdmin && req.applicationDetails && (
                     <div className="bg-surface p-4 rounded-xl border border-border shadow-sm space-y-3">
                       <h4 className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-2 border-b border-border/50 pb-2 flex items-center gap-2">
                         <Check size={14} className="text-emerald-500"/> Applicant Info
@@ -1500,7 +1504,8 @@ function AdminRequestsTab({ requests, client, setShowModal, isSubAdmin, availabl
                         </div>
                       ))}
                     </div>
-                  ) : (
+                  )}
+                  {!isSubAdmin && !req.applicationDetails && (
                     <div className="text-sm text-muted-foreground italic bg-surface p-4 rounded-xl border border-border">No application details provided.</div>
                   )}
 

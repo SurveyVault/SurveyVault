@@ -35,15 +35,9 @@ export default function UpdateBanner() {
           </span>
         </div>
         <div className="flex-1 overflow-hidden relative pl-4 flex items-center justify-between gap-3">
-          <marquee className="w-full text-xs sm:text-sm font-semibold text-amber-900/90 tracking-wide pr-8" scrollamount="4">
+          <marquee className="w-full text-xs sm:text-sm font-semibold text-amber-900/90 tracking-wide pr-2" scrollamount="4">
             {updateText}
           </marquee>
-          <button 
-            onClick={() => setIsDismissed(true)} 
-            className="flex-shrink-0 p-1.5 rounded-full hover:bg-amber-500/10 text-amber-700/60 hover:text-amber-700 transition-colors ml-2 bg-background/50 border border-amber-500/10 shadow-sm"
-          >
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" /></svg>
-          </button>
         </div>
       </div>
     </div>

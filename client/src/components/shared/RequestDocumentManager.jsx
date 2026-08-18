@@ -58,7 +58,11 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
 
   useEffect(() => {
     if (!clientId) return;
-    const reqSub = onSnapshot(query(collection(db, 'service_requests'), where('client_id', '==', clientId)), (snap) => {
+    let reqQuery = query(collection(db, 'service_requests'), where('client_id', '==', clientId));
+    if (isSubAdmin && currentUserId) {
+      reqQuery = query(collection(db, 'service_requests'), where('client_id', '==', clientId), where('assigned_subadmin_id', '==', currentUserId));
+    }
+    const reqSub = onSnapshot(reqQuery, (snap) => {
       const rs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       rs.sort((a,b) => (b.created_at?.toMillis?.() || 0) - (a.created_at?.toMillis?.() || 0));
       setRequests(rs);
