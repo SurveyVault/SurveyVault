@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, query, where, onSnapshot, addDoc, serverTimestamp, doc, getDoc, deleteDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, addDoc, serverTimestamp, doc, getDoc, deleteDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../../services/firebase';
 import { useOutletContext } from 'react-router-dom';
 import { Calendar, ShieldCheck, Camera, Sparkles, MapPin, CheckCircle, ArrowRight, X, Star, Map, Home, MessageSquare } from 'lucide-react';
