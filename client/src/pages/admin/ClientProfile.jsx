@@ -770,7 +770,7 @@ export default function ClientProfile({ isSubAdmin = false }) {
 
           {/* REQUESTS TAB */}
           {activeTab === 'requests' && (
-            <AdminRequestsTab requests={requests} client={client} setShowModal={setShowModal} isSubAdmin={isSubAdmin} />
+            <AdminRequestsTab requests={requests} client={client} setShowModal={setShowModal} isSubAdmin={isSubAdmin} availableSubAdmins={availableSubAdmins} clientId={id} />
           )}
 
           {/* VAULT TAB */}
@@ -1338,9 +1338,26 @@ function AdminDocumentsTab({ files, clientId, adminUser, isSubAdmin }) {
   );
 }
 
-function AdminRequestsTab({ requests, client, setShowModal, isSubAdmin }) {
+function AdminRequestsTab({ requests, client, setShowModal, isSubAdmin, availableSubAdmins, clientId }) {
   const [expandedReq, setExpandedReq] = useState(null);
   const [servicesMap, setServicesMap] = useState({});
+
+  const handleAssignSubadmin = async (requestId, subadminId) => {
+    try {
+      await updateDoc(doc(db, 'service_requests', requestId), { assigned_subadmin_id: subadminId });
+      
+      if (subadminId) {
+        const currentSubAdmins = client.assigned_subadmins || [];
+        if (!currentSubAdmins.includes(subadminId)) {
+          const updatedList = [...currentSubAdmins, subadminId];
+          await updateDoc(doc(db, 'users', clientId), { assigned_subadmins: updatedList });
+        }
+      }
+    } catch (err) {
+      console.error("Error assigning subadmin:", err);
+      alert("Failed to assign subadmin");
+    }
+  };
 
   useEffect(() => {
     const fetchServices = async () => {
@@ -1443,6 +1460,32 @@ function AdminRequestsTab({ requests, client, setShowModal, isSubAdmin }) {
             {/* Expanded Body */}
             {isExpanded && (
               <div className="p-5 sm:p-6 bg-muted/20 border-t border-border">
+                
+                {!isSubAdmin && availableSubAdmins && (
+                  <div className="mb-6 bg-surface p-4 rounded-xl border border-border shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                      <h4 className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider mb-1">Assigned Sub-Admin</h4>
+                      <p className="text-sm font-bold text-foreground">
+                        {req.assigned_subadmin_id 
+                          ? (availableSubAdmins.find(s => s.id === req.assigned_subadmin_id)?.name || 'Unknown') 
+                          : 'Unassigned'}
+                      </p>
+                    </div>
+                    <div className="w-full sm:w-64">
+                      <select
+                        value={req.assigned_subadmin_id || ''}
+                        onChange={(e) => handleAssignSubadmin(req.id, e.target.value)}
+                        className="w-full p-2.5 border border-border rounded-xl bg-background focus:ring-2 focus:ring-primary outline-none font-medium text-sm text-foreground"
+                      >
+                        <option value="">Unassigned</option>
+                        {availableSubAdmins.map(sub => (
+                          <option key={sub.id} value={sub.id}>{sub.name || sub.phone}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                   
                   {req.applicationDetails ? (

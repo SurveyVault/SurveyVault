@@ -58,7 +58,25 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
   const handleAssignSubadmin = async (requestId, subadminId) => {
     try {
       await updateDoc(doc(db, 'service_requests', requestId), { assigned_subadmin_id: subadminId });
+      
+      // Auto-assign subadmin to the client profile as well
+      const requestDoc = requests.find(r => r.id === requestId);
+      const clientId = selectedRequest?.client_id || requestDoc?.client_id;
+      
+      if (clientId && subadminId) {
+        const clientRef = doc(db, 'users', clientId);
+        const clientSnap = await (await import('firebase/firestore')).getDoc(clientRef);
+        if (clientSnap.exists()) {
+          const currentSubAdmins = clientSnap.data().assigned_subadmins || [];
+          if (!currentSubAdmins.includes(subadminId)) {
+            const updatedList = [...currentSubAdmins, subadminId];
+            await updateDoc(clientRef, { assigned_subadmins: updatedList });
+          }
+        }
+      }
+
       setSelectedRequest(prev => ({ ...prev, assigned_subadmin_id: subadminId }));
+      setRequests(prev => prev.map(r => r.id === requestId ? { ...r, assigned_subadmin_id: subadminId } : r));
     } catch (err) {
       console.error("Error assigning subadmin:", err);
       alert("Failed to assign subadmin");
