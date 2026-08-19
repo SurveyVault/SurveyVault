@@ -93,7 +93,9 @@ export default function SubAdminLayout() {
             </svg>
           </div>
           <div className={`flex flex-col items-center text-center transition-all duration-200 overflow-hidden ${isCollapsed ? 'opacity-0 h-0 m-0 pointer-events-none' : 'opacity-100 h-auto'}`}>
-            <span className="text-sm font-extrabold text-slate-900 tracking-wide leading-tight" style={{ fontFamily: "'Sora', sans-serif" }}>SUB-ADMIN</span>
+            <span className="text-sm font-extrabold text-slate-900 tracking-wide leading-tight" style={{ fontFamily: "'Sora', sans-serif" }}>
+              {user?.name || 'SUB-ADMIN'} {user?.client_id ? `(${user.client_id})` : ''}
+            </span>
             <span className="text-[10px] font-bold text-indigo-500 uppercase tracking-widest mt-0.5">PORTAL</span>
           </div>
         </button>

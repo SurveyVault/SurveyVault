@@ -15,3 +15,24 @@ export const subscribeToClientInvoices = (clientId, callback) => {
     callback([]); // Return empty array on error to prevent UI hanging
   });
 };
+
+export const generateInvoiceId = async () => {
+  const { doc, runTransaction } = await import('firebase/firestore');
+  const counterRef = doc(db, 'settings', 'counters');
+  
+  return await runTransaction(db, async (transaction) => {
+    const counterDoc = await transaction.get(counterRef);
+    const fullYear = new Date().getFullYear();
+    const shortYear = String(fullYear).slice(-2);
+    const counterKey = `invoiceCount_${fullYear}`;
+
+    let newCount = 1;
+    if (counterDoc.exists() && counterDoc.data()[counterKey] !== undefined) {
+      newCount = counterDoc.data()[counterKey] + 1;
+      transaction.update(counterRef, { [counterKey]: newCount });
+    } else {
+      transaction.set(counterRef, { [counterKey]: newCount }, { merge: true });
+    }
+    return `INV-${shortYear}-${String(newCount).padStart(3, '0')}`;
+  });
+};

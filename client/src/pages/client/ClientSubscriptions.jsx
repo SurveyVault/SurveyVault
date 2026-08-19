@@ -121,8 +121,12 @@ export default function ClientSubscriptions() {
         created_at: serverTimestamp(),
       });
 
+      const { generateInvoiceId } = await import('../../services/invoiceService');
+      const invoice_id = await generateInvoiceId();
+
       // Generate the first invoice
       const invoice = {
+        invoice_id,
         client_id: user.uid,
         client_name: user.name || 'Unknown',
         client_phone: user.phone || '',
@@ -162,10 +166,11 @@ export default function ClientSubscriptions() {
         const { getDocs } = await import('firebase/firestore');
         const adminSnap = await getDocs(query(collection(db, 'users'), where('role', '==', 'admin')));
         adminSnap.forEach(async (adminDoc) => {
+          const blsId = user.client_id ? `(${user.client_id})` : '';
           await addDoc(collection(db, 'notifications'), {
             userId: adminDoc.id,
             title: 'New Subscription Added',
-            message: `${user.name || 'A client'} just subscribed to ${selectedPackage.title}.`,
+            message: `${user.name || 'A client'} ${blsId} just subscribed to ${selectedPackage.title}.`,
             type: 'subscription_created',
             link: '/admin/dashboard',
             read: false,

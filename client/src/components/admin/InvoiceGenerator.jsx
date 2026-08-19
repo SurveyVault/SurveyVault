@@ -159,6 +159,13 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
 
     setSaving(true);
     try {
+      const { generateInvoiceId } = await import('../../services/invoiceService');
+
+      let newInvoiceId = activeEditInvoice?.invoice_id || null;
+      if (!newInvoiceId && (!activeEditInvoice || isConverting)) {
+        newInvoiceId = await generateInvoiceId();
+      }
+
       const cleanedItems = items.map(i => ({
         id: i.id,
         description: i.description.trim() || 'Service Item',
@@ -169,6 +176,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
       }));
 
       const invoice = {
+        ...(newInvoiceId && { invoice_id: newInvoiceId }),
         client_id: clientId || activeEditInvoice?.client_id || `CUSTOM_${Date.now()}`,
         client_name: editName.trim() || 'Unknown Client',
         client_phone: editPhone.trim() || '',

@@ -517,7 +517,9 @@ export default function Profile() {
               )}
               <input type="file" accept="image/*" ref={fileInputRef} onChange={handleImageChange} className="hidden" />
             </div>
-            <p className="text-foreground font-bold text-sm">{user.name || 'Your Name'}</p>
+            <p className="text-foreground font-bold text-sm">
+              {user.name || 'Your Name'} {user.client_id ? `(${user.client_id})` : ''}
+            </p>
             <p className="text-muted-foreground text-xs">+91 {user.phone}</p>
           </div>
 

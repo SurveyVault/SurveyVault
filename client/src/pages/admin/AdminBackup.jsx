@@ -64,7 +64,38 @@ export default function AdminBackup() {
       // 3. Fetch Files
       const fSnap = await getDocs(collection(db, 'files'));
       const files = [];
-      fSnap.forEach(d => files.push({ id: d.id, ...d.data() }));
+      fSnap.forEach(d => files.push({ id: d.id, ...d.data(), _type: 'regular' }));
+      
+      // 4. Fetch Subscriptions and Chats
+      const subsSnap = await getDocs(collection(db, 'subscriptions'));
+      const subscriptionsMap = {};
+      subsSnap.forEach(d => { subscriptionsMap[d.id] = { id: d.id, ...d.data() }; });
+      
+      for (const subId of Object.keys(subscriptionsMap)) {
+         const msgSnap = await getDocs(collection(db, 'subscriptions', subId, 'messages'));
+         msgSnap.forEach(m => {
+            const mData = m.data();
+            if (mData.fileUrl) {
+               files.push({
+                  id: m.id,
+                  url: mData.fileUrl,
+                  file_name: mData.fileName,
+                  _type: 'subscription_chat',
+                  _sub: subscriptionsMap[subId],
+                  senderRole: mData.senderRole
+               });
+            }
+         });
+      }
+      
+      // 5. Fetch Invoices (Paid only)
+      const invSnap = await getDocs(collection(db, 'invoices'));
+      const paidInvoices = [];
+      invSnap.forEach(d => {
+         const inv = { id: d.id, ...d.data() };
+         const isPaid = inv.status === 'paid' || (inv.advance_paid || 0) > 0 || (inv.paid_amount || 0) > 0;
+         if (isPaid) paidInvoices.push(inv);
+      });
       
       const zip = new JSZip();
       
@@ -79,38 +110,59 @@ export default function AdminBackup() {
       
       const downloadFile = async (fileDoc) => {
         try {
-          const req = requestsMap[fileDoc.request_id] || {};
-          const user = usersMap[fileDoc.client_id] || {};
-          
-          // Determine Year
-          let date = null;
-          if (fileDoc.timestamp) date = new Date(resolveTimestamp(fileDoc));
-          else if (req.created_at) date = new Date(resolveTimestamp(req));
-          else if (user.created_at) date = new Date(resolveTimestamp(user));
-          else date = new Date();
+          let folderPath = '';
+          let filename = safeName(fileDoc.file_name || `file_${fileDoc.id}`);
+
+          let req = {};
+          let user = {};
+          let date = new Date();
+          let subFolder = '';
+          let baseCategory = 'Normal Service Requests';
+          let serviceNameStr = '';
+
+          if (fileDoc._type === 'subscription_chat') {
+             const sub = fileDoc._sub;
+             user = usersMap[sub.client_id] || {};
+             date = sub.created_at ? new Date(resolveTimestamp(sub)) : new Date();
+             subFolder = fileDoc.senderRole === 'admin' ? 'Files Uploaded by Admin' : 'Files Uploaded by Client';
+             baseCategory = 'Subscriptions';
+             serviceNameStr = ` - ${safeName(sub.service_name)}`;
+          } else {
+             req = requestsMap[fileDoc.request_id] || {};
+             user = usersMap[fileDoc.client_id] || {};
+             
+             if (fileDoc.timestamp) date = new Date(resolveTimestamp(fileDoc));
+             else if (req.created_at) date = new Date(resolveTimestamp(req));
+             else if (user.created_at) date = new Date(resolveTimestamp(user));
+             
+             const uploader = fileDoc.uploaded_by || fileDoc.uploadedBy || 'client';
+             subFolder = uploader === 'client' ? 'Files Uploaded by Client' : 'Files Uploaded by Survey Team';
+          }
           
           const year = date.getFullYear().toString();
           
-          // Determine District
           const district = getVal(req.locationDetails, ['district']) || getVal(user.locationDetails, ['district']) || getVal(req.applicationDetails, ['district']) || getVal(user.applicationDetails, ['district']) || 'Unknown District';
+          const mandal = getVal(req.locationDetails, ['mandal']) || getVal(user.locationDetails, ['mandal']) || getVal(req.applicationDetails, ['mandal']) || getVal(user.applicationDetails, ['mandal']) || 'Unknown Mandal';
+          const village = getVal(req.locationDetails, ['village']) || getVal(user.locationDetails, ['village']) || getVal(req.applicationDetails, ['village']) || getVal(user.applicationDetails, ['village']) || 'Unknown Village';
           
-          // Determine Survey Number
-          const surveyNo = getVal(req.applicationDetails, ['survey', 'sy.no', 'sy_no', 'sy no']) || getVal(user.applicationDetails, ['survey', 'sy.no', 'sy_no', 'sy no']) || req.id || 'Unknown Survey No';
+          const surveyNoRaw = getVal(req.applicationDetails, ['survey', 'sy.no', 'sy_no', 'sy no']) || getVal(user.applicationDetails, ['survey', 'sy.no', 'sy_no', 'sy no']);
+          const clientName = user.name || user.fullName || user.displayName || 'Unknown Client';
           
-          // Determine Folder (Client vs Survey Team)
-          const uploader = fileDoc.uploaded_by || fileDoc.uploadedBy || 'client';
-          const subFolder = uploader === 'client' ? 'Files Uploaded by Client' : 'Files Uploaded by Survey Team';
+          let surveyAndClientStr = '';
+          if (surveyNoRaw) {
+             surveyAndClientStr = `${surveyNoRaw} & ${clientName}${serviceNameStr}`;
+          } else {
+             const userId = user.client_id || user.id || user.uid || 'UnknownUser';
+             surveyAndClientStr = `${userId} & ${clientName}${serviceNameStr}`;
+          }
           
-          // Fetch the actual file blob
+          folderPath = `${year}/${baseCategory}/${safeName(district)}/${safeName(mandal)}/${safeName(village)}/${safeName(surveyAndClientStr)}/${subFolder}`;
+          
           const url = fileDoc.url;
           if (url) {
             const res = await fetch(url);
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const blob = await res.blob();
-            
-            const filename = safeName(fileDoc.file_name || `file_${fileDoc.id}`);
-            const folderPath = `${year}/${safeName(district)}/${safeName(surveyNo)}/${subFolder}`;
-            
             zip.folder(folderPath).file(filename, blob);
           }
         } catch (err) {
@@ -127,6 +179,65 @@ export default function AdminBackup() {
         await Promise.all(batch.map(f => downloadFile(f)));
         i += concurrency;
       }
+      
+      // Generate Invoices Text Files
+      setStatusText('Generating invoice files...');
+      paidInvoices.forEach(inv => {
+          let folderPath = '';
+          let req = {};
+          let user = {};
+          let baseCategory = 'Normal Service Requests';
+          let serviceNameStr = '';
+          
+          if (inv.subscription_id) {
+             const sub = subscriptionsMap[inv.subscription_id];
+             if (sub) {
+                 user = usersMap[sub.client_id] || {};
+                 baseCategory = 'Subscriptions';
+                 serviceNameStr = ` - ${safeName(sub.service_name)}`;
+             } else {
+                 user = usersMap[inv.client_id] || {};
+             }
+          } else {
+             req = requestsMap[inv.request_id] || Object.values(requestsMap).find(r => r.client_id === inv.client_id) || {};
+             user = usersMap[inv.client_id] || {};
+          }
+          
+          const date = inv.created_at ? new Date(resolveTimestamp(inv)) : new Date();
+          const year = date.getFullYear().toString();
+          
+          const district = getVal(req.locationDetails, ['district']) || getVal(user.locationDetails, ['district']) || getVal(req.applicationDetails, ['district']) || getVal(user.applicationDetails, ['district']) || 'Unknown District';
+          const mandal = getVal(req.locationDetails, ['mandal']) || getVal(user.locationDetails, ['mandal']) || getVal(req.applicationDetails, ['mandal']) || getVal(user.applicationDetails, ['mandal']) || 'Unknown Mandal';
+          const village = getVal(req.locationDetails, ['village']) || getVal(user.locationDetails, ['village']) || getVal(req.applicationDetails, ['village']) || getVal(user.applicationDetails, ['village']) || 'Unknown Village';
+          
+          const surveyNoRaw = getVal(req.applicationDetails, ['survey', 'sy.no', 'sy_no', 'sy no']) || getVal(user.applicationDetails, ['survey', 'sy.no', 'sy_no', 'sy no']);
+          const clientName = user.name || user.fullName || user.displayName || safeName(inv.client_name || 'Unknown Client');
+          
+          let surveyAndClientStr = '';
+          if (surveyNoRaw) {
+             surveyAndClientStr = `${surveyNoRaw} & ${clientName}${serviceNameStr}`;
+          } else {
+             const userId = user.client_id || user.id || inv.client_id || 'UnknownUser';
+             surveyAndClientStr = `${userId} & ${clientName}${serviceNameStr}`;
+          }
+          
+          folderPath = `${year}/${baseCategory}/${safeName(district)}/${safeName(mandal)}/${safeName(village)}/${safeName(surveyAndClientStr)}/Paid Invoices`;
+          
+          const invoiceText = `INVOICE / RECEIPT\n` +
+            `=================\n` +
+            `Invoice ID: ${inv.id}\n` +
+            `Client: ${inv.client_name}\n` +
+            `Total Amount: Rs ${inv.total_amount || 0}\n` +
+            `Amount Paid: Rs ${inv.paid_amount || inv.advance_paid || 0}\n` +
+            `Balance Due: Rs ${inv.balance_due || 0}\n` +
+            `Status: ${inv.status || 'Paid'}\n` +
+            `Date: ${inv.created_at ? new Date(resolveTimestamp(inv)).toLocaleString() : 'N/A'}\n\n` +
+            `Items:\n` +
+            (inv.items || []).map(item => `- ${item.description} | Qty: ${item.qty} | Rate: ${item.rate}`).join('\n') +
+            `\n`;
+            
+          zip.folder(folderPath).file(`Invoice_${inv.invoice_id || inv.id}.txt`, invoiceText);
+      });
       
       setStatusText('Zipping files... This may take a moment.');
       const zipContent = await zip.generateAsync({ type: 'blob' }, (metadata) => {
@@ -162,7 +273,7 @@ export default function AdminBackup() {
           <div>
             <h2 className="text-lg font-bold text-slate-900">Full Files Backup</h2>
             <p className="text-slate-500 text-sm mt-1">
-              This tool will download all client files across the entire database and organize them into folders by <strong>Year &gt; District &gt; Survey Number</strong>. 
+              This tool will download all client files across the entire database and organize them into folders by <strong>Year &gt; District &gt; Mandal &gt; Village &gt; Survey Number &amp; Client Name</strong>. 
               Each survey folder will contain subfolders for "Files Uploaded by Client" and "Files Uploaded by Survey Team".
             </p>
           </div>

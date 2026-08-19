@@ -123,7 +123,9 @@ export default function AdminLayout() {
                   )}
                 </div>
                 <div className={`min-w-0 transition-all duration-200 ${isCollapsed ? 'lg:hidden' : 'block'}`}>
-                  <p className="text-foreground text-sm font-semibold truncate">{user.name || 'Admin'}</p>
+                  <p className="text-foreground text-sm font-semibold truncate">
+                    {user.name || 'Admin'} {user.client_id ? `(${user.client_id})` : ''}
+                  </p>
                   <span className="inline-flex items-center gap-1 text-xs text-muted-foreground capitalize">
                     {user.role}
                   </span>

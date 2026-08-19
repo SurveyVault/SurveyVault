@@ -25,29 +25,76 @@ import { Capacitor } from '@capacitor/core';
 
 const ADMIN_PHONE = import.meta.env.VITE_ADMIN_PHONE || '9494466849';
 
-// ── Client ID Generator ────────────────────────────────────────────────────
+// ── ID Generators ────────────────────────────────────────────────────────────
 export async function generateClientId() {
   const counterRef = doc(db, 'settings', 'counters');
 
   try {
     const newId = await runTransaction(db, async (transaction) => {
       const counterDoc = await transaction.get(counterRef);
-      let currentSeq = 1000; // Start at 1000
+      let currentSeq = 0; // Start at 0 so next is 1
 
-      if (counterDoc.exists() && counterDoc.data().client_seq) {
-        currentSeq = counterDoc.data().client_seq;
+      if (counterDoc.exists() && counterDoc.data().client_seq_new !== undefined) {
+        currentSeq = counterDoc.data().client_seq_new;
       }
 
       const nextSeq = currentSeq + 1;
-      transaction.set(counterRef, { client_seq: nextSeq }, { merge: true });
+      transaction.set(counterRef, { client_seq_new: nextSeq }, { merge: true });
 
-      return `BLS-${nextSeq}`;
+      return `BLS-${String(nextSeq).padStart(4, '0')}`;
     });
     return newId;
   } catch (error) {
     authError('Failed to generate client ID:', error);
-    // Fallback if transaction fails
-    return `BLS-${Math.floor(1000 + Math.random() * 9000)}`;
+    return `BLS-${String(Math.floor(1 + Math.random() * 9999)).padStart(4, '0')}`;
+  }
+}
+
+export async function generateAdminId() {
+  const counterRef = doc(db, 'settings', 'counters');
+
+  try {
+    const newId = await runTransaction(db, async (transaction) => {
+      const counterDoc = await transaction.get(counterRef);
+      let currentSeq = 0;
+
+      if (counterDoc.exists() && counterDoc.data().admin_seq !== undefined) {
+        currentSeq = counterDoc.data().admin_seq;
+      }
+
+      const nextSeq = currentSeq + 1;
+      transaction.set(counterRef, { admin_seq: nextSeq }, { merge: true });
+
+      return `ADM-${String(nextSeq).padStart(3, '0')}`;
+    });
+    return newId;
+  } catch (error) {
+    authError('Failed to generate admin ID:', error);
+    return `ADM-${String(Math.floor(1 + Math.random() * 999)).padStart(3, '0')}`;
+  }
+}
+
+export async function generateSubAdminId() {
+  const counterRef = doc(db, 'settings', 'counters');
+
+  try {
+    const newId = await runTransaction(db, async (transaction) => {
+      const counterDoc = await transaction.get(counterRef);
+      let currentSeq = 0;
+
+      if (counterDoc.exists() && counterDoc.data().subadmin_seq !== undefined) {
+        currentSeq = counterDoc.data().subadmin_seq;
+      }
+
+      const nextSeq = currentSeq + 1;
+      transaction.set(counterRef, { subadmin_seq: nextSeq }, { merge: true });
+
+      return `SUB-${String(nextSeq).padStart(3, '0')}`;
+    });
+    return newId;
+  } catch (error) {
+    authError('Failed to generate sub-admin ID:', error);
+    return `SUB-${String(Math.floor(1 + Math.random() * 999)).padStart(3, '0')}`;
   }
 }
 
@@ -495,7 +542,7 @@ export async function adminCreateSubAdmin(name, phone) {
 
   const tempUid = `phone_${cleaned}`;
   // Generate a distinct ID for sub-admins, or we can just use the same logic
-  const subAdminId = `SA-${Math.floor(1000 + Math.random() * 9000)}`;
+  const subAdminId = await generateSubAdminId();
   const newReferralCode = await generateUniqueReferralCode(name);
 
   const profileData = buildUserProfile({

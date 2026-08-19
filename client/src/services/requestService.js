@@ -4,6 +4,8 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 
+import { generateInvoiceId } from './invoiceService';
+
 export const createServiceRequest = async ({
   clientId, clientName, client_id, phone,
   serviceType, service_type, message, token_amount,
@@ -14,20 +16,23 @@ export const createServiceRequest = async ({
   const actualServiceType = service_type || serviceType;
   const actualToken = token_amount || 500;
 
-  // Generate Request ID: SV-YYYY-000001
+  // Generate Request ID: REQ-YY-XXX
   const counterRef = doc(db, 'settings', 'counters');
   
   const request_id = await runTransaction(db, async (transaction) => {
     const counterDoc = await transaction.get(counterRef);
+    const fullYear = new Date().getFullYear();
+    const shortYear = String(fullYear).slice(-2);
+    const counterKey = `requestCount_${fullYear}`;
+
     let newCount = 1;
-    if (counterDoc.exists()) {
-      newCount = (counterDoc.data().requestCount || 0) + 1;
-      transaction.update(counterRef, { requestCount: newCount });
+    if (counterDoc.exists() && counterDoc.data()[counterKey] !== undefined) {
+      newCount = counterDoc.data()[counterKey] + 1;
+      transaction.update(counterRef, { [counterKey]: newCount });
     } else {
-      transaction.set(counterRef, { requestCount: newCount }, { merge: true });
+      transaction.set(counterRef, { [counterKey]: newCount }, { merge: true });
     }
-    const year = new Date().getFullYear();
-    return `SV-${year}-${String(newCount).padStart(6, '0')}`;
+    return `REQ-${shortYear}-${String(newCount).padStart(3, '0')}`;
   });
 
   const isExpert = actualServiceType === 'call_experts';
@@ -59,8 +64,12 @@ export const createServiceRequest = async ({
     request_time,
   });
 
+  // Generate Invoice ID
+  const invoice_id = await generateInvoiceId();
+
   // 2. Create the Invoice for Token
   const invRef = await addDoc(collection(db, 'invoices'), {
+    invoice_id,
     request_id,
     client_id: actualClientId,
     client_name: clientName,
@@ -107,14 +116,19 @@ export const createServiceRequest = async ({
 
   // 3. Notify all Admins
   try {
+    const { getDoc, doc } = await import('firebase/firestore');
+    const userDoc = await getDoc(doc(db, 'users', actualClientId));
+    const blsId = userDoc.exists() && userDoc.data().client_id ? userDoc.data().client_id : '';
+    const displayName = blsId ? `${clientName} (${blsId})` : clientName;
+
     const adminSnap = await getDocs(query(collection(db, 'users'), where('role', '==', 'admin')));
     const promises = adminSnap.docs.map(adminDoc => 
       addDoc(collection(db, 'notifications'), {
         userId: adminDoc.id,
         title: isExpert ? 'New Expert Consultation Booking' : 'New Service Request & Payment',
         message: isExpert
-          ? `${clientName} booked an Expert Consultation and paid ₹${actualToken}.`
-          : `${clientName} requested ${actualServiceType} (ID: ${request_id}) and paid ₹${actualToken} token.`,
+          ? `${displayName} booked an Expert Consultation and paid ₹${actualToken}.`
+          : `${displayName} requested ${actualServiceType} (ID: ${request_id}) and paid ₹${actualToken} token.`,
         read: false,
         createdAt: serverTimestamp()
       })

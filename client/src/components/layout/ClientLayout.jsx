@@ -169,7 +169,9 @@ export default function ClientLayout() {
                   )}
                 </div>
                 <div className={`min-w-0 transition-all duration-200 ${isCollapsed ? 'lg:hidden' : 'block'}`}>
-                  <p className="text-foreground text-sm font-semibold truncate">{user.name}</p>
+                  <p className="text-foreground text-sm font-semibold truncate">
+                    {user.name} {user.client_id ? `(${user.client_id})` : ''}
+                  </p>
                   {statusCfg && (
                     <span className={`inline-flex items-center gap-1 text-xs text-muted-foreground`}>
                       <span className={`w-1.5 h-1.5 rounded-full ${statusCfg.dot}`} />
