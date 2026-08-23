@@ -115,8 +115,8 @@ exports.verifyPayment = async (data, context) => {
       
       await userRef.update(userUpdateData);
 
-      // Grant file access on the request if fully paid
-      if (invoiceFullyPaid && inv.request_id) {
+      // Grant file access on the request if fully paid (but not for token invoices)
+      if (invoiceFullyPaid && inv.request_id && !isTokenInvoice) {
         const reqQuery = await admin.firestore().collection('service_requests').where('request_id', '==', inv.request_id).get();
         if (!reqQuery.empty) {
           const batch = admin.firestore().batch();

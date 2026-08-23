@@ -1,100 +1,172 @@
-const { onSchedule } = require('firebase-functions/v2/scheduler');
-const { getFirestore, FieldValue } = require('firebase-admin/firestore');
-const { notifyClient } = require('../utils/notify');
+const functions = require('firebase-functions');
+const admin = require('firebase-admin');
+const { notify, notifyAdmins } = require('../utils/notify');
 
 /**
  * Scheduled function that runs daily at 9:00 AM IST.
- * It checks the 'subscriptions' collection for active subscriptions where
- * next_billing_date <= today. It generates a new invoice for each and updates the next_billing_date.
+ * It iterates through active subscriptions, generating invoices idempotently for due subscriptions,
+ * and sending admin reminders 1 day prior to the visit.
  */
-exports.processSubscriptions = onSchedule(
-  {
-    schedule: '0 9 * * *', // Run every day at 9 AM UTC (approx 2:30 PM IST, wait let's use 'every day 03:30' for 9 AM IST)
-    timeZone: 'Asia/Kolkata', // Specify timezone
-    timeoutSeconds: 300,
-    memory: '256MiB'
-  },
-  async (event) => {
-    const db = getFirestore();
+exports.processSubscriptions = functions.pubsub
+  .schedule('0 9 * * *')
+  .timeZone('Asia/Kolkata')
+  .onRun(async (context) => {
+    const db = admin.firestore();
+    const FieldValue = admin.firestore.FieldValue;
     const now = new Date();
-    const subscriptionsRef = db.collection('subscriptions');
     
-    // Find active subscriptions where next_billing_date is today or earlier
-    const snapshot = await subscriptionsRef
-      .where('status', '==', 'active')
-      .where('next_billing_date', '<=', now)
-      .get();
+    // Calculate "tomorrow" in IST for admin reminders
+    const nowISTString = now.toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
+    const todayIST = new Date(nowISTString);
+    todayIST.setHours(0,0,0,0);
+    
+    const tomorrowIST = new Date(todayIST);
+    tomorrowIST.setDate(tomorrowIST.getDate() + 1);
+
+    const subscriptionsRef = db.collection('subscriptions');
+    const invoicesRef = db.collection('invoices');
+    
+    // Get all active subscriptions
+    const snapshot = await subscriptionsRef.where('status', '==', 'active').get();
 
     if (snapshot.empty) {
-      console.log('No subscriptions due for billing today.');
+      console.log('No active subscriptions to process.');
       return;
     }
 
-    console.log(`Found ${snapshot.size} subscriptions due for billing.`);
-
-    const batch = db.batch();
-    const invoicesRef = db.collection('invoices');
-
-    let processedCount = 0;
+    let processedBillingCount = 0;
+    let processedReminderCount = 0;
 
     for (const doc of snapshot.docs) {
       const sub = doc.data();
+      if (!sub.next_billing_date) continue;
+
+      const nextBillingDate = sub.next_billing_date.toDate();
       
-      // Calculate next billing date (add 1 month)
-      const nextDate = new Date(sub.next_billing_date.toDate());
-      nextDate.setMonth(nextDate.getMonth() + 1);
+      const nextBillingDateISTString = nextBillingDate.toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
+      const nextBillingDateIST = new Date(nextBillingDateISTString);
+      nextBillingDateIST.setHours(0,0,0,0);
 
-      // Create a new invoice
-      const newInvoiceRef = invoicesRef.doc();
-      const invoiceData = {
-        invoice_number: `INV-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        client_id: sub.client_id,
-        client_name: sub.client_name || 'Client',
-        client_phone: sub.client_phone || '',
-        title: `${sub.service_name} (Subscription Fee)`,
-        description: `Monthly payment for ${sub.service_name}. Due Date: ${now.toLocaleDateString('en-IN')}`,
-        service_id: sub.service_id || '',
-        subscription_id: doc.id,
-        items: [
-          {
-            description: `${sub.service_name} - Monthly Fee`,
-            amount: sub.amount
+      // --- Feature 1: Process Billing if Due ---
+      if (nextBillingDate <= now) {
+        // Construct deterministic cycle ID (e.g., sub123_2026-09-01)
+        const cycleDateStr = nextBillingDateIST.getFullYear() + '-' + String(nextBillingDateIST.getMonth() + 1).padStart(2, '0') + '-' + String(nextBillingDateIST.getDate()).padStart(2, '0');
+        const cycleId = `${doc.id}_${cycleDateStr}`;
+        const newInvoiceRef = invoicesRef.doc(cycleId);
+        
+        try {
+          const newlyCreatedInvoice = await db.runTransaction(async (transaction) => {
+            // Check if invoice for this cycle already exists
+            const invoiceDoc = await transaction.get(newInvoiceRef);
+            if (invoiceDoc.exists) {
+              return false; // Idempotent: already generated for this cycle
+            }
+
+            // Calculate next billing date safely (add 1 month, handle month-end)
+            const nextDate = new Date(nextBillingDate);
+            const currentMonth = nextDate.getMonth();
+            nextDate.setMonth(currentMonth + 1);
+            if (nextDate.getMonth() !== (currentMonth + 1) % 12) {
+              nextDate.setDate(0); // If day overflowed, move back to last day of intended month
+            }
+
+            // Construct authoritative invoice schema
+            const invoiceData = {
+              client_id: sub.client_id,
+              client_name: sub.client_name || 'Client',
+              client_phone: sub.client_phone || '',
+              client_address: sub.land_details || '',
+              subscription_id: doc.id,
+              billing_cycle_id: cycleId,
+              items: [
+                {
+                  id: Date.now(),
+                  description: `Subscription Fee: ${sub.service_name}`,
+                  hsn: '9983',
+                  qty: 1,
+                  rate: sub.amount,
+                  per: 'Month'
+                }
+              ],
+              invoice_type: 'final',
+              payment_stage: 'full',
+              taxable_amount: sub.amount,
+              cgst_percent: 0,
+              sgst_percent: 0,
+              cgst_amount: 0,
+              sgst_amount: 0,
+              round_off: 0,
+              total_amount: sub.amount,
+              balance_due: sub.amount,
+              advance_paid: 0,
+              paid_amount: 0,
+              payment_status: 'unpaid',
+              status: 'pending',
+              notes: `Recurring subscription payment for ${sub.service_name}. Due Date: ${now.toLocaleDateString('en-IN')}`,
+              created_at: FieldValue.serverTimestamp(),
+            };
+
+            // Atomically create invoice and advance billing date
+            transaction.set(newInvoiceRef, invoiceData);
+            transaction.update(doc.ref, {
+              next_billing_date: nextDate,
+              last_billed_date: FieldValue.serverTimestamp(),
+              updated_at: FieldValue.serverTimestamp()
+            });
+            
+            processedBillingCount++;
+            return true;
+          });
+          
+          if (newlyCreatedInvoice) {
+            await notify(db, {
+              userIds: sub.client_id,
+              title: 'Monthly Subscription Invoice Generated',
+              message: `Your monthly invoice for ${sub.service_name} (₹${sub.amount}) is ready. Please tap here to pay.`,
+              link: '/client/dashboard'
+            });
           }
-        ],
-        subtotal: sub.amount,
-        tax_amount: sub.tax_amount || 0,
-        total_amount: sub.amount + (sub.tax_amount || 0),
-        status: 'pending',
-        issue_date: FieldValue.serverTimestamp(),
-        due_date: FieldValue.serverTimestamp(), // could add a few days
-        created_at: FieldValue.serverTimestamp(),
-        is_subscription: true
-      };
-
-      batch.set(newInvoiceRef, invoiceData);
-
-      // Update the subscription's next_billing_date and last_billed_date
-      batch.update(doc.ref, {
-        next_billing_date: nextDate,
-        last_billed_date: FieldValue.serverTimestamp(),
-        updated_at: FieldValue.serverTimestamp()
-      });
-
-      // Send a notification to the client
-      try {
-        await notifyClient(sub.client_id, {
-          title: 'Monthly Subscription Invoice Generated',
-          body: `Your monthly invoice for ${sub.service_name} (₹${invoiceData.total_amount}) is ready. Please tap here to pay.`,
-          path: '/client/dashboard'
-        });
-      } catch (err) {
-        console.error(`Failed to notify client ${sub.client_id}`, err);
+        } catch (err) {
+          console.error(`Failed to process billing for subscription ${doc.id}:`, err);
+        }
       }
 
-      processedCount++;
+      // --- Feature 2: Admin Reminder (1 Day Prior) ---
+      if (nextBillingDateIST.getTime() === tomorrowIST.getTime()) {
+        const reminderCycleStr = tomorrowIST.getFullYear() + '-' + String(tomorrowIST.getMonth() + 1).padStart(2, '0') + '-' + String(tomorrowIST.getDate()).padStart(2, '0');
+        const reminderId = `${doc.id}_${reminderCycleStr}_admin_reminder`;
+
+        try {
+          const newlySentReminder = await db.runTransaction(async (transaction) => {
+            const currentSubDoc = await transaction.get(doc.ref);
+            const currentSub = currentSubDoc.data();
+            
+            // Check if reminder for this specific cycle was already sent
+            if (currentSub.last_admin_reminder_date === reminderId) {
+              return false; 
+            }
+
+            transaction.update(doc.ref, {
+              last_admin_reminder_date: reminderId
+            });
+            
+            processedReminderCount++;
+            return true;
+          });
+          
+          if (newlySentReminder) {
+             await notifyAdmins(db, {
+               title: 'Subscription Visit Tomorrow',
+               message: `Reminder: Subscription Visit tomorrow for ${sub.client_name || 'Client'}.\nService: ${sub.service_name}\nLand: ${sub.land_details || 'N/A'}.`,
+               link: '/admin/subscriptions'
+             });
+          }
+        } catch (err) {
+          console.error(`Failed to process admin reminder for subscription ${doc.id}:`, err);
+        }
+      }
     }
 
-    await batch.commit();
-    console.log(`Successfully processed ${processedCount} subscriptions.`);
-  }
-);
+    console.log(`Successfully processed ${processedBillingCount} billings and sent ${processedReminderCount} reminders.`);
+    return null;
+  });

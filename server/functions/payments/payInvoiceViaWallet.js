@@ -75,7 +75,8 @@ exports.payInvoiceViaWallet = async (data, context) => {
 
       // Cashback is applied to all payments (except call experts)
       if (!isCallExperts) {
-        if (isTokenPayment) {
+        // Give cashback only once per invoice (if not already given)
+        if (isTokenPayment || (inv.wallet_cashback || 0) > 0) {
           appliedDiscountPercent = 0;
           discountAmount = 0;
         } else {
@@ -126,8 +127,8 @@ exports.payInvoiceViaWallet = async (data, context) => {
         updated_at: FieldValue.serverTimestamp()
       });
 
-      // Grant file access on the request if fully paid
-      if (invoiceFullyPaid && serviceReqRef) {
+      // Grant file access on the request if fully paid (but not for token payments)
+      if (invoiceFullyPaid && serviceReqRef && !isAdvance) {
         transaction.update(serviceReqRef, { file_access_granted: true });
       }
 

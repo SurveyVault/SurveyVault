@@ -14,18 +14,25 @@ exports.onInvoiceCreate = functions.firestore
       if (!userDoc.exists) return null;
       
       const userData = userDoc.data();
-      const requestNumber = invoiceData.request_id || invoiceData.request_number || 'Unknown';
+      const isSubscription = !!invoiceData.subscription_id;
+      const itemName = invoiceData.items && invoiceData.items.length > 0 ? invoiceData.items[0].description : '';
+      
+      let serviceLabel = invoiceData.request_id || invoiceData.request_number || 'Unknown';
+      if (isSubscription) {
+          serviceLabel = itemName.replace('Subscription Fee: ', '') || 'Subscription Package';
+      }
+      
       const firstName = userData.name ? userData.name.split(' ')[0] : 'Client';
 
       const db = admin.firestore();
       await notify(db, {
         userIds: [invoiceData.client_id],
-        title: `New Invoice Generated - ${requestNumber}`,
+        title: `New Invoice Generated - ${serviceLabel}`,
         message: `A new invoice for ₹${invoiceData.total_amount} has been generated.`,
         type: 'invoice_generated',
-        link: '/payments',
+        link: '/client/dashboard',
         sendEmail: true,
-        htmlContent: invoiceGeneratedTemplate(requestNumber, invoiceData.total_amount, firstName)
+        htmlContent: invoiceGeneratedTemplate(serviceLabel, invoiceData.total_amount, firstName, isSubscription)
       });
       
       return null;

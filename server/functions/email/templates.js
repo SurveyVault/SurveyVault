@@ -110,12 +110,12 @@ exports.accountActivatedTemplate = () => {
   );
 };
 
-exports.invoiceGeneratedTemplate = (requestNumber, amount, clientName) => {
+exports.invoiceGeneratedTemplate = (serviceLabel, amount, clientName, isSubscription = false) => {
   return baseTemplate(
     'New Invoice Generated',
     `
     <p>Dear ${clientName ? `<span class="highlight">${clientName}</span>` : 'Client'},</p>
-    <p>A new invoice has been generated for your Service Request <span class="highlight">${requestNumber}</span>.</p>
+    <p>A new invoice has been generated for your ${isSubscription ? 'Subscription' : 'Service Request'} <span class="highlight">${serviceLabel}</span>.</p>
     <p><strong>Amount Due:</strong> <span class="highlight">₹${amount}</span></p>
     <p>Please log in to your dashboard to view the full invoice and complete the payment.</p>
     <a href="https://thesurveyvault.com/client/invoice" class="btn">Pay Invoice</a>
