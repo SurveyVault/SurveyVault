@@ -13,50 +13,48 @@ function OfferModal({ offer, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+      className="fixed inset-0 z-[999] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
       onClick={onClose}>
       <div
-        className="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200"
+        className="relative w-full max-w-2xl bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}>
 
-        {/* Banner image */}
-        <div className="relative w-full h-52 sm:h-64 bg-slate-100">
+        {/* Close button */}
+        <button
+          onClick={onClose}
+          className="absolute top-3 right-3 z-10 w-10 h-10 bg-black/50 hover:bg-black/80 text-white rounded-full flex items-center justify-center transition-all">
+          <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+
+        {/* Scrollable image container */}
+        <div className="overflow-auto flex-1 bg-slate-100 flex justify-center items-start">
           <img
             src={offer.image_url}
             alt={offer.title || 'Offer'}
-            className="w-full h-full object-cover"
+            className="w-full h-auto object-contain"
             loading="lazy"
+            style={{ maxWidth: '100%' }}
           />
-          {/* Gradient overlay */}
-          <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
-
-          {/* Close button */}
-          <button
-            onClick={onClose}
-            className="absolute top-3 right-3 w-9 h-9 bg-black/40 backdrop-blur-sm hover:bg-black/60 text-white rounded-full flex items-center justify-center transition-all">
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
         </div>
 
         {/* Content */}
-        <div className="p-6">
-          {offer.title && (
-            <h2 className="text-xl font-bold text-slate-900 mb-2 leading-tight"
-              style={{ fontFamily: "'Sora', sans-serif" }}>
-              {offer.title}
-            </h2>
-          )}
-          {offer.description && (
-            <p className="text-slate-600 text-sm leading-relaxed">
-              {offer.description}
-            </p>
-          )}
-          {!offer.title && !offer.description && (
-            <p className="text-slate-500 text-sm text-center py-2">Bharat Land Surveyors — Special Offer</p>
-          )}
-        </div>
+        {(offer.title || offer.description) && (
+          <div className="p-5 border-t border-slate-100 bg-white">
+            {offer.title && (
+              <h2 className="text-xl font-bold text-slate-900 mb-1 leading-tight"
+                style={{ fontFamily: "'Sora', sans-serif" }}>
+                {offer.title}
+              </h2>
+            )}
+            {offer.description && (
+              <p className="text-slate-600 text-sm leading-relaxed">
+                {offer.description}
+              </p>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -79,10 +77,9 @@ export default function OfferSlider() {
   const [selectedOffer, setSelectedOffer] = useState(null);
   const dragStart                 = useRef(null);
   const timerRef                  = useRef(null);
+  const hasPoppedUpRef            = useRef(false);
 
-  // Real-time active offers — query for BOTH field names for compatibility
-  // (Offers.jsx was saving `active: true` but query was `is_active == true`)
-  // Fixed: now query is_active (canonical) and Offers.jsx will save is_active
+  // Real-time active offers
   useEffect(() => {
     const q = query(
       collection(db, 'offers'),
@@ -90,7 +87,6 @@ export default function OfferSlider() {
     );
     const unsub = onSnapshot(q, (snap) => {
       const docs = snap.docs.map((d) => ({ offer_id: d.id, id: d.id, ...d.data() }));
-      // Sort newest-first client-side (avoids composite index requirement)
       docs.sort((a, b) => {
         const tA = a.created_at?.toMillis?.() ?? 0;
         const tB = b.created_at?.toMillis?.() ?? 0;
@@ -102,21 +98,25 @@ export default function OfferSlider() {
     return unsub;
   }, []);
 
-  // ── Automatic Popup Logic (Once per session per banner) ─────────────────
+  // ── Automatic Popup Logic (Rotate through banners on mount) ─────────────────
   useEffect(() => {
-    if (loading || !offers.length) return;
+    if (loading || !offers.length || hasPoppedUpRef.current) return;
     
     try {
-      const shownKey = 'sv_shown_banners';
-      let shownIds = JSON.parse(sessionStorage.getItem(shownKey) || '[]');
+      const lastIndexKey = 'sv_last_banner_index';
+      let lastIndex = parseInt(localStorage.getItem(lastIndexKey) || '-1', 10);
+      let nextIndex = lastIndex + 1;
       
-      const unshownOffer = offers.find(o => !shownIds.includes(o.id));
+      if (nextIndex >= offers.length) {
+        nextIndex = 0;
+      }
       
-      if (unshownOffer) {
-        setSelectedOffer(unshownOffer);
+      const offerToShow = offers[nextIndex];
+      if (offerToShow) {
+        setSelectedOffer(offerToShow);
         setPaused(true);
-        shownIds.push(unshownOffer.id);
-        sessionStorage.setItem(shownKey, JSON.stringify(shownIds));
+        localStorage.setItem(lastIndexKey, nextIndex.toString());
+        hasPoppedUpRef.current = true;
       }
     } catch (e) {
       console.warn('Error handling automatic banner popup', e);

@@ -529,29 +529,11 @@ export default function AdminPayments() {
         )}
         {activeTab === 'custom_requests' && (
           <div className="max-w-4xl">
-             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm mb-6">
-                <h3 className="text-sm font-bold text-slate-800 uppercase tracking-wider mb-4">Select Client (Optional)</h3>
-                <div className="flex gap-4 items-center">
-                  <select 
-                    value={selectedInvoiceClient}
-                    onChange={(e) => setSelectedInvoiceClient(e.target.value)}
-                    className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-amber-500 outline-none"
-                  >
-                    <option value="">-- New/Unregistered Client --</option>
-                    {Object.values(users)
-                      .filter(u => u.role === 'client')
-                      .sort((a,b) => (a.name || '').localeCompare(b.name || ''))
-                      .map(u => (
-                         <option key={u.id} value={u.id}>{u.name} ({u.phone})</option>
-                    ))}
-                  </select>
-                </div>
-             </div>
              <InvoiceGenerator 
-               clientId={selectedInvoiceClient || customClientId} 
-               clientName={selectedInvoiceClient && users[selectedInvoiceClient] ? users[selectedInvoiceClient].name : ""} 
-               clientPhone={selectedInvoiceClient && users[selectedInvoiceClient] ? users[selectedInvoiceClient].phone : ""} 
-               clientAddress={selectedInvoiceClient && users[selectedInvoiceClient] ? extractAddress(users[selectedInvoiceClient]) : ""}
+               clientId={customClientId} 
+               clientName="" 
+               clientPhone="" 
+               clientAddress=""
                onCreated={() => {
                   alert('Custom payment request created successfully!');
                   setCustomClientId(`CUSTOM_${Date.now()}`);

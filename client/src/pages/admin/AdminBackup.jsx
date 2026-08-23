@@ -3,30 +3,131 @@ import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '../../services/firebase';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
-import { Download, Loader2, HardDrive, AlertTriangle } from 'lucide-react';
+import { Download, Loader2, HardDrive, AlertTriangle, Calendar, FileText, Users } from 'lucide-react';
 import Button from '../../components/common/Button';
 import { resolveTimestamp } from '../../utils/helpers';
+
+const MONTHS = [
+  { value: 'all', label: 'All Months' },
+  { value: '0', label: 'January' },
+  { value: '1', label: 'February' },
+  { value: '2', label: 'March' },
+  { value: '3', label: 'April' },
+  { value: '4', label: 'May' },
+  { value: '5', label: 'June' },
+  { value: '6', label: 'July' },
+  { value: '7', label: 'August' },
+  { value: '8', label: 'September' },
+  { value: '9', label: 'October' },
+  { value: '10', label: 'November' },
+  { value: '11', label: 'December' }
+];
+
+const currentYear = new Date().getFullYear();
+const YEARS = [
+  { value: 'all', label: 'All Years' },
+  ...Array.from({length: 10}, (_, i) => ({ value: String(currentYear - i), label: String(currentYear - i) }))
+];
 
 export default function AdminBackup() {
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [statusText, setStatusText] = useState('');
-  const [stats, setStats] = useState({ users: 0, requests: 0, files: 0 });
+  
+  const [dataLoaded, setDataLoaded] = useState(false);
+  const [allData, setAllData] = useState({ users: {}, requests: {}, files: [], subscriptions: {}, subFiles: [], invoices: [] });
+  const [filteredStats, setFilteredStats] = useState({ users: 0, requests: 0, normalFiles: 0, subFiles: 0, subscriptions: 0 });
+
+  const [selectedMonth, setSelectedMonth] = useState('all');
+  const [selectedYear, setSelectedYear] = useState('all');
 
   useEffect(() => {
-    // Quick fetch for stats
-    const fetchStats = async () => {
+    const fetchEverything = async () => {
       try {
-        const uSnap = await getDocs(query(collection(db, 'users'), where('role', '==', 'client')));
-        const rSnap = await getDocs(collection(db, 'service_requests'));
-        const fSnap = await getDocs(collection(db, 'files'));
-        setStats({ users: uSnap.size, requests: rSnap.size, files: fSnap.size });
+        const [uSnap, rSnap, fSnap, sSnap, iSnap] = await Promise.all([
+          getDocs(query(collection(db, 'users'), where('role', '==', 'client'))),
+          getDocs(collection(db, 'service_requests')),
+          getDocs(collection(db, 'files')),
+          getDocs(collection(db, 'subscriptions')),
+          getDocs(collection(db, 'invoices'))
+        ]);
+        
+        const users = {}; uSnap.forEach(d => users[d.id] = d.data());
+        const requests = {}; rSnap.forEach(d => requests[d.id] = d.data());
+        const files = []; fSnap.forEach(d => files.push({ id: d.id, ...d.data() }));
+        const subscriptions = {}; sSnap.forEach(d => subscriptions[d.id] = { id: d.id, ...d.data() });
+        const invoices = []; iSnap.forEach(d => invoices.push({ id: d.id, ...d.data() }));
+
+        const subFiles = [];
+        const subIds = Object.keys(subscriptions);
+        for (let i = 0; i < subIds.length; i += 10) {
+           const batch = subIds.slice(i, i + 10);
+           await Promise.all(batch.map(async (subId) => {
+              const mSnap = await getDocs(collection(db, 'subscriptions', subId, 'messages'));
+              mSnap.forEach(m => {
+                 const d = m.data();
+                 if (d.fileUrl) {
+                    subFiles.push({ id: m.id, _sub: subscriptions[subId], ...d });
+                 }
+              });
+           }));
+        }
+
+        setAllData({ users, requests, files, subscriptions, subFiles, invoices });
+        setDataLoaded(true);
       } catch (err) {
-        console.error(err);
+        console.error("Failed to load initial data", err);
       }
     };
-    fetchStats();
+    fetchEverything();
   }, []);
+
+  useEffect(() => {
+    if (!dataLoaded) return;
+
+    let normalFilesCount = 0;
+    let subFilesCount = 0;
+
+    const { users, requests, files, subscriptions, subFiles } = allData;
+
+    files.forEach(f => {
+       const req = requests[f.request_id] || {};
+       const user = users[f.client_id] || {};
+       let date = new Date();
+       if (f.timestamp) date = new Date(resolveTimestamp(f));
+       else if (req.created_at) date = new Date(resolveTimestamp(req));
+       else if (user.created_at) date = new Date(resolveTimestamp(user));
+
+       const fileYear = date.getFullYear().toString();
+       const fileMonth = date.getMonth().toString();
+
+       if ((selectedYear === 'all' || fileYear === selectedYear) &&
+           (selectedMonth === 'all' || fileMonth === selectedMonth)) {
+           normalFilesCount++;
+       }
+    });
+
+    subFiles.forEach(sf => {
+       const sub = sf._sub || {};
+       let date = sub.created_at ? new Date(resolveTimestamp(sub)) : new Date();
+       const fileYear = date.getFullYear().toString();
+       const fileMonth = date.getMonth().toString();
+
+       if ((selectedYear === 'all' || fileYear === selectedYear) &&
+           (selectedMonth === 'all' || fileMonth === selectedMonth)) {
+           subFilesCount++;
+       }
+    });
+
+    setFilteredStats({
+      users: Object.keys(users).length,
+      requests: Object.keys(requests).length,
+      subscriptions: Object.keys(subscriptions).length,
+      normalFiles: normalFilesCount,
+      subFiles: subFilesCount
+    });
+
+  }, [allData, dataLoaded, selectedMonth, selectedYear]);
 
   const safeName = (name) => {
     if (!name) return 'Unknown';
@@ -41,70 +142,115 @@ export default function AdminBackup() {
     return null;
   };
 
-  const handleGenerateBackup = async () => {
-    if (!window.confirm("Generating a full backup may take several minutes and consume significant memory/bandwidth depending on the number of files. Continue?")) {
+  const handleGenerateBackup = async (backupType) => {
+    const isNormal = backupType === 'normal';
+    const isSub = backupType === 'subscriptions';
+
+    let dateMsg = "All Time";
+    if (selectedYear !== 'all') {
+      dateMsg = selectedYear;
+      if (selectedMonth !== 'all') {
+        dateMsg = MONTHS.find(m => m.value === selectedMonth)?.label + ' ' + dateMsg;
+      }
+    }
+
+    if (!window.confirm(`Generating a ${isSub ? 'Subscriptions' : 'Normal Services'} backup for ${dateMsg} may take several minutes. Continue?`)) {
       return;
     }
     
     setLoading(true);
     setProgress(0);
-    setStatusText('Fetching database records...');
+    setStatusText('Preparing files...');
     
     try {
-      // 1. Fetch Users
-      const uSnap = await getDocs(query(collection(db, 'users'), where('role', '==', 'client')));
-      const usersMap = {};
-      uSnap.forEach(d => { usersMap[d.id] = d.data(); });
+      const { users, requests, files, subscriptions, subFiles, invoices } = allData;
       
-      // 2. Fetch Requests
-      const rSnap = await getDocs(collection(db, 'service_requests'));
-      const requestsMap = {};
-      rSnap.forEach(d => { requestsMap[d.id] = { id: d.id, ...d.data() }; });
-      
-      // 3. Fetch Files
-      const fSnap = await getDocs(collection(db, 'files'));
-      const files = [];
-      fSnap.forEach(d => files.push({ id: d.id, ...d.data(), _type: 'regular' }));
-      
-      // 4. Fetch Subscriptions and Chats
-      const subsSnap = await getDocs(collection(db, 'subscriptions'));
-      const subscriptionsMap = {};
-      subsSnap.forEach(d => { subscriptionsMap[d.id] = { id: d.id, ...d.data() }; });
-      
-      for (const subId of Object.keys(subscriptionsMap)) {
-         const msgSnap = await getDocs(collection(db, 'subscriptions', subId, 'messages'));
-         msgSnap.forEach(m => {
-            const mData = m.data();
-            if (mData.fileUrl) {
-               files.push({
-                  id: m.id,
-                  url: mData.fileUrl,
-                  file_name: mData.fileName,
-                  _type: 'subscription_chat',
-                  _sub: subscriptionsMap[subId],
-                  senderRole: mData.senderRole
-               });
-            }
-         });
+      const backupFiles = [];
+      const paidInvoices = [];
+
+      if (isNormal) {
+          files.forEach(d => {
+             const fileData = { ...d, _type: 'regular' };
+             const req = requests[fileData.request_id] || {};
+             const user = users[fileData.client_id] || {};
+             
+             let date = new Date();
+             if (fileData.timestamp) date = new Date(resolveTimestamp(fileData));
+             else if (req.created_at) date = new Date(resolveTimestamp(req));
+             else if (user.created_at) date = new Date(resolveTimestamp(user));
+             
+             const fileYear = date.getFullYear().toString();
+             const fileMonth = date.getMonth().toString();
+
+             if ((selectedYear === 'all' || fileYear === selectedYear) &&
+                 (selectedMonth === 'all' || fileMonth === selectedMonth)) {
+                 backupFiles.push(fileData);
+             }
+          });
+
+          invoices.forEach(inv => {
+             const isPaid = inv.status === 'paid' || (inv.advance_paid || 0) > 0 || (inv.paid_amount || 0) > 0;
+             if (isPaid && !inv.subscription_id) {
+                 const date = inv.created_at ? new Date(resolveTimestamp(inv)) : new Date();
+                 const fileYear = date.getFullYear().toString();
+                 const fileMonth = date.getMonth().toString();
+                 if ((selectedYear === 'all' || fileYear === selectedYear) &&
+                     (selectedMonth === 'all' || fileMonth === selectedMonth)) {
+                     paidInvoices.push(inv);
+                 }
+             }
+          });
+      }
+
+      if (isSub) {
+          subFiles.forEach(d => {
+             const sub = d._sub;
+             let date = sub.created_at ? new Date(resolveTimestamp(sub)) : new Date();
+             
+             const fileYear = date.getFullYear().toString();
+             const fileMonth = date.getMonth().toString();
+
+             if ((selectedYear === 'all' || fileYear === selectedYear) &&
+                 (selectedMonth === 'all' || fileMonth === selectedMonth)) {
+                 
+                 backupFiles.push({
+                    id: d.id,
+                    url: d.fileUrl,
+                    file_name: d.fileName,
+                    _type: 'subscription_chat',
+                    _sub: sub,
+                    senderRole: d.senderRole
+                 });
+             }
+          });
+
+          invoices.forEach(inv => {
+             const isPaid = inv.status === 'paid' || (inv.advance_paid || 0) > 0 || (inv.paid_amount || 0) > 0;
+             if (isPaid && inv.subscription_id) {
+                 const date = inv.created_at ? new Date(resolveTimestamp(inv)) : new Date();
+                 const fileYear = date.getFullYear().toString();
+                 const fileMonth = date.getMonth().toString();
+                 if ((selectedYear === 'all' || fileYear === selectedYear) &&
+                     (selectedMonth === 'all' || fileMonth === selectedMonth)) {
+                     paidInvoices.push(inv);
+                 }
+             }
+          });
+      }
+
+      if (backupFiles.length === 0 && paidInvoices.length === 0) {
+          alert('No files or invoices found for the selected filters.');
+          setStatusText('');
+          setLoading(false);
+          return;
       }
       
-      // 5. Fetch Invoices (Paid only)
-      const invSnap = await getDocs(collection(db, 'invoices'));
-      const paidInvoices = [];
-      invSnap.forEach(d => {
-         const inv = { id: d.id, ...d.data() };
-         const isPaid = inv.status === 'paid' || (inv.advance_paid || 0) > 0 || (inv.paid_amount || 0) > 0;
-         if (isPaid) paidInvoices.push(inv);
-      });
-      
       const zip = new JSZip();
-      
       let processed = 0;
-      const totalFiles = files.length;
+      const totalFiles = backupFiles.length;
       
       setStatusText(`Downloading ${totalFiles} files...`);
 
-      // Using a concurrency limit to avoid overwhelming the browser
       const concurrency = 5;
       let i = 0;
       
@@ -117,19 +263,18 @@ export default function AdminBackup() {
           let user = {};
           let date = new Date();
           let subFolder = '';
-          let baseCategory = 'Normal Service Requests';
+          let baseCategory = isSub ? 'Subscriptions' : 'Normal Service Requests';
           let serviceNameStr = '';
 
           if (fileDoc._type === 'subscription_chat') {
              const sub = fileDoc._sub;
-             user = usersMap[sub.client_id] || {};
+             user = users[sub.client_id] || {};
              date = sub.created_at ? new Date(resolveTimestamp(sub)) : new Date();
              subFolder = fileDoc.senderRole === 'admin' ? 'Files Uploaded by Admin' : 'Files Uploaded by Client';
-             baseCategory = 'Subscriptions';
              serviceNameStr = ` - ${safeName(sub.service_name)}`;
           } else {
-             req = requestsMap[fileDoc.request_id] || {};
-             user = usersMap[fileDoc.client_id] || {};
+             req = requests[fileDoc.request_id] || {};
+             user = users[fileDoc.client_id] || {};
              
              if (fileDoc.timestamp) date = new Date(resolveTimestamp(fileDoc));
              else if (req.created_at) date = new Date(resolveTimestamp(req));
@@ -140,6 +285,7 @@ export default function AdminBackup() {
           }
           
           const year = date.getFullYear().toString();
+          const month = String(date.getMonth() + 1).padStart(2, '0');
           
           const district = getVal(req.locationDetails, ['district']) || getVal(user.locationDetails, ['district']) || getVal(req.applicationDetails, ['district']) || getVal(user.applicationDetails, ['district']) || 'Unknown District';
           const mandal = getVal(req.locationDetails, ['mandal']) || getVal(user.locationDetails, ['mandal']) || getVal(req.applicationDetails, ['mandal']) || getVal(user.applicationDetails, ['mandal']) || 'Unknown Mandal';
@@ -156,7 +302,7 @@ export default function AdminBackup() {
              surveyAndClientStr = `${userId} & ${clientName}${serviceNameStr}`;
           }
           
-          folderPath = `${year}/${baseCategory}/${safeName(district)}/${safeName(mandal)}/${safeName(village)}/${safeName(surveyAndClientStr)}/${subFolder}`;
+          folderPath = `${year}/${month}/${baseCategory}/${safeName(district)}/${safeName(mandal)}/${safeName(village)}/${safeName(surveyAndClientStr)}/${subFolder}`;
           
           const url = fileDoc.url;
           if (url) {
@@ -173,38 +319,36 @@ export default function AdminBackup() {
         }
       };
 
-      // Process in batches
-      while (i < files.length) {
-        const batch = files.slice(i, i + concurrency);
+      while (i < backupFiles.length) {
+        const batch = backupFiles.slice(i, i + concurrency);
         await Promise.all(batch.map(f => downloadFile(f)));
         i += concurrency;
       }
       
-      // Generate Invoices Text Files
       setStatusText('Generating invoice files...');
       paidInvoices.forEach(inv => {
           let folderPath = '';
           let req = {};
           let user = {};
-          let baseCategory = 'Normal Service Requests';
+          let baseCategory = isSub ? 'Subscriptions' : 'Normal Service Requests';
           let serviceNameStr = '';
           
           if (inv.subscription_id) {
-             const sub = subscriptionsMap[inv.subscription_id];
+             const sub = subscriptions[inv.subscription_id];
              if (sub) {
-                 user = usersMap[sub.client_id] || {};
-                 baseCategory = 'Subscriptions';
+                 user = users[sub.client_id] || {};
                  serviceNameStr = ` - ${safeName(sub.service_name)}`;
              } else {
-                 user = usersMap[inv.client_id] || {};
+                 user = users[inv.client_id] || {};
              }
           } else {
-             req = requestsMap[inv.request_id] || Object.values(requestsMap).find(r => r.client_id === inv.client_id) || {};
-             user = usersMap[inv.client_id] || {};
+             req = requests[inv.request_id] || Object.values(requests).find(r => r.client_id === inv.client_id) || {};
+             user = users[inv.client_id] || {};
           }
           
           const date = inv.created_at ? new Date(resolveTimestamp(inv)) : new Date();
           const year = date.getFullYear().toString();
+          const month = String(date.getMonth() + 1).padStart(2, '0');
           
           const district = getVal(req.locationDetails, ['district']) || getVal(user.locationDetails, ['district']) || getVal(req.applicationDetails, ['district']) || getVal(user.applicationDetails, ['district']) || 'Unknown District';
           const mandal = getVal(req.locationDetails, ['mandal']) || getVal(user.locationDetails, ['mandal']) || getVal(req.applicationDetails, ['mandal']) || getVal(user.applicationDetails, ['mandal']) || 'Unknown Mandal';
@@ -221,7 +365,7 @@ export default function AdminBackup() {
              surveyAndClientStr = `${userId} & ${clientName}${serviceNameStr}`;
           }
           
-          folderPath = `${year}/${baseCategory}/${safeName(district)}/${safeName(mandal)}/${safeName(village)}/${safeName(surveyAndClientStr)}/Paid Invoices`;
+          folderPath = `${year}/${month}/${baseCategory}/${safeName(district)}/${safeName(mandal)}/${safeName(village)}/${safeName(surveyAndClientStr)}/Paid Invoices`;
           
           const invoiceText = `INVOICE / RECEIPT\n` +
             `=================\n` +
@@ -244,8 +388,10 @@ export default function AdminBackup() {
         setStatusText(`Zipping... ${Math.round(metadata.percent)}%`);
       });
       
+      const typeStr = isSub ? 'Subscriptions' : 'Normal';
+      const safeDateMsg = dateMsg.replace(/ /g, '_');
       setStatusText('Saving file...');
-      saveAs(zipContent, `SurveyVault_Backup_${new Date().toISOString().split('T')[0]}.zip`);
+      saveAs(zipContent, `SurveyVault_${typeStr}_Backup_${safeDateMsg}.zip`);
       setStatusText('Backup completed successfully!');
       setTimeout(() => setStatusText(''), 3000);
       
@@ -262,7 +408,7 @@ export default function AdminBackup() {
     <div className="p-4 lg:p-8 max-w-4xl mx-auto space-y-6">
       <div>
         <h1 className="text-2xl font-black text-slate-900 tracking-tight">System Backup</h1>
-        <p className="text-slate-500 text-sm font-bold uppercase tracking-widest mt-1">Download All Client Files</p>
+        <p className="text-slate-500 text-sm font-bold uppercase tracking-widest mt-1">Download Client Files & Invoices</p>
       </div>
 
       <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm">
@@ -271,57 +417,100 @@ export default function AdminBackup() {
             <HardDrive size={24} />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Full Files Backup</h2>
+            <h2 className="text-lg font-bold text-slate-900">Custom Files Backup</h2>
             <p className="text-slate-500 text-sm mt-1">
-              This tool will download all client files across the entire database and organize them into folders by <strong>Year &gt; District &gt; Mandal &gt; Village &gt; Survey Number &amp; Client Name</strong>. 
-              Each survey folder will contain subfolders for "Files Uploaded by Client" and "Files Uploaded by Survey Team".
+              Select a specific month and year to download files and invoices. 
+              You can choose to download files for Normal Services or Subscription Chats independently.
             </p>
           </div>
         </div>
 
-        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-8 flex gap-3 text-amber-800">
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-6 flex gap-3 text-amber-800">
           <AlertTriangle className="shrink-0" size={20} />
           <div className="text-sm">
-            <strong>Important Note:</strong> Because this backup runs in your browser, it may consume a lot of memory. 
-            If you have thousands of files, we recommend keeping this tab open and active until the download completes.
+            <strong>Important Note:</strong> This backup runs in your browser and may consume significant memory. 
+            Keep this tab open until the download completes.
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-4 mb-8">
-          <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4 text-center">
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total Clients</p>
-            <p className="text-2xl font-black text-slate-900 mt-1">{stats.users}</p>
-          </div>
-          <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4 text-center">
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Service Requests</p>
-            <p className="text-2xl font-black text-slate-900 mt-1">{stats.requests}</p>
-          </div>
-          <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4 text-center">
-            <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total Files</p>
-            <p className="text-2xl font-black text-slate-900 mt-1">{stats.files}</p>
+        {!dataLoaded ? (
+            <div className="flex flex-col items-center justify-center p-10 bg-slate-50 rounded-2xl border border-slate-200 mb-6">
+               <Loader2 className="animate-spin text-amber-500 mb-2" size={24} />
+               <p className="text-sm font-bold text-slate-600">Loading Database Statistics...</p>
+            </div>
+        ) : (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+              <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4 text-center">
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Total Clients</p>
+                <p className="text-2xl font-black text-slate-900 mt-1">{filteredStats.users}</p>
+              </div>
+              <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4 text-center">
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Subscribers</p>
+                <p className="text-2xl font-black text-slate-900 mt-1">{filteredStats.subscriptions}</p>
+              </div>
+              <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4 text-center">
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Normal Files</p>
+                <p className="text-2xl font-black text-slate-900 mt-1">{filteredStats.normalFiles}</p>
+              </div>
+              <div className="bg-slate-50 border border-slate-100 rounded-2xl p-4 text-center">
+                <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Sub Files</p>
+                <p className="text-2xl font-black text-slate-900 mt-1">{filteredStats.subFiles}</p>
+              </div>
+            </div>
+        )}
+
+        <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 mb-8 space-y-4">
+          <h3 className="font-bold text-slate-800 flex items-center gap-2 mb-2"><Calendar size={18} /> Date Filter</h3>
+          <div className="flex flex-col sm:flex-row gap-4">
+            <select
+              value={selectedMonth}
+              onChange={e => setSelectedMonth(e.target.value)}
+              className="flex-1 px-4 py-3 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none text-sm font-medium"
+            >
+              {MONTHS.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
+            </select>
+            <select
+              value={selectedYear}
+              onChange={e => setSelectedYear(e.target.value)}
+              className="flex-1 px-4 py-3 bg-white border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none text-sm font-medium"
+            >
+              {YEARS.map(y => <option key={y.value} value={y.value}>{y.label}</option>)}
+            </select>
           </div>
         </div>
 
         <div className="space-y-4">
-          <Button 
-            onClick={handleGenerateBackup} 
-            disabled={loading || stats.files === 0} 
-            className="w-full bg-slate-900 text-white font-black py-4 rounded-2xl shadow-lg shadow-slate-900/10"
-          >
-            {loading ? (
-              <span className="flex items-center justify-center gap-2">
-                <Loader2 className="animate-spin" size={20} />
-                {progress > 0 ? `Processing... ${progress}%` : 'Starting Backup...'}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Button 
+              onClick={() => handleGenerateBackup('normal')} 
+              disabled={loading || !dataLoaded || filteredStats.normalFiles === 0} 
+              className="w-full bg-slate-900 text-white font-black py-4 rounded-2xl shadow-lg shadow-slate-900/10"
+            >
+              <span className="flex items-center justify-center gap-2 uppercase tracking-widest text-xs">
+                <FileText size={18} /> Download Normal Services Backup
               </span>
-            ) : (
-              <span className="flex items-center justify-center gap-2 uppercase tracking-widest">
-                <Download size={20} /> Generate & Download Backup ZIP
+            </Button>
+            
+            <Button 
+              onClick={() => handleGenerateBackup('subscriptions')} 
+              disabled={loading || !dataLoaded || filteredStats.subFiles === 0} 
+              className="w-full bg-purple-600 hover:bg-purple-700 text-white font-black py-4 rounded-2xl shadow-lg shadow-purple-900/10"
+            >
+              <span className="flex items-center justify-center gap-2 uppercase tracking-widest text-xs">
+                <Download size={18} /> Download Subscriptions Backup
               </span>
-            )}
-          </Button>
+            </Button>
+          </div>
+          
+          {loading && (
+            <div className="flex items-center justify-center gap-2 p-4 bg-slate-50 rounded-xl border border-slate-200">
+                <Loader2 className="animate-spin text-slate-500" size={20} />
+                <span className="font-bold text-slate-700">{progress > 0 ? `Processing... ${progress}%` : statusText}</span>
+            </div>
+          )}
 
-          {statusText && (
-            <p className="text-center text-sm font-bold text-slate-600 animate-pulse">
+          {statusText && !loading && (
+            <p className="text-center text-sm font-bold text-emerald-600">
               {statusText}
             </p>
           )}
@@ -330,3 +519,4 @@ export default function AdminBackup() {
     </div>
   );
 }
+
