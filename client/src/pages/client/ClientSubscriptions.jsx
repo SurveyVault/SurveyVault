@@ -314,12 +314,27 @@ export default function ClientSubscriptions() {
           <h2 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-4">Past Subscriptions</h2>
           <div className="space-y-3">
             {pastSubs.map(sub => (
-              <div key={sub.id} className="flex items-center justify-between p-4 bg-white rounded-xl border border-slate-100">
-                <div>
-                  <p className="font-bold text-slate-700">{sub.service_name}</p>
-                  <p className="text-xs text-slate-400 mt-0.5">Status: {sub.status}</p>
+              <div key={sub.id} className="bg-white rounded-xl border border-slate-100 overflow-hidden">
+                <div className="flex items-center justify-between p-4">
+                  <div>
+                    <p className="font-bold text-slate-700">{sub.service_name}</p>
+                    <p className="text-xs text-slate-400 mt-0.5">Status: {sub.status}</p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <p className="font-bold text-slate-600">₹{sub.amount}</p>
+                    <button 
+                      onClick={() => setActiveChatId(activeChatId === sub.id ? null : sub.id)} 
+                      className="flex items-center gap-1.5 text-xs font-bold text-slate-500 bg-slate-50 hover:bg-slate-100 px-3 py-1.5 rounded-lg transition-colors border border-slate-200"
+                    >
+                      <MessageSquare size={14} /> {activeChatId === sub.id ? 'Close' : 'View Data'}
+                    </button>
+                  </div>
                 </div>
-                <p className="font-bold text-slate-600">₹{sub.amount}</p>
+                {activeChatId === sub.id && (
+                  <div className="border-t border-slate-100 p-4 bg-slate-50">
+                    <SubscriptionChat subscriptionId={sub.id} user={user} isAdmin={false} />
+                  </div>
+                )}
               </div>
             ))}
           </div>

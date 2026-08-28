@@ -335,7 +335,9 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
                         const isUp = uploading[uploadKey];
                         const badgeClass = category.color ? BADGE_COLORS[category.color] : BADGE_COLORS.slate;
 
-                        if (catFiles.length === 0 && readOnly) return null;
+                        const canUpload = !readOnly && ((isAdmin && activeTab === 'admin_uploads') || (!isAdmin && !isSubAdmin && activeTab === 'client_uploads'));
+                        
+                        if (catFiles.length === 0 && !canUpload) return null;
 
                         return (
                           <div key={category.id} className="bg-surface p-4 rounded-xl border border-border shadow-sm">
@@ -346,7 +348,7 @@ export default function RequestDocumentManager({ clientId, readOnly = false, isA
                                 </span>
                                 <h4 className="text-xs font-semibold text-foreground leading-tight">{category.label}</h4>
                               </div>
-                              {(!readOnly && ((isAdmin && activeTab === 'admin_uploads') || (!isAdmin && !isSubAdmin && activeTab === 'client_uploads'))) && (
+                              {canUpload && (
                                 <button
                                   onClick={() => {
                                     const ctx = { reqId: req.id, catId: category.id };

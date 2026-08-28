@@ -228,6 +228,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
   const [error, setError] = useState('');
   const [showMap, setShowMap] = useState(false);
   const [showConfirmClose, setShowConfirmClose] = useState(false);
+  const [showConfirmClear, setShowConfirmClear] = useState(false);
   
   const currentStepRef = useRef(1);
   const [currentStep, setCurrentStep] = useState(1);
@@ -790,19 +791,8 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
             {!success && (
               <button 
                 type="button"
-                onClick={() => {
-                  if(window.confirm('Are you sure you want to clear all form details?')) {
-                    setAppRaw({});
-                    setLocRaw({});
-                    setCategoryFiles({});
-                    setMessage('');
-                    setServiceType('');
-                    setSubserviceType('');
-                    setIsDirty(true);
-                    setCurrentStep(1);
-                  }
-                }}
-                className="hidden sm:block text-[10px] font-bold text-red-600 uppercase tracking-wider bg-red-50 hover:bg-red-100 px-3 py-2 rounded-lg transition-colors border border-red-100"
+                onClick={() => setShowConfirmClear(true)}
+                className="text-[10px] font-bold text-red-600 uppercase tracking-wider bg-red-50 hover:bg-red-100 px-3 py-2 rounded-lg transition-colors border border-red-100"
               >
                 Clear Details
               </button>
@@ -1208,6 +1198,27 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         title="Discard Changes?"
         message="You have unsaved changes. Are you sure you want to discard them?"
         confirmLabel="Discard"
+        cancelLabel="Cancel"
+        variant="danger"
+      />
+
+      <ConfirmModal
+        open={showConfirmClear}
+        onClose={() => setShowConfirmClear(false)}
+        onConfirm={() => {
+          setAppRaw({});
+          setLocRaw({});
+          setCategoryFiles({});
+          setMessage('');
+          setServiceType(service ? service.id : '');
+          setSubserviceType('');
+          setError('');
+          setIsDirty(true);
+          setShowConfirmClear(false);
+        }}
+        title="Clear Details"
+        message="Are you sure you want to clear all form details? This will remove all entered data."
+        confirmLabel="Clear Details"
         cancelLabel="Cancel"
         variant="danger"
       />

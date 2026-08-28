@@ -21,6 +21,7 @@ export default function Modal({
   closeOnBackdrop = true,
   showCloseButton = true,
   className = "",
+  centerOnMobile = false,
 }) {
   const overlayRef = useRef(null);
   const modalRef = useRef(null);
@@ -91,8 +92,11 @@ export default function Modal({
   return createPortal(
     <div
       ref={overlayRef}
-      onClick={handleBackdropClick}
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      onClick={(e) => {
+        e.stopPropagation();
+        handleBackdropClick(e);
+      }}
+      className={`fixed inset-0 flex ${centerOnMobile ? 'items-center p-4' : 'items-end sm:items-center p-0 sm:p-4'} justify-center z-[999]`}
       style={{ backgroundColor: "rgba(15,23,42,0.5)", backdropFilter: "blur(4px)" }}
     >
       <div
@@ -201,7 +205,7 @@ export function ConfirmModal({
   const iv = iconVariants[variant] || iconVariants.danger;
 
   return (
-    <Modal open={open} onClose={onClose} size="sm" closeOnBackdrop={!loading}>
+    <Modal open={open} onClose={onClose} size="sm" closeOnBackdrop={!loading} centerOnMobile={true}>
       <div className="flex flex-col items-center text-center gap-4 py-2">
         <div className={`w-14 h-14 rounded-2xl ${iv.bg} flex items-center justify-center`}>
           <svg className={`w-7 h-7 ${iv.icon}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">

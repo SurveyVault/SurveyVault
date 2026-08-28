@@ -67,6 +67,8 @@ function OfferSkeleton() {
   );
 }
 
+let hasShownPopupThisSession = false;
+
 /* ── Main Component ──────────────────────────────────────────────────────── */
 export default function OfferSlider() {
   const [offers, setOffers]       = useState([]);
@@ -103,6 +105,11 @@ export default function OfferSlider() {
     if (loading || !offers.length || hasPoppedUpRef.current) return;
     
     try {
+      if (hasShownPopupThisSession) {
+        hasPoppedUpRef.current = true;
+        return;
+      }
+
       const lastIndexKey = 'sv_last_banner_index';
       let lastIndex = parseInt(localStorage.getItem(lastIndexKey) || '-1', 10);
       let nextIndex = lastIndex + 1;
@@ -116,6 +123,7 @@ export default function OfferSlider() {
         setSelectedOffer(offerToShow);
         setPaused(true);
         localStorage.setItem(lastIndexKey, nextIndex.toString());
+        hasShownPopupThisSession = true;
         hasPoppedUpRef.current = true;
       }
     } catch (e) {
