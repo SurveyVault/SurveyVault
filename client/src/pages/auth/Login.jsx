@@ -249,6 +249,26 @@ export default function Login() {
     checkBiometric();
   }, []);
 
+  // WebOTP API Integration
+  useEffect(() => {
+    if (step === 'sms-otp' && 'OTPCredential' in window) {
+      const ac = new AbortController();
+      navigator.credentials.get({
+        otp: { transport: ['sms'] },
+        signal: ac.signal
+      }).then(otpCode => {
+        if (otpCode && otpCode.code) {
+          const digits = otpCode.code.slice(0, 6);
+          setOtp(digits);
+          handleOtpChange(digits, 'sms');
+        }
+      }).catch(err => {
+        console.log('WebOTP error:', err);
+      });
+      return () => ac.abort();
+    }
+  }, [step]);
+
 
 
   const getClientRedirect = () => {
@@ -854,7 +874,7 @@ export default function Login() {
                 </div>
               </div>
 
-              <PinInput value={otp} onChange={(val) => handleOtpChange(val, 'sms')} disabled={loading} maxLength={6} placeholder="••••••" />
+              <PinInput value={otp} onChange={(val) => handleOtpChange(val, 'sms')} disabled={loading} maxLength={6} placeholder="••••••" autoComplete="one-time-code" />
 
               {error && (
                 <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl mb-4 mt-3">
@@ -898,7 +918,7 @@ export default function Login() {
                 </div>
               </div>
 
-              <PinInput value={otp} onChange={(val) => handleOtpChange(val, 'email')} disabled={loading} maxLength={6} placeholder="••••••" />
+              <PinInput value={otp} onChange={(val) => handleOtpChange(val, 'email')} disabled={loading} maxLength={6} placeholder="••••••" autoComplete="one-time-code" />
 
               {error && (
                 <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl mb-4 mt-3">

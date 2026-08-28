@@ -57,6 +57,27 @@ export default function ForgotPassword() {
 
   useEffect(() => () => clearInterval(timerRef.current), []);
 
+  // WebOTP API Integration
+  useEffect(() => {
+    if (step === 2 && otpMode === 'phone' && 'OTPCredential' in window) {
+      const ac = new AbortController();
+      navigator.credentials.get({
+        otp: { transport: ['sms'] },
+        signal: ac.signal
+      }).then(otpCode => {
+        if (otpCode && otpCode.code) {
+          const digits = otpCode.code.split('').slice(0, 6);
+          setOtp(digits);
+          setTimeout(() => handleVerifyOTP(otpCode.code), 100);
+        }
+      }).catch(err => {
+        console.log('WebOTP error:', err);
+      });
+      return () => ac.abort();
+    }
+  }, [step, otpMode]);
+
+
   const startResendTimer = () => {
     setResendTimer(60);
     clearInterval(timerRef.current);
@@ -118,12 +139,35 @@ export default function ForgotPassword() {
 
   // ── Step 2: OTP input handlers ─────────────────────────────────────────
   const handleOtpChange = (index, value) => {
-    if (!/^\d*$/.test(value)) return;
+    const cleanValue = value.replace(/\D/g, '');
+    if (!cleanValue && value !== '') return;
+
+    if (cleanValue.length > 1) {
+      const digits = cleanValue.slice(0, 6).split('');
+      const updated = [...otp];
+      for (let i = 0; i < digits.length; i++) {
+        if (index + i < 6) updated[index + i] = digits[i];
+      }
+      setOtp(updated);
+      
+      const nextIndex = Math.min(index + digits.length, 5);
+      if (nextIndex < 6) {
+        otpRefs.current[nextIndex]?.focus();
+      } else {
+        otpRefs.current[5]?.focus();
+      }
+      
+      if (updated.slice(0, 6).every(d => d !== '')) {
+        setTimeout(() => handleVerifyOTP(updated.join('')), 100);
+      }
+      return;
+    }
+
     const updated = [...otp];
-    updated[index] = value.slice(-1);
+    updated[index] = cleanValue.slice(-1);
     setOtp(updated);
-    if (value && index < 5) otpRefs.current[index + 1]?.focus();
-    if (index === 5 && value && updated.every(d => d !== '')) {
+    if (cleanValue && index < 5) otpRefs.current[index + 1]?.focus();
+    if (index === 5 && cleanValue && updated.every(d => d !== '')) {
       setTimeout(() => handleVerifyOTP(updated.join('')), 100);
     }
   };
@@ -429,7 +473,7 @@ export default function ForgotPassword() {
                         type="text"
                         inputMode="numeric"
                         autoComplete="one-time-code"
-                        maxLength={1}
+                        maxLength={6}
                         value={digit}
                         onChange={(e) => handleOtpChange(i, e.target.value)}
                         onKeyDown={(e) => handleOtpKeyDown(i, e)}

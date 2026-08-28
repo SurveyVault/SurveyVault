@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 
-export default function PinInput({ value, onChange, maxLength = 4, disabled = false, autoFocus = true, placeholder = '••••' }) {
+export default function PinInput({ value, onChange, maxLength = 4, disabled = false, autoFocus = true, placeholder = '••••', autoComplete }) {
   const [showPin, setShowPin] = useState(false);
 
   const handleChange = (e) => {
@@ -24,6 +24,7 @@ export default function PinInput({ value, onChange, maxLength = 4, disabled = fa
         disabled={disabled}
         autoFocus={autoFocus}
         placeholder={placeholder}
+        autoComplete={autoComplete}
         className="w-full text-center text-4xl tracking-[0.5em] font-black py-4 border-2 border-slate-200 rounded-2xl focus:border-amber-400 focus:ring-4 focus:ring-amber-400/20 outline-none transition-all disabled:opacity-50 disabled:bg-slate-50"
       />
       <button
