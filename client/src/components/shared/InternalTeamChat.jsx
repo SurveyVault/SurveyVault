@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { db, storage } from '../../services/firebase';
-import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, getDocs, where, limit, deleteDoc, doc } from 'firebase/firestore';
+import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, getDocs, getDoc, where, limit, deleteDoc, doc } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
 import { Send, Paperclip, Loader2, File, Image as ImageIcon, Trash2 } from 'lucide-react';
 import useAuth from '../../hooks/useAuth';
@@ -53,7 +53,18 @@ export default function InternalTeamChat({ requestId, requestStatus, isAdmin }) 
       const notifTargetRole = isAdmin ? 'subadmin' : 'admin';
       
       if (isAdmin) {
-         // Notify assigned subadmin (need to fetch request doc to find assigned_subadmin_id, but skipping for simplicity or assuming subadmin checks dashboard)
+         // Notify assigned subadmin
+         const reqSnap = await getDoc(doc(db, 'service_requests', requestId));
+         if (reqSnap.exists() && reqSnap.data().assigned_subadmin_id) {
+           await addDoc(collection(db, 'notifications'), {
+             userId: reqSnap.data().assigned_subadmin_id,
+             title: 'New Internal Message',
+             message: `Admin left a message on request #${requestId.slice(-6).toUpperCase()}`,
+             type: 'internal_message',
+             read: false,
+             createdAt: serverTimestamp(),
+           });
+         }
       } else {
          // Subadmin notifying admin
          const adminSnap = await getDocs(query(collection(db, 'users'), where('role', '==', 'admin'), limit(1)));
@@ -61,7 +72,7 @@ export default function InternalTeamChat({ requestId, requestStatus, isAdmin }) 
            await addDoc(collection(db, 'notifications'), {
              userId: adminSnap.docs[0].id,
              title: 'New Internal Message',
-             message: `Subadmin left a message on request #${requestId.slice(0,6).toUpperCase()}`,
+             message: `Subadmin left a message on request #${requestId.slice(-6).toUpperCase()}`,
              type: 'internal_message',
              read: false,
              createdAt: serverTimestamp(),

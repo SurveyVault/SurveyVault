@@ -75,6 +75,15 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
         }
       }
 
+      if (subadminId) {
+        await createNotification({
+          userId: subadminId,
+          title: "New Task Assigned",
+          message: `You have been assigned to service request #${requestId.slice(-6).toUpperCase()}`,
+          type: "task_assigned"
+        });
+      }
+
       setSelectedRequest(prev => ({ ...prev, assigned_subadmin_id: subadminId }));
       setRequests(prev => prev.map(r => r.id === requestId ? { ...r, assigned_subadmin_id: subadminId } : r));
     } catch (err) {

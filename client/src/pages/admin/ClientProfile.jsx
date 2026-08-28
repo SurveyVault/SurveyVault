@@ -1356,6 +1356,16 @@ function AdminRequestsTab({ requests, client, setShowModal, isSubAdmin, availabl
           const updatedList = [...currentSubAdmins, subadminId];
           await updateDoc(doc(db, 'users', clientId), { assigned_subadmins: updatedList });
         }
+
+        // Notify the subadmin
+        await addDoc(collection(db, 'notifications'), {
+          userId: subadminId,
+          title: "New Task Assigned",
+          message: `You have been assigned to service request #${requestId.slice(-6).toUpperCase()}`,
+          type: "task_assigned",
+          read: false,
+          createdAt: serverTimestamp(),
+        });
       }
     } catch (err) {
       console.error("Error assigning subadmin:", err);
