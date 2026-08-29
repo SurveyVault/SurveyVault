@@ -145,12 +145,13 @@ export default function ForgotPassword() {
     if (cleanValue.length > 1) {
       const digits = cleanValue.slice(0, 6).split('');
       const updated = [...otp];
+      const startIndex = cleanValue.length === 6 ? 0 : index;
       for (let i = 0; i < digits.length; i++) {
-        if (index + i < 6) updated[index + i] = digits[i];
+        if (startIndex + i < 6) updated[startIndex + i] = digits[i];
       }
       setOtp(updated);
       
-      const nextIndex = Math.min(index + digits.length, 5);
+      const nextIndex = Math.min(startIndex + digits.length, 5);
       if (nextIndex < 6) {
         otpRefs.current[nextIndex]?.focus();
       } else {
@@ -158,7 +159,8 @@ export default function ForgotPassword() {
       }
       
       if (updated.slice(0, 6).every(d => d !== '')) {
-        setTimeout(() => handleVerifyOTP(updated.join('')), 100);
+        clearTimeout(window.otpVerifyTimeout);
+        window.otpVerifyTimeout = setTimeout(() => handleVerifyOTP(updated.join('')), 100);
       }
       return;
     }
@@ -168,7 +170,8 @@ export default function ForgotPassword() {
     setOtp(updated);
     if (cleanValue && index < 5) otpRefs.current[index + 1]?.focus();
     if (index === 5 && cleanValue && updated.every(d => d !== '')) {
-      setTimeout(() => handleVerifyOTP(updated.join('')), 100);
+      clearTimeout(window.otpVerifyTimeout);
+      window.otpVerifyTimeout = setTimeout(() => handleVerifyOTP(updated.join('')), 100);
     }
   };
 
