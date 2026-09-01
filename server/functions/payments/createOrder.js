@@ -88,8 +88,7 @@ exports.createOrder = async (data, context) => {
           customer_name: finalName.slice(0, 100) || 'Client'
         },
         order_meta: {
-          return_url: return_url || 'https://bls.surveyvault.app/payment-status?order_id={order_id}',
-          payment_methods: 'cc,dc,ccc,nb,upi'
+          return_url: return_url || 'https://bls.surveyvault.app/payment-status?order_id={order_id}'
         },
         order_note: (invoice_id || receipt || 'Payment').slice(0, 40)
       })

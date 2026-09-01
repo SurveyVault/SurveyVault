@@ -138,7 +138,7 @@ exports.payInvoiceViaWallet = async (data, context) => {
         transaction_id: ledgerRef.id,
         user_id: client_id,
         invoice_id: invoice_id,
-        transaction_type: isCallExperts ? 'Paid for Call Experts' : 'Wallet Payment',
+        transaction_type: inv.subscription_id ? 'Subscription Payment' : (isCallExperts ? 'Paid for Call Experts' : 'Wallet Payment'),
         original_amount: finalPayable,
         discount_percentage_used: 0,
         discount_amount: 0,

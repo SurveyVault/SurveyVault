@@ -34,6 +34,11 @@ exports.processSubscriptions = functions.pubsub
       return;
     }
 
+    // Fetch global subscription GST settings
+    const settingsDoc = await db.collection('settings').doc('subscriptions').get();
+    const globalGst = settingsDoc.exists ? (settingsDoc.data().gst_percent || 0) : 0;
+    const halfGst = globalGst / 2;
+
     let processedBillingCount = 0;
     let processedReminderCount = 0;
 
@@ -74,6 +79,10 @@ exports.processSubscriptions = functions.pubsub
               }
             }
 
+            const cgstAmt = Math.round(sub.amount * (halfGst / 100));
+            const sgstAmt = Math.round(sub.amount * (halfGst / 100));
+            const totalAmt = sub.amount + cgstAmt + sgstAmt;
+
             // Construct authoritative invoice schema
             const invoiceData = {
               client_id: sub.client_id,
@@ -95,13 +104,13 @@ exports.processSubscriptions = functions.pubsub
               invoice_type: 'final',
               payment_stage: 'full',
               taxable_amount: sub.amount,
-              cgst_percent: 0,
-              sgst_percent: 0,
-              cgst_amount: 0,
-              sgst_amount: 0,
+              cgst_percent: halfGst,
+              sgst_percent: halfGst,
+              cgst_amount: cgstAmt,
+              sgst_amount: sgstAmt,
               round_off: 0,
-              total_amount: sub.amount,
-              balance_due: sub.amount,
+              total_amount: totalAmt,
+              balance_due: totalAmt,
               advance_paid: 0,
               paid_amount: 0,
               payment_status: 'unpaid',
@@ -126,7 +135,7 @@ exports.processSubscriptions = functions.pubsub
             await notify(db, {
               userIds: sub.client_id,
               title: 'Monthly Subscription Invoice Generated',
-              message: `Your monthly invoice for ${sub.service_name} (₹${sub.amount}) is ready. Please tap here to pay.`,
+              message: `Your subscription invoice for ${sub.service_name} is ready. Please tap here to pay.`,
               link: '/client/dashboard'
             });
           }
