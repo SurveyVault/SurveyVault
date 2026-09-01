@@ -55,7 +55,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
 
   useEffect(() => {
     if (activeEditInvoice) {
-      setRequestType(activeIsConverting ? 'token' : (activeEditInvoice.invoice_type === 'quotation' ? 'quotation' : activeEditInvoice.payment_stage || 'full'));
+      setRequestType(activeIsConverting ? 'partial' : (activeEditInvoice.invoice_type === 'quotation' ? 'quotation' : activeEditInvoice.payment_stage || 'full'));
       setItems(activeEditInvoice.items || [{ id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0, per: '' }]);
       setGstPercent(activeEditInvoice.cgst_percent ? activeEditInvoice.cgst_percent * 2 : 0);
       setTokenAmount(activeEditInvoice.token_amount || '');
@@ -427,15 +427,6 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                 }`}
               >
                 Full Payment
-              </button>
-              <button
-                type="button"
-                onClick={() => setRequestType('token')}
-                className={`px-4 py-2 rounded-xl text-sm font-bold border shadow-md transition-all ${
-                  requestType === 'token' ? 'bg-amber-600 text-white border-amber-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                }`}
-              >
-                Token Payment
               </button>
               <button
                 type="button"

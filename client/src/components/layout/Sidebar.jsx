@@ -21,6 +21,7 @@ const ADMIN_NAV = [
     items: [
       { label: "Clients", path: "/admin/clients", icon: <Users className="w-4.5 h-4.5" /> },
       { label: "Service Requests", path: "/admin/service-requests", badgeKey: "pendingRequests", icon: <ClipboardList className="w-4.5 h-4.5" /> },
+      { label: "Subscriptions", path: "/admin/subscriptions", icon: <Layers className="w-4.5 h-4.5" /> },
       { label: "Payments", path: "/admin/payments", icon: <CreditCard className="w-4.5 h-4.5" /> },
       { label: "Backup & Export", path: "/admin/backup", icon: <Folder className="w-4.5 h-4.5" /> },
     ],
@@ -40,6 +41,7 @@ const CLIENT_NAV = [
     items: [
       { label: "Dashboard", path: "/client/dashboard", icon: <LayoutDashboard className="w-4.5 h-4.5" /> },
       { label: "Services", path: "/client/services", icon: <Layers className="w-4.5 h-4.5" /> },
+      { label: "Subscriptions", path: "/client/subscriptions", icon: <ClipboardList className="w-4.5 h-4.5" /> },
     ],
   },
   {

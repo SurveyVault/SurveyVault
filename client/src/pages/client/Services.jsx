@@ -11,7 +11,9 @@ export default function Services() {
   useEffect(() => {
     const q = query(collection(db, 'services'));
     const unsub = onSnapshot(q, (snap) => {
-      const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      const data = snap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .filter(svc => svc.id !== 'call_experts'); // Hide Call Experts from Services tab
       data.sort((a, b) => {
         if (a.order !== undefined && b.order !== undefined) return a.order - b.order;
         return (a.label || '').localeCompare(b.label || '');

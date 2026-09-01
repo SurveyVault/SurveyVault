@@ -156,7 +156,7 @@ export default function Referrals() {
             </div>
             <h1 className="text-3xl lg:text-4xl font-black font-sora tracking-tight mb-2">Refer & Earn</h1>
             <p className="text-amber-50 max-w-md text-sm md:text-base font-medium leading-relaxed">
-              Invite friends to SurveyVault. When they complete a service request, you both win! Earn {config?.pointsPerReferral || 500} points per successful referral.
+              Invite friends to SurveyVault. When they complete a service request, you both win! Earn <strong>10% of their first bill</strong> as points per successful referral.
             </p>
           </div>
           

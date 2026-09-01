@@ -969,7 +969,7 @@ export default function ClientProfile({ isSubAdmin = false }) {
                         </tr>
                       ) : (
                         vaultHistory.map(tx => {
-                          const isCredit = ['Wallet Topup', 'Wallet Credit', 'Wallet Refund'].includes(tx.transaction_type);
+                          const isCredit = ['Wallet Topup', 'Wallet Credit', 'Wallet Refund', 'Wallet Cashback'].includes(tx.transaction_type);
                           return (
                             <tr key={tx.id} className="hover:bg-muted/30 transition-colors">
                               <td className="p-4">

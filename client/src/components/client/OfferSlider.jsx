@@ -76,11 +76,17 @@ export default function OfferSlider() {
   const [paused, setPaused]       = useState(false);
   const [selectedOffer, setSelectedOffer] = useState(null);
   const scrollRef                 = useRef(null);
-  const timerRef                  = useRef(null);
-  const hasPoppedUpRef            = useRef(false);
 
-  // Real-time active offers
+  // Real-time active offers with localStorage cache for instant loading
   useEffect(() => {
+    const cached = localStorage.getItem('sv_cached_offers');
+    if (cached) {
+      try {
+        setOffers(JSON.parse(cached));
+        setLoading(false);
+      } catch (e) {}
+    }
+
     const q = query(
       collection(db, 'offers'),
       where('is_active', '==', true)
@@ -94,59 +100,33 @@ export default function OfferSlider() {
       });
       setOffers(docs);
       setLoading(false);
+      localStorage.setItem('sv_cached_offers', JSON.stringify(docs));
     });
     return unsub;
   }, []);
 
-  // ── Automatic Popup Logic (Rotate through banners on mount) ─────────────────
-  useEffect(() => {
-    if (loading || !offers.length || hasPoppedUpRef.current) return;
-    
-    try {
-      if (hasShownPopupThisSession) {
-        hasPoppedUpRef.current = true;
-        return;
-      }
+  const handleBannerClick = (offer) => {
+    setSelectedOffer(offer);
+    setPaused(true);
+  };
 
-      const lastIndexKey = 'sv_last_banner_index';
-      let lastIndex = parseInt(localStorage.getItem(lastIndexKey) || '-1', 10);
-      let nextIndex = lastIndex + 1;
-      
-      if (nextIndex >= offers.length) {
-        nextIndex = 0;
-      }
-      
-      const offerToShow = offers[nextIndex];
-      if (offerToShow) {
-        setSelectedOffer(offerToShow);
-        setPaused(true);
-        localStorage.setItem(lastIndexKey, nextIndex.toString());
-        hasShownPopupThisSession = true;
-        hasPoppedUpRef.current = true;
-      }
-    } catch (e) {
-      console.warn('Error handling automatic banner popup', e);
-    }
-  }, [offers, loading]);
+  // Duplicate offers to allow seamless continuous scrolling feel
+  const displayOffers = offers.length > 0 ? [...offers, ...offers, ...offers, ...offers] : [];
 
-  // Auto-advance native scroll every 4s
+  // Auto-advance native scroll every 3s
   useEffect(() => {
-    if (offers.length <= 1 || paused) return;
-    timerRef.current = setInterval(() => {
+    if (displayOffers.length <= 1 || paused) return;
+    const timer = setInterval(() => {
       if (!scrollRef.current) return;
       const el = scrollRef.current;
       const children = Array.from(el.children);
       if (!children.length) return;
       
-      // Find the currently focused slide
       const containerCenter = el.scrollLeft + el.clientWidth / 2;
       let currentIndex = 0;
       let minDistance = Infinity;
       
       children.forEach((child, index) => {
-        // Fallback for Safari/iOS where offsetLeft might behave differently
-        // using getBoundingClientRect is usually safer, but since this is scrollable 
-        // within a container we can calculate relative to container
         const childCenter = child.offsetLeft + child.offsetWidth / 2;
         const distance = Math.abs(childCenter - containerCenter);
         if (distance < minDistance) {
@@ -157,24 +137,21 @@ export default function OfferSlider() {
       
       let nextIndex = currentIndex + 1;
       
-      // If we've reached the end, go back to 0
-      if (nextIndex >= offers.length) {
+      // Reset to start if we reach the end of our duplicated array
+      if (nextIndex >= displayOffers.length) {
         nextIndex = 0;
       }
       
       const nextChild = children[nextIndex];
       if (nextChild) {
         const targetLeft = nextChild.offsetLeft - el.clientWidth / 2 + nextChild.offsetWidth / 2;
-        el.scrollTo({ left: targetLeft, behavior: 'smooth' });
+        // If resetting to the start, disable smooth scrolling so it loops seamlessly
+        const behavior = (nextIndex === 0 && currentIndex > 0) ? 'auto' : 'smooth';
+        el.scrollTo({ left: targetLeft, behavior });
       }
-    }, 4000);
-    return () => clearInterval(timerRef.current);
-  }, [offers.length, paused]);
-
-  const handleBannerClick = (offer) => {
-    setSelectedOffer(offer);
-    setPaused(true);
-  };
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [displayOffers.length, paused]);
 
   if (loading) return <OfferSkeleton />;
   if (!offers.length) return null;
@@ -193,12 +170,12 @@ export default function OfferSlider() {
           {/* Slides */}
           <div 
             ref={scrollRef}
-            className={`flex overflow-x-auto snap-x snap-mandatory hide-scrollbar gap-4 pb-2 pt-1 px-1 ${offers.length === 1 ? 'justify-center' : ''}`}
+            className="flex overflow-x-auto snap-x snap-mandatory hide-scrollbar gap-4 pb-2 pt-1 px-1"
           >
-            {offers.map((offer) => (
+            {displayOffers.map((offer, idx) => (
               <div
-                key={offer.offer_id}
-                className="flex-shrink-0 snap-center relative h-52 sm:h-64 rounded-2xl overflow-hidden shadow-sm border border-slate-200 cursor-pointer transition-transform hover:scale-[1.01] bg-white"
+                key={`${offer.offer_id}_${idx}`}
+                className="flex-shrink-0 snap-center relative h-52 sm:h-64 rounded-2xl overflow-hidden shadow-sm border border-slate-200 cursor-pointer transition-transform hover:scale-[1.01] bg-white w-[85vw] sm:w-[60vw] md:w-[45vw] lg:w-[350px]"
                 onClick={() => handleBannerClick(offer)}
               >
                 <img
@@ -206,7 +183,7 @@ export default function OfferSlider() {
                   alt={offer.title || 'Special Offer'}
                   draggable={false}
                   loading="lazy"
-                  className="h-full w-auto block object-contain"
+                  className="h-full w-full block object-cover"
                   onError={(e) => {
                     e.target.style.display = 'none';
                     if (e.target.nextSibling) e.target.nextSibling.style.display = 'flex';

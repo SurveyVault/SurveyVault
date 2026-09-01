@@ -385,7 +385,7 @@ export default function AdminPayments() {
   );
 
   const WalletTxCard = ({ tx }) => {
-    const isCredit = ['Wallet Topup', 'Wallet Credit', 'Wallet Refund'].includes(tx.transaction_type);
+    const isCredit = ['Wallet Topup', 'Wallet Credit', 'Wallet Refund', 'Wallet Cashback'].includes(tx.transaction_type);
     const u = users[tx.user_id] || {};
     return (
       <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm space-y-3">

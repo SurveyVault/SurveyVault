@@ -13,6 +13,8 @@ const DEFAULT_PACKAGES = [
     title: 'NRI Property Management',
     price: '₹5,000 / month',
     amount: 5000,
+    yearly_price: '₹50,000 / year',
+    yearly_amount: 50000,
     iconName: 'ShieldCheck',
     gradient: 'from-blue-500 to-indigo-600',
     desc: 'Complete peace of mind for NRIs. Monthly visits, legal checks, boundary monitoring, and full video reports.',
@@ -23,6 +25,8 @@ const DEFAULT_PACKAGES = [
     title: 'Monthly Land Monitoring',
     price: '₹2,500 / month',
     amount: 2500,
+    yearly_price: '₹25,000 / year',
+    yearly_amount: 25000,
     iconName: 'Camera',
     gradient: 'from-teal-500 to-emerald-600',
     desc: 'Regular check-ups on your land to prevent encroachment and ensure safety.',
@@ -33,6 +37,8 @@ const DEFAULT_PACKAGES = [
     title: 'Land Cleaning & Maintenance',
     price: '₹3,000 / month',
     amount: 3000,
+    yearly_price: '₹30,000 / year',
+    yearly_amount: 30000,
     iconName: 'Sparkles',
     gradient: 'from-orange-500 to-amber-600',
     desc: 'Keep your property clean and well-maintained. Includes bush clearing and garbage removal.',
@@ -66,7 +72,6 @@ export default function AdminFormSettings() {
   const [editDocRule, setEditDocRule] = useState(null);
 
   const [referralConfig, setReferralConfig] = useState({
-    pointsPerReferral: 500,
     expiryDurationMonths: 3,
     conversionRateToCash: 1,
     gifts: []
@@ -447,11 +452,7 @@ export default function AdminFormSettings() {
         {activeTab === 'referrals' && (
           <div className="space-y-8 animate-fade-in">
              <div className="space-y-6">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-                  <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Points Per Referral</label>
-                    <input type="number" value={referralConfig.pointsPerReferral} onChange={e => setReferralConfig({...referralConfig, pointsPerReferral: Number(e.target.value)})} className="w-full p-4 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none font-bold" />
-                  </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                   <div>
                     <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Expiry (Months)</label>
                     <input type="number" value={referralConfig.expiryDurationMonths} onChange={e => setReferralConfig({...referralConfig, expiryDurationMonths: Number(e.target.value)})} className="w-full p-4 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none font-bold" />
@@ -512,7 +513,12 @@ export default function AdminFormSettings() {
                  <h2 className="text-xl font-black text-slate-900 tracking-tight">Subscription Packages</h2>
                  <p className="text-xs text-slate-500 mt-1">Manage the monthly plans available to clients.</p>
                </div>
-               <button onClick={() => setSubscriptionConfig({...subscriptionConfig, packages: [...(subscriptionConfig.packages || []), { id: Date.now().toString(), title: '', price: '', amount: 0, desc: '', features: [], iconName: 'Star' }]})} className="text-[10px] font-black bg-blue-600 text-white px-3 py-1.5 rounded-lg uppercase tracking-widest">+ Add Package</button>
+               <button onClick={() => setSubscriptionConfig({...subscriptionConfig, packages: [...(subscriptionConfig.packages || []), { id: Date.now().toString(), title: '', price: '', amount: 0, yearly_price: '', yearly_amount: 0, desc: '', features: [], iconName: 'Star' }]})} className="text-[10px] font-black bg-blue-600 text-white px-3 py-1.5 rounded-lg uppercase tracking-widest">+ Add Package</button>
+             </div>
+             <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 mb-4">
+               <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Global Subscription GST (%)</label>
+               <input type="number" value={subscriptionConfig.gst_percent || 0} onChange={e => setSubscriptionConfig({...subscriptionConfig, gst_percent: Number(e.target.value)})} className="w-full max-w-xs p-3 border border-slate-200 rounded-xl outline-none font-bold text-sm bg-white focus:border-amber-400" />
+               <p className="text-xs text-slate-500 mt-2">This tax rate will be applied to all subscription invoices.</p>
              </div>
              <div className="space-y-4">
                {(!subscriptionConfig.packages || subscriptionConfig.packages.length === 0) && (
@@ -541,13 +547,31 @@ export default function AdminFormSettings() {
                          }} className="w-full p-3 border border-slate-200 rounded-xl outline-none text-sm bg-white" placeholder="e.g. ₹2,500 / month" />
                        </div>
                        <div>
-                         <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Amount (₹)</label>
+                         <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Monthly Amt (₹)</label>
                          <input type="number" value={pkg.amount} onChange={e => {
                            const copy = [...subscriptionConfig.packages];
                            copy[i].amount = Number(e.target.value);
                            setSubscriptionConfig({...subscriptionConfig, packages: copy});
                          }} className="w-full p-3 border border-slate-200 rounded-xl outline-none font-bold text-sm bg-white" />
                        </div>
+                     </div>
+                   </div>
+                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                     <div>
+                       <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Yearly Price Label</label>
+                       <input type="text" value={pkg.yearly_price || ''} onChange={e => {
+                         const copy = [...subscriptionConfig.packages];
+                         copy[i].yearly_price = e.target.value;
+                         setSubscriptionConfig({...subscriptionConfig, packages: copy});
+                       }} className="w-full p-3 border border-slate-200 rounded-xl outline-none text-sm bg-white" placeholder="e.g. ₹27,000 / year" />
+                     </div>
+                     <div>
+                       <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Yearly Amt (₹)</label>
+                       <input type="number" value={pkg.yearly_amount === undefined ? '' : pkg.yearly_amount} onChange={e => {
+                         const copy = [...subscriptionConfig.packages];
+                         copy[i].yearly_amount = Number(e.target.value);
+                         setSubscriptionConfig({...subscriptionConfig, packages: copy});
+                       }} className="w-full p-3 border border-slate-200 rounded-xl outline-none font-bold text-sm bg-white" />
                      </div>
                    </div>
 

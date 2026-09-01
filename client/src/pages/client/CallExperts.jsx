@@ -193,19 +193,7 @@ export default function CallExperts() {
               </>
             )}
 
-            <ul className="space-y-4 mb-8">
-              {[
-                "Clear doubts about land records",
-                "Get expert suggestions on surveying",
-                "Understand complex property documents",
-                "Direct phone call with our specialists"
-              ].map((item, idx) => (
-                <li key={idx} className="flex items-start gap-3">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
-                  <span className="text-slate-700 font-medium">{item}</span>
-                </li>
-              ))}
-            </ul>
+
           </div>
 
           {/* Right Column - Booking Card */}

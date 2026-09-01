@@ -58,9 +58,11 @@ export default function ClientSubscriptions() {
   const [loading, setLoading] = useState(true);
   
   const [selectedPackage, setSelectedPackage] = useState(null);
+  const [globalGst, setGlobalGst] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [landDetails, setLandDetails] = useState('');
   const [mapLink, setMapLink] = useState('');
+  const [activeBillingCycle, setActiveBillingCycle] = useState('monthly');
   const [visitDay, setVisitDay] = useState('');
   const [activeChatId, setActiveChatId] = useState(null);
   const [billingCycle, setBillingCycle] = useState('monthly');
@@ -71,13 +73,18 @@ export default function ClientSubscriptions() {
     const fetchPackages = async () => {
       try {
         const docSnap = await getDoc(doc(db, 'settings', 'subscriptions'));
-        if (docSnap.exists() && docSnap.data().packages && docSnap.data().packages.length > 0) {
-          const pkgs = docSnap.data().packages;
-          setAvailablePackages(pkgs);
-          const planParam = new URLSearchParams(window.location.search).get('plan');
-          if (planParam) {
-            const match = pkgs.find(p => p.title === planParam);
-            if (match) setSelectedPackage(match);
+        if (docSnap.exists()) {
+          const data = docSnap.data();
+          if (data.gst_percent !== undefined) setGlobalGst(data.gst_percent);
+          
+          if (data.packages && data.packages.length > 0) {
+            const pkgs = data.packages;
+            setAvailablePackages(pkgs);
+            const planParam = new URLSearchParams(window.location.search).get('plan');
+            if (planParam) {
+              const match = pkgs.find(p => p.title === planParam);
+              if (match) setSelectedPackage(match);
+            }
           }
         }
       } catch (err) {
@@ -104,8 +111,8 @@ export default function ClientSubscriptions() {
 
     setSubmitting(true);
     try {
-      const isYearly = billingCycle === 'yearly';
-      const actualAmount = isYearly ? selectedPackage.amount * 12 * 0.9 : selectedPackage.amount;
+      const isYearly = activeBillingCycle === 'yearly';
+      const actualAmount = isYearly ? (selectedPackage.yearly_amount || 0) : selectedPackage.amount;
 
       const today = new Date();
       let nextDate = new Date(today.getFullYear(), today.getMonth(), Number(visitDay));
@@ -122,7 +129,7 @@ export default function ClientSubscriptions() {
         client_phone: user.phone || '',
         service_name: selectedPackage.title,
         amount: actualAmount,
-        billing_cycle: billingCycle,
+        billing_cycle: activeBillingCycle,
         location_coords: mapLink,
         status: 'active',
         next_billing_date: nextDate,
@@ -133,6 +140,11 @@ export default function ClientSubscriptions() {
 
       const { generateInvoiceId } = await import('../../services/invoiceService');
       const invoice_id = await generateInvoiceId();
+
+      const halfGst = globalGst / 2;
+      const cgstAmt = Math.round(actualAmount * (halfGst / 100));
+      const sgstAmt = Math.round(actualAmount * (halfGst / 100));
+      const totalAmt = actualAmount + cgstAmt + sgstAmt;
 
       // Generate the first invoice
       const invoice = {
@@ -145,7 +157,7 @@ export default function ClientSubscriptions() {
         items: [
           {
             id: Date.now(),
-            description: `Subscription Fee: ${selectedPackage.title} (${isYearly ? 'Yearly' : 'Monthly'})`,
+            description: `Subscription Package: ${selectedPackage.title} (${isYearly ? 'Yearly' : 'Monthly'})`,
             hsn: '9983',
             qty: 1,
             rate: actualAmount,
@@ -155,13 +167,13 @@ export default function ClientSubscriptions() {
         invoice_type: 'final',
         payment_stage: 'full',
         taxable_amount: actualAmount,
-        cgst_percent: 0,
-        sgst_percent: 0,
-        cgst_amount: 0,
-        sgst_amount: 0,
+        cgst_percent: halfGst,
+        sgst_percent: halfGst,
+        cgst_amount: cgstAmt,
+        sgst_amount: sgstAmt,
         round_off: 0,
-        total_amount: actualAmount,
-        balance_due: actualAmount,
+        total_amount: totalAmt,
+        balance_due: totalAmt,
         advance_paid: 0,
         paid_amount: 0,
         payment_status: 'unpaid',
@@ -273,23 +285,42 @@ export default function ClientSubscriptions() {
 
       {/* Subscription Catalog Section */}
       <div className="pt-8">
-        <div className="mb-6">
-          <h2 className="text-2xl font-black text-slate-900">Available Packages</h2>
-          <p className="text-slate-500 text-sm mt-1">Subscribe to our monthly plans for complete peace of mind.</p>
+        <div className="mb-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div>
+            <h2 className="text-2xl font-black text-slate-900">Available Packages</h2>
+            <p className="text-slate-500 text-sm mt-1">Subscribe to our recurring plans for complete peace of mind.</p>
+          </div>
+          
+          <div className="flex bg-slate-100 p-1.5 rounded-2xl w-full sm:w-auto">
+            <button 
+              onClick={() => setActiveBillingCycle('monthly')}
+              className={`flex-1 sm:w-32 py-2.5 text-sm font-bold rounded-xl transition-all ${activeBillingCycle === 'monthly' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+            >
+              Monthly
+            </button>
+            <button 
+              onClick={() => setActiveBillingCycle('yearly')}
+              className={`flex-1 sm:w-32 py-2.5 text-sm font-bold rounded-xl transition-all ${activeBillingCycle === 'yearly' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+            >
+              Yearly
+            </button>
+          </div>
         </div>
         
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {availablePackages.map(pkg => {
-            const isSubscribed = activeSubs.some(s => s.service_name === pkg.title);
+            const displayAmount = activeBillingCycle === 'yearly' ? (pkg.yearly_amount || 0) : pkg.amount;
+            const displayPriceLabel = activeBillingCycle === 'yearly' ? (pkg.yearly_price || `₹${displayAmount.toLocaleString()} / year`) : (pkg.price || `₹${displayAmount.toLocaleString()} / month`);
+
             return (
-              <div key={pkg.id} className="bg-white rounded-3xl border border-slate-200 overflow-hidden hover:shadow-xl transition-all group flex flex-col h-full">
+              <div key={pkg.id} className="bg-white rounded-3xl border border-slate-200 overflow-hidden hover:shadow-xl transition-all group flex flex-col h-full relative">
                 <div className={`h-2 w-full bg-gradient-to-r ${pkg.gradient || 'from-blue-500 to-indigo-600'}`}></div>
                 <div className="p-6 flex-1 flex flex-col">
                   <div className="w-14 h-14 rounded-2xl bg-slate-50 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
                     {getIcon(pkg.iconName)}
                   </div>
                   <h3 className="text-xl font-black text-slate-900 mb-1">{pkg.title}</h3>
-                  <p className="text-2xl font-bold text-slate-800 mb-4">{pkg.price}</p>
+                  <p className="text-2xl font-bold text-slate-800 mb-4">{displayPriceLabel}</p>
                   <p className="text-sm text-slate-600 mb-6 flex-1 leading-relaxed">{pkg.desc}</p>
                   
                   <ul className="space-y-3 mb-6">
@@ -301,18 +332,12 @@ export default function ClientSubscriptions() {
                     ))}
                   </ul>
 
-                  {isSubscribed ? (
-                    <button disabled className="w-full py-3.5 bg-slate-100 text-slate-400 font-bold rounded-xl cursor-not-allowed">
-                      Currently Subscribed
-                    </button>
-                  ) : (
-                    <button 
-                      onClick={() => setSelectedPackage(pkg)}
-                      className="w-full py-3.5 bg-slate-900 text-white font-bold rounded-xl hover:bg-slate-800 transition-colors shadow-lg active:scale-95"
-                    >
-                      Subscribe Now
-                    </button>
-                  )}
+                  <button 
+                    onClick={() => setSelectedPackage(pkg)}
+                    className="w-full py-3.5 bg-slate-900 text-white font-bold rounded-xl hover:bg-slate-800 transition-colors shadow-lg active:scale-95"
+                  >
+                    Subscribe Now
+                  </button>
                 </div>
               </div>
             );
@@ -372,21 +397,8 @@ export default function ClientSubscriptions() {
                 </div>
                 
                 <div className="space-y-3">
-                  <div className="flex bg-slate-100 p-1 rounded-xl">
-                    <button 
-                      type="button"
-                      onClick={() => setBillingCycle('monthly')}
-                      className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${billingCycle === 'monthly' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-                    >
-                      Monthly
-                    </button>
-                    <button 
-                      type="button"
-                      onClick={() => setBillingCycle('yearly')}
-                      className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${billingCycle === 'yearly' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
-                    >
-                      Yearly (-10%)
-                    </button>
+                  <div className="flex bg-slate-100 p-1 rounded-xl justify-center items-center py-2 text-xs font-bold text-blue-600 shadow-sm border border-slate-200">
+                    {activeBillingCycle === 'yearly' ? 'Yearly Billing Plan' : 'Monthly Billing Plan'}
                   </div>
                   <div>
                     <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Land Details (Survey No, Address)</label>
@@ -397,7 +409,7 @@ export default function ClientSubscriptions() {
                     <input type="text" value={mapLink} onChange={e => setMapLink(e.target.value)} className="w-full p-3 border border-slate-200 rounded-xl outline-none text-sm bg-slate-50 focus:bg-white" placeholder="Paste Google Maps link here..." />
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Preferred Visit Day</label>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Billing Date (Invoice Generation Date)</label>
                     <select required value={visitDay} onChange={e => setVisitDay(e.target.value)} className="w-full p-3 border border-slate-200 rounded-xl outline-none text-sm bg-slate-50 focus:bg-white cursor-pointer">
                       <option value="" disabled>Select a day</option>
                       {[...Array(28)].map((_, i) => (
@@ -408,10 +420,10 @@ export default function ClientSubscriptions() {
                 </div>
 
                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800 font-medium mt-4">
-                  By confirming, you agree to receive a {billingCycle} invoice for this service. You can pay via wallet or UPI. You can contact support to cancel at any time.
+                  By confirming, you agree to receive a {activeBillingCycle} invoice for this service. You can pay via wallet or UPI. You can contact support to cancel at any time.
                   <div className="mt-2 pt-2 border-t border-amber-200/50 flex justify-between font-bold">
-                    <span>Total {billingCycle === 'yearly' ? 'Yearly' : 'Monthly'} Amount:</span>
-                    <span>₹{billingCycle === 'yearly' ? (selectedPackage.amount * 12 * 0.9).toLocaleString() : selectedPackage.amount.toLocaleString()}</span>
+                    <span>Total Amount (Inc. GST):</span>
+                    <span>₹{((activeBillingCycle === 'yearly' ? (selectedPackage.yearly_amount || 0) : selectedPackage.amount) * (1 + globalGst / 100)).toLocaleString(undefined, {maximumFractionDigits: 0})}</span>
                   </div>
                 </div>
 

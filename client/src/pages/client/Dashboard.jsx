@@ -7,7 +7,7 @@ import OfferSlider from '../../components/client/OfferSlider';
 import { 
   AlertCircle, Wallet, FileText, ChevronRight, 
   Activity, ArrowUpRight, ClipboardList, Plus, MapPin, 
-  Map as MapIcon, Ruler, History, TrendingUp, ArrowDownRight
+  Map as MapIcon, Ruler, History, TrendingUp, ArrowDownRight, Users
 } from 'lucide-react';
 import { collection, query, where, orderBy, limit, onSnapshot, getDoc, doc } from 'firebase/firestore';
 import { db } from '../../services/firebase';
@@ -235,7 +235,7 @@ export default function Dashboard() {
             ) : (
               <div className="space-y-3">
                 {walletTxns.map(tx => {
-                  const isCredit = ['Wallet Topup', 'Wallet Credit', 'Wallet Refund'].includes(tx.transaction_type);
+                  const isCredit = ['Wallet Topup', 'Wallet Credit', 'Wallet Refund', 'Wallet Cashback'].includes(tx.transaction_type);
                   return (
                     <div key={tx.id} className="flex justify-between items-center group">
                       <div className="flex items-center gap-3">
@@ -259,57 +259,53 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Quick Services Grid */}
-      <div className="mt-8 mb-2">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-sm font-bold text-foreground font-sora tracking-wide">
-            Book a Service
-          </h2>
-          <Link to="/client/services" className="text-xs font-bold text-primary hover:text-primary/80 transition-colors flex items-center gap-1 group">
-            View Catalog <ChevronRight strokeWidth={2} className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+      {/* Unified Quick Actions Grid */}
+      <div className="mt-8 mb-6">
+        <h2 className="text-sm font-bold text-foreground font-sora tracking-wide mb-4">
+          Quick Actions
+        </h2>
+        
+        <div className="grid grid-cols-2 gap-4">
+          <Link to="/client/services" className="bg-surface border border-border shadow-sm hover:shadow-md active:scale-95 transition-all duration-200 rounded-2xl p-5 group flex flex-col items-start justify-between">
+            <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+              <MapIcon strokeWidth={2} className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="font-bold text-foreground mb-1 font-sora">Survey</h3>
+              <p className="text-[10px] text-muted-foreground font-medium">Book new services</p>
+            </div>
+          </Link>
+
+          <Link to="/client/invoice" className="bg-surface border border-border shadow-sm hover:shadow-md active:scale-95 transition-all duration-200 rounded-2xl p-5 group flex flex-col items-start justify-between">
+            <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+              <ArrowUpRight strokeWidth={2} className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="font-bold text-foreground mb-1 font-sora">Payments</h3>
+              <p className="text-[10px] text-muted-foreground font-medium">{remainingDue > 0 ? 'Payment pending' : 'All cleared'}</p>
+            </div>
+          </Link>
+
+          <Link to="/client/files" className="bg-surface border border-border shadow-sm hover:shadow-md active:scale-95 transition-all duration-200 rounded-2xl p-5 group flex flex-col items-start justify-between">
+            <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+              <FileText strokeWidth={2} className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="font-bold text-foreground mb-1 font-sora">Documents</h3>
+              <p className="text-[10px] text-muted-foreground font-medium">{user.status === 'active' ? 'Files unlocked' : 'View uploads'}</p>
+            </div>
+          </Link>
+
+          <Link to="/client/referrals" className="bg-surface border border-border shadow-sm hover:shadow-md active:scale-95 transition-all duration-200 rounded-2xl p-5 group flex flex-col items-start justify-between">
+            <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+              <Users strokeWidth={2} className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="font-bold text-foreground mb-1 font-sora">Referrals</h3>
+              <p className="text-[10px] text-muted-foreground font-medium">Earn rewards</p>
+            </div>
           </Link>
         </div>
-        
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-          {[
-            { label: 'Land Survey', icon: MapIcon },
-            { label: 'Topo Survey', icon: MapPin },
-            { label: 'Layout Marking', icon: Ruler },
-            { label: 'Road Survey', icon: Activity },
-            { label: 'Water Survey', icon: AlertCircle },
-            { label: 'DGPS Survey', icon: MapPin },
-          ].map((srv, idx) => (
-            <Link key={idx} to="/client/services" className="bg-surface border border-border p-4 rounded-2xl flex flex-col items-center justify-center gap-3 text-center transition-all shadow-subtle hover:shadow-md hover:border-primary/20 active:scale-95 group">
-              <div className="w-12 h-12 rounded-full bg-muted group-hover:bg-primary/10 flex items-center justify-center transition-colors">
-                <srv.icon className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors" strokeWidth={2} />
-              </div>
-              <span className="text-xs font-semibold text-foreground">{srv.label}</span>
-            </Link>
-          ))}
-        </div>
-      </div>
-
-      {/* Quick Action Workflow Cards */}
-      <div className="grid grid-cols-2 gap-4">
-        <Link to="/client/invoice" className="bg-surface border border-border shadow-sm hover:shadow-md active:scale-95 transition-all duration-200 rounded-2xl p-5 group flex flex-col items-start justify-between">
-          <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-            <ArrowUpRight strokeWidth={2} className="w-6 h-6" />
-          </div>
-          <div>
-            <h3 className="font-bold text-foreground mb-1 font-sora">Payments</h3>
-            <p className="text-xs text-muted-foreground font-medium">{remainingDue > 0 ? 'Payment pending' : 'All cleared'}</p>
-          </div>
-        </Link>
-
-        <Link to="/client/files" className="bg-surface border border-border shadow-sm hover:shadow-md active:scale-95 transition-all duration-200 rounded-2xl p-5 group flex flex-col items-start justify-between">
-          <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-6 group-hover:scale-110 transition-transform">
-            <FileText strokeWidth={2} className="w-6 h-6" />
-          </div>
-          <div>
-            <h3 className="font-bold text-foreground mb-1 font-sora">Documents</h3>
-            <p className="text-xs text-muted-foreground font-medium">{user.status === 'active' ? 'Files unlocked' : 'View uploads'}</p>
-          </div>
-        </Link>
       </div>
 
 

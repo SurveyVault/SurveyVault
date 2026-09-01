@@ -134,8 +134,8 @@ export default function ClientVault() {
     return date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
   }).reduce((sum, tx) => sum + (tx.discount_amount || 0), 0);
   const txnCount = history.length;
-  const paymentCount = history.filter(tx => tx.transaction_type === 'Wallet Payment').length;
-  const topupCount = history.filter(tx => tx.transaction_type === 'Wallet Topup' || tx.transaction_type === 'Wallet Credit').length;
+  const paymentCount = history.filter(tx => ['Wallet Payment', 'Subscription Payment', 'Paid for Call Experts'].includes(tx.transaction_type)).length;
+  const topupCount = history.filter(tx => tx.transaction_type === 'Wallet Topup' || tx.transaction_type === 'Wallet Credit' || tx.transaction_type === 'Wallet Cashback').length;
   const uniqueTypes = [...new Set(history.map(tx => tx.transaction_type))];
 
   // -------------------------------------------------------------
@@ -229,8 +229,8 @@ export default function ClientVault() {
             <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Last Activity</p>
             {lastTxn ? (
               <>
-                <h2 className={`text-lg md:text-xl font-bold break-words ${['Wallet Topup', 'Wallet Credit', 'Wallet Refund'].includes(lastTxn.transaction_type) ? 'text-emerald-500' : 'text-rose-500'}`}>
-                  {['Wallet Topup', 'Wallet Credit', 'Wallet Refund'].includes(lastTxn.transaction_type) ? '+' : '-'}₹{(lastTxn.final_amount || lastTxn.original_amount).toLocaleString('en-IN')}
+                <h2 className={`text-lg md:text-xl font-bold break-words ${['Wallet Topup', 'Wallet Credit', 'Wallet Refund', 'Wallet Cashback'].includes(lastTxn.transaction_type) ? 'text-emerald-500' : 'text-rose-500'}`}>
+                  {['Wallet Topup', 'Wallet Credit', 'Wallet Refund', 'Wallet Cashback'].includes(lastTxn.transaction_type) ? '+' : '-'}₹{(lastTxn.final_amount || lastTxn.original_amount).toLocaleString('en-IN')}
                 </h2>
                 <p className="text-xs text-slate-600 font-medium mt-1">{lastTxn.transaction_type}</p>
               </>
@@ -384,7 +384,7 @@ export default function ClientVault() {
            ) : (
              <div className="flex flex-col divide-y divide-slate-100">
                    {filteredTxns.map(tx => {
-                     const isCredit = ['Wallet Topup', 'Wallet Credit', 'Wallet Refund'].includes(tx.transaction_type);
+                     const isCredit = ['Wallet Topup', 'Wallet Credit', 'Wallet Refund', 'Wallet Cashback'].includes(tx.transaction_type);
                      return (
                        <motion.div layout key={tx.id} className="hover:bg-slate-50 transition-colors group">
                          <div 
