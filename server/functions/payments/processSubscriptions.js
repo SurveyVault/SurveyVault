@@ -62,12 +62,16 @@ exports.processSubscriptions = functions.pubsub
               return false; // Idempotent: already generated for this cycle
             }
 
-            // Calculate next billing date safely (add 1 month, handle month-end)
+            // Calculate next billing date safely (add 1 month or 1 year)
             const nextDate = new Date(nextBillingDate);
-            const currentMonth = nextDate.getMonth();
-            nextDate.setMonth(currentMonth + 1);
-            if (nextDate.getMonth() !== (currentMonth + 1) % 12) {
-              nextDate.setDate(0); // If day overflowed, move back to last day of intended month
+            if (sub.billing_cycle === 'yearly') {
+              nextDate.setFullYear(nextDate.getFullYear() + 1);
+            } else {
+              const currentMonth = nextDate.getMonth();
+              nextDate.setMonth(currentMonth + 1);
+              if (nextDate.getMonth() !== (currentMonth + 1) % 12) {
+                nextDate.setDate(0); // If day overflowed, move back to last day of intended month
+              }
             }
 
             // Construct authoritative invoice schema
@@ -81,11 +85,11 @@ exports.processSubscriptions = functions.pubsub
               items: [
                 {
                   id: Date.now(),
-                  description: `Subscription Fee: ${sub.service_name}`,
+                  description: `Subscription Fee: ${sub.service_name} (${sub.billing_cycle === 'yearly' ? 'Yearly' : 'Monthly'})`,
                   hsn: '9983',
                   qty: 1,
                   rate: sub.amount,
-                  per: 'Month'
+                  per: sub.billing_cycle === 'yearly' ? 'Year' : 'Month'
                 }
               ],
               invoice_type: 'final',

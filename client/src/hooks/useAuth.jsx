@@ -98,12 +98,10 @@ export const AuthProvider = ({ children }) => {
           if (data) {
             // Block pending or blocked users from maintaining a session
             if (data.status === 'pending' || data.status === 'blocked') {
-              console.warn(`[Auth] User status is ${data.status}. Signing out of Firebase in 3s.`);
-              setTimeout(async () => {
-                await auth.signOut();
-                setUser(null);
-                sessionStorage.removeItem(SESSION_KEY);
-              }, 3000);
+              console.warn(`[Auth] User status is ${data.status}. Signing out immediately.`);
+              await auth.signOut();
+              setUser(null);
+              sessionStorage.removeItem(SESSION_KEY);
               setLoading(false);
               return;
             }
@@ -159,12 +157,13 @@ export const AuthProvider = ({ children }) => {
     const unsubUser = subscribeToUser(firebaseUser.uid, async (data) => {
       if (data) {
         if (data.status === 'pending' || data.status === 'blocked') {
-          console.warn(`[Auth] User status changed to ${data.status}. Signing out of Firebase in 3s.`);
-          setTimeout(async () => {
-            await auth.signOut();
-            setUser(null);
-            sessionStorage.removeItem(SESSION_KEY);
-          }, 3000);
+          console.warn(`[Auth] User status changed to ${data.status}. Signing out immediately.`);
+          await auth.signOut();
+          setUser(null);
+          sessionStorage.removeItem(SESSION_KEY);
+          if (window.location.pathname !== '/login' && window.location.pathname !== '/signup') {
+            window.location.href = '/login';
+          }
           return;
         }
 
@@ -195,6 +194,14 @@ export const AuthProvider = ({ children }) => {
       if (!userData) {
         throw new Error('Account not found. Please sign up or contact support.');
       }
+      if (userData.status === 'pending') {
+        await auth.signOut();
+        throw new Error('Your account is pending admin approval.');
+      }
+      if (userData.status === 'blocked') {
+        await auth.signOut();
+        throw new Error('Your account is blocked.');
+      }
 
       setUser(userData);
       sessionStorage.setItem('sv_last_unlocked', Date.now().toString());
@@ -213,7 +220,14 @@ export const AuthProvider = ({ children }) => {
       const fbUser = await verifyOTP(otp, false);
       const userData = await getUserDataByAuthUser(fbUser);
       if (!userData) throw new Error('Account not found.');
-      if (userData.status === 'blocked') throw new Error('Your account is blocked.');
+      if (userData.status === 'pending') {
+        await auth.signOut();
+        throw new Error('Your account is pending admin approval.');
+      }
+      if (userData.status === 'blocked') {
+        await auth.signOut();
+        throw new Error('Your account is blocked.');
+      }
       setUser(userData);
       sessionStorage.setItem('sv_last_unlocked', Date.now().toString());
       return { success: true, role: userData.role };
@@ -231,7 +245,14 @@ export const AuthProvider = ({ children }) => {
       const fbUser = await verifyEmailOTPApi(email, otp);
       const userData = await getUserDataByAuthUser(fbUser);
       if (!userData) throw new Error('Account not found.');
-      if (userData.status === 'blocked') throw new Error('Your account is blocked.');
+      if (userData.status === 'pending') {
+        await auth.signOut();
+        throw new Error('Your account is pending admin approval.');
+      }
+      if (userData.status === 'blocked') {
+        await auth.signOut();
+        throw new Error('Your account is blocked.');
+      }
       setUser(userData);
       sessionStorage.setItem('sv_last_unlocked', Date.now().toString());
       return { success: true, role: userData.role };

@@ -84,7 +84,7 @@ const Field = ({ label, htmlFor, children, className = '' }) => (
 
 const inputCls = "w-full border border-border rounded-xl px-4 py-2.5 text-sm bg-muted focus:bg-white focus:ring-2 focus:ring-inactive focus:outline-none";
 
-export default function ServiceRequestModal({ user, service, onClose, isAdmin = false }) {
+export default function ServiceRequestModal({ user, service, onClose, isAdmin = false, isSubAdmin = false }) {
   const contextUser = useOutletContext()?.user;
   const actualUser = user || contextUser;
   const [services, setServices] = useState([]);
@@ -614,6 +614,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         applicationDetails: app,
         locationDetails: loc,
         attachments,
+        assigned_subadmin_id: isSubAdmin && auth.currentUser ? auth.currentUser.uid : '',
         pendingPayment: true // Let the invoice be created as pending so the wallet function can process it
       });
 
@@ -665,7 +666,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
       const amount = match ? match[1] : valStr;
       const defaultUnits = ['Acres', 'Guntas', 'Sq.Yards', 'Sq.Mts', 'Cents', 'Hectares'];
       const unitsList = (field.options && field.options.length > 0) ? field.options : defaultUnits;
-      const unit = (match && match[2]) ? match[2] : unitsList[0];
+      const unit = (match && match[2]) ? match[2] : '';
 
       return (
         <div className="flex gap-2">
@@ -689,6 +690,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
             }}
             className={`${inputCls} w-[100px] sm:w-[120px] shrink-0 !px-2`}
           >
+            <option value="" disabled hidden>Select</option>
             {unitsList.map(u => <option key={u} value={u}>{u}</option>)}
           </select>
         </div>
@@ -708,7 +710,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
       }
       return (
         <select id={field.id} aria-invalid={isInvalid} aria-required={field.required} value={val} onChange={onChange} className={inputCls}>
-          <option value="">Select...</option>
+          <option value="" disabled hidden>Select...</option>
           {options.map(opt => (
             <option key={opt} value={opt}>{opt}</option>
           ))}

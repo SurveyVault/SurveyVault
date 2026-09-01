@@ -146,7 +146,7 @@ service cloud.firestore {
     // ── Invoices ──────────────────────────────────────────────────────────────
     match /invoices/{invoiceId} {
       allow read:   if isAdmin() || isDataOwner(resource.data);
-      allow create: if isAdmin() || isDataOwner(request.resource.data);
+      allow create: if isAdmin() || isSubAdmin() || isDataOwner(request.resource.data);
       allow update: if isAdmin() || isDataOwner(resource.data);
       allow delete: if isAdmin();
     }
@@ -207,9 +207,16 @@ service cloud.firestore {
 
     // ── Subscriptions ─────────────────────────────────────────────────────────
     match /subscriptions/{subId} {
-      allow read: if isAdmin() || (isAuthenticated() && resource.data.client_id == request.auth.uid);
+      allow read: if isAdmin() || isSubAdmin() || (isAuthenticated() && resource.data.client_id == request.auth.uid);
       allow create: if isAdmin() || (isAuthenticated() && request.resource.data.client_id == request.auth.uid);
-      allow update, delete: if isAdmin();
+      allow update, delete: if isAdmin() || (isAuthenticated() && resource.data.client_id == request.auth.uid);
+      
+      match /messages/{messageId} {
+        allow read, write: if isAdmin() || isSubAdmin() || (
+          isAuthenticated() && 
+          get(/databases/$(database)/documents/subscriptions/$(subId)).data.client_id == request.auth.uid
+        );
+      }
     }
 
     // ── Settings ─────────────────────────────────────────────────────────────

@@ -287,22 +287,27 @@ export default function AdminBackup() {
           const year = date.getFullYear().toString();
           const month = String(date.getMonth() + 1).padStart(2, '0');
           
-          const district = getVal(req.locationDetails, ['district']) || getVal(user.locationDetails, ['district']) || getVal(req.applicationDetails, ['district']) || getVal(user.applicationDetails, ['district']) || 'Unknown District';
-          const mandal = getVal(req.locationDetails, ['mandal']) || getVal(user.locationDetails, ['mandal']) || getVal(req.applicationDetails, ['mandal']) || getVal(user.applicationDetails, ['mandal']) || 'Unknown Mandal';
-          const village = getVal(req.locationDetails, ['village']) || getVal(user.locationDetails, ['village']) || getVal(req.applicationDetails, ['village']) || getVal(user.applicationDetails, ['village']) || 'Unknown Village';
+          const getState = (r, u) => getVal(r?.locationDetails, ['state']) || getVal(u?.locationDetails, ['state']) || getVal(r?.applicationDetails, ['state']) || getVal(u?.applicationDetails, ['state']) || getVal(r, ['state']) || getVal(u, ['state']) || 'Unknown State';
+          const getDist = (r, u) => getVal(r?.locationDetails, ['district', 'dist']) || getVal(u?.locationDetails, ['district', 'dist']) || getVal(r?.applicationDetails, ['district', 'dist']) || getVal(u?.applicationDetails, ['district', 'dist']) || getVal(r, ['district', 'dist']) || getVal(u, ['district', 'dist']) || 'Unknown District';
+          const getMandal = (r, u) => getVal(r?.locationDetails, ['mandal', 'tehsil']) || getVal(u?.locationDetails, ['mandal', 'tehsil']) || getVal(r?.applicationDetails, ['mandal', 'tehsil']) || getVal(u?.applicationDetails, ['mandal', 'tehsil']) || getVal(r, ['mandal', 'tehsil']) || getVal(u, ['mandal', 'tehsil']) || 'Unknown Mandal';
+          const getVillage = (r, u) => getVal(r?.locationDetails, ['village', 'city', 'town']) || getVal(u?.locationDetails, ['village', 'city', 'town']) || getVal(r?.applicationDetails, ['village', 'city', 'town']) || getVal(u?.applicationDetails, ['village', 'city', 'town']) || getVal(r, ['village', 'city', 'town']) || getVal(u, ['village', 'city', 'town']) || 'Unknown Village';
+
+          const state = getState(req, user);
+          const district = getDist(req, user);
+          const mandal = getMandal(req, user);
+          const village = getVillage(req, user);
           
           const surveyNoRaw = getVal(req.applicationDetails, ['survey', 'sy.no', 'sy_no', 'sy no']) || getVal(user.applicationDetails, ['survey', 'sy.no', 'sy_no', 'sy no']);
           const clientName = user.name || user.fullName || user.displayName || 'Unknown Client';
           
           let surveyAndClientStr = '';
           if (surveyNoRaw) {
-             surveyAndClientStr = `${surveyNoRaw} & ${clientName}${serviceNameStr}`;
+             surveyAndClientStr = `${clientName} - ${surveyNoRaw}${serviceNameStr}`;
           } else {
-             const userId = user.client_id || user.id || user.uid || 'UnknownUser';
-             surveyAndClientStr = `${userId} & ${clientName}${serviceNameStr}`;
+             surveyAndClientStr = `${clientName}${serviceNameStr}`;
           }
           
-          folderPath = `${year}/${month}/${baseCategory}/${safeName(district)}/${safeName(mandal)}/${safeName(village)}/${safeName(surveyAndClientStr)}/${subFolder}`;
+          folderPath = `${safeName(state)}/${safeName(district)}/${safeName(mandal)}/${safeName(village)}/${safeName(surveyAndClientStr)}/${subFolder}`;
           
           const url = fileDoc.url;
           if (url) {
@@ -325,8 +330,13 @@ export default function AdminBackup() {
         i += concurrency;
       }
       
-      setStatusText('Generating invoice files...');
-      paidInvoices.forEach(inv => {
+      setStatusText('Generating invoice PDFs...');
+      // Dynamic import of html2pdf so it doesn't block initial load if not needed
+      const html2pdf = (await import('html2pdf.js')).default;
+
+      for (let invIndex = 0; invIndex < paidInvoices.length; invIndex++) {
+          const inv = paidInvoices[invIndex];
+          setStatusText(`Generating invoice PDF ${invIndex + 1} of ${paidInvoices.length}...`);
           let folderPath = '';
           let req = {};
           let user = {};
@@ -350,38 +360,105 @@ export default function AdminBackup() {
           const year = date.getFullYear().toString();
           const month = String(date.getMonth() + 1).padStart(2, '0');
           
-          const district = getVal(req.locationDetails, ['district']) || getVal(user.locationDetails, ['district']) || getVal(req.applicationDetails, ['district']) || getVal(user.applicationDetails, ['district']) || 'Unknown District';
-          const mandal = getVal(req.locationDetails, ['mandal']) || getVal(user.locationDetails, ['mandal']) || getVal(req.applicationDetails, ['mandal']) || getVal(user.applicationDetails, ['mandal']) || 'Unknown Mandal';
-          const village = getVal(req.locationDetails, ['village']) || getVal(user.locationDetails, ['village']) || getVal(req.applicationDetails, ['village']) || getVal(user.applicationDetails, ['village']) || 'Unknown Village';
+          const getState = (r, u) => getVal(r?.locationDetails, ['state']) || getVal(u?.locationDetails, ['state']) || getVal(r?.applicationDetails, ['state']) || getVal(u?.applicationDetails, ['state']) || getVal(r, ['state']) || getVal(u, ['state']) || 'Unknown State';
+          const getDist = (r, u) => getVal(r?.locationDetails, ['district', 'dist']) || getVal(u?.locationDetails, ['district', 'dist']) || getVal(r?.applicationDetails, ['district', 'dist']) || getVal(u?.applicationDetails, ['district', 'dist']) || getVal(r, ['district', 'dist']) || getVal(u, ['district', 'dist']) || 'Unknown District';
+          const getMandal = (r, u) => getVal(r?.locationDetails, ['mandal', 'tehsil']) || getVal(u?.locationDetails, ['mandal', 'tehsil']) || getVal(r?.applicationDetails, ['mandal', 'tehsil']) || getVal(u?.applicationDetails, ['mandal', 'tehsil']) || getVal(r, ['mandal', 'tehsil']) || getVal(u, ['mandal', 'tehsil']) || 'Unknown Mandal';
+          const getVillage = (r, u) => getVal(r?.locationDetails, ['village', 'city', 'town']) || getVal(u?.locationDetails, ['village', 'city', 'town']) || getVal(r?.applicationDetails, ['village', 'city', 'town']) || getVal(u?.applicationDetails, ['village', 'city', 'town']) || getVal(r, ['village', 'city', 'town']) || getVal(u, ['village', 'city', 'town']) || 'Unknown Village';
+
+          const state = getState(req, user);
+          const district = getDist(req, user);
+          const mandal = getMandal(req, user);
+          const village = getVillage(req, user);
           
           const surveyNoRaw = getVal(req.applicationDetails, ['survey', 'sy.no', 'sy_no', 'sy no']) || getVal(user.applicationDetails, ['survey', 'sy.no', 'sy_no', 'sy no']);
           const clientName = user.name || user.fullName || user.displayName || safeName(inv.client_name || 'Unknown Client');
           
           let surveyAndClientStr = '';
           if (surveyNoRaw) {
-             surveyAndClientStr = `${surveyNoRaw} & ${clientName}${serviceNameStr}`;
+             surveyAndClientStr = `${clientName} - ${surveyNoRaw}${serviceNameStr}`;
           } else {
-             const userId = user.client_id || user.id || inv.client_id || 'UnknownUser';
-             surveyAndClientStr = `${userId} & ${clientName}${serviceNameStr}`;
+             surveyAndClientStr = `${clientName}${serviceNameStr}`;
           }
           
-          folderPath = `${year}/${month}/${baseCategory}/${safeName(district)}/${safeName(mandal)}/${safeName(village)}/${safeName(surveyAndClientStr)}/Paid Invoices`;
+          folderPath = `${safeName(state)}/${safeName(district)}/${safeName(mandal)}/${safeName(village)}/${safeName(surveyAndClientStr)}/Invoices`;
           
-          const invoiceText = `INVOICE / RECEIPT\n` +
-            `=================\n` +
-            `Invoice ID: ${inv.id}\n` +
-            `Client: ${inv.client_name}\n` +
-            `Total Amount: Rs ${inv.total_amount || 0}\n` +
-            `Amount Paid: Rs ${inv.paid_amount || inv.advance_paid || 0}\n` +
-            `Balance Due: Rs ${inv.balance_due || 0}\n` +
-            `Status: ${inv.status || 'Paid'}\n` +
-            `Date: ${inv.created_at ? new Date(resolveTimestamp(inv)).toLocaleString() : 'N/A'}\n\n` +
-            `Items:\n` +
-            (inv.items || []).map(item => `- ${item.description} | Qty: ${item.qty} | Rate: ${item.rate}`).join('\n') +
-            `\n`;
-            
-          zip.folder(folderPath).file(`Invoice_${inv.invoice_id || inv.id}.txt`, invoiceText);
-      });
+          const invoiceHtml = `
+            <div style="font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; color: #333;">
+               <div style="border-bottom: 2px solid #2563eb; padding-bottom: 10px; margin-bottom: 20px;">
+                 <h1 style="color: #1e3a8a; margin: 0;">BHARAT LAND SURVEYORS</h1>
+                 <p style="margin: 5px 0 0 0; font-size: 14px;">TAX INVOICE / RECEIPT</p>
+               </div>
+               
+               <table style="width: 100%; margin-bottom: 30px;">
+                 <tr>
+                   <td style="vertical-align: top; width: 50%;">
+                     <p><strong>Invoice ID:</strong> ${inv.invoice_id || inv.id}</p>
+                     <p><strong>Date:</strong> ${date.toLocaleString()}</p>
+                     <p><strong>Status:</strong> <span style="color: green; text-transform: uppercase;">${inv.status || 'Paid'}</span></p>
+                   </td>
+                   <td style="vertical-align: top; width: 50%; text-align: right;">
+                     <p><strong>Billed To:</strong></p>
+                     <p>${inv.client_name || clientName}</p>
+                   </td>
+                 </tr>
+               </table>
+
+               <table style="width: 100%; border-collapse: collapse; margin-bottom: 30px;">
+                 <thead>
+                   <tr style="background-color: #f3f4f6;">
+                     <th style="padding: 10px; border: 1px solid #d1d5db; text-align: left;">Description</th>
+                     <th style="padding: 10px; border: 1px solid #d1d5db; text-align: right;">Qty</th>
+                     <th style="padding: 10px; border: 1px solid #d1d5db; text-align: right;">Rate (Rs)</th>
+                     <th style="padding: 10px; border: 1px solid #d1d5db; text-align: right;">Amount (Rs)</th>
+                   </tr>
+                 </thead>
+                 <tbody>
+                   ${(inv.items || [{ description: inv.description || 'Land Survey Services', qty: 1, rate: inv.total_amount || 0 }]).map(item => `
+                     <tr>
+                       <td style="padding: 10px; border: 1px solid #d1d5db;">${item.description}</td>
+                       <td style="padding: 10px; border: 1px solid #d1d5db; text-align: right;">${item.qty}</td>
+                       <td style="padding: 10px; border: 1px solid #d1d5db; text-align: right;">${item.rate}</td>
+                       <td style="padding: 10px; border: 1px solid #d1d5db; text-align: right;">${Number(item.qty) * Number(item.rate)}</td>
+                     </tr>
+                   `).join('')}
+                 </tbody>
+               </table>
+
+               <div style="float: right; width: 300px;">
+                 <table style="width: 100%;">
+                   <tr>
+                     <td style="padding: 5px; font-weight: bold;">Total Amount:</td>
+                     <td style="padding: 5px; text-align: right;">Rs ${inv.total_amount || 0}</td>
+                   </tr>
+                   <tr>
+                     <td style="padding: 5px; font-weight: bold; color: green;">Amount Paid:</td>
+                     <td style="padding: 5px; text-align: right; color: green;">Rs ${inv.paid_amount || inv.advance_paid || 0}</td>
+                   </tr>
+                   <tr>
+                     <td style="padding: 5px; font-weight: bold; border-top: 1px solid #000;">Balance Due:</td>
+                     <td style="padding: 5px; text-align: right; border-top: 1px solid #000;">Rs ${inv.balance_due || 0}</td>
+                   </tr>
+                 </table>
+               </div>
+               <div style="clear: both;"></div>
+            </div>
+          `;
+          
+          try {
+             const opt = {
+               margin: 10,
+               filename: `Invoice_${inv.invoice_id || inv.id}.pdf`,
+               image: { type: 'jpeg', quality: 0.98 },
+               html2canvas: { scale: 1.5, useCORS: true },
+               jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+             };
+             const pdfDataUri = await html2pdf().set(opt).from(invoiceHtml).outputPdf('datauristring');
+             const base64Data = pdfDataUri.split(',')[1];
+             zip.folder(folderPath).file(`Invoice_${inv.invoice_id || inv.id}.pdf`, base64Data, { base64: true });
+          } catch (e) {
+             console.error("PDF generation failed for", inv.id, e);
+          }
+      }
       
       setStatusText('Zipping files... This may take a moment.');
       const zipContent = await zip.generateAsync({ type: 'blob' }, (metadata) => {

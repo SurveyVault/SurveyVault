@@ -138,48 +138,7 @@ export default function ForgotPassword() {
   };
 
   // ── Step 2: OTP input handlers ─────────────────────────────────────────
-  const handleOtpChange = (index, value) => {
-    const cleanValue = value.replace(/\D/g, '');
-    if (!cleanValue && value !== '') return;
 
-    if (cleanValue.length > 1) {
-      const digits = cleanValue.slice(0, 6).split('');
-      const updated = [...otp];
-      const startIndex = cleanValue.length === 6 ? 0 : index;
-      for (let i = 0; i < digits.length; i++) {
-        if (startIndex + i < 6) updated[startIndex + i] = digits[i];
-      }
-      setOtp(updated);
-      
-      const nextIndex = Math.min(startIndex + digits.length, 5);
-      if (nextIndex < 6) {
-        otpRefs.current[nextIndex]?.focus();
-      } else {
-        otpRefs.current[5]?.focus();
-      }
-      
-      if (updated.slice(0, 6).every(d => d !== '')) {
-        clearTimeout(window.otpVerifyTimeout);
-        window.otpVerifyTimeout = setTimeout(() => handleVerifyOTP(updated.join('')), 100);
-      }
-      return;
-    }
-
-    const updated = [...otp];
-    updated[index] = cleanValue.slice(-1);
-    setOtp(updated);
-    if (cleanValue && index < 5) otpRefs.current[index + 1]?.focus();
-    if (index === 5 && cleanValue && updated.every(d => d !== '')) {
-      clearTimeout(window.otpVerifyTimeout);
-      window.otpVerifyTimeout = setTimeout(() => handleVerifyOTP(updated.join('')), 100);
-    }
-  };
-
-  const handleOtpKeyDown = (index, e) => {
-    if (e.key === 'Backspace' && !otp[index] && index > 0) {
-      otpRefs.current[index - 1]?.focus();
-    }
-  };
 
   // ── Step 2: Verify OTP ─────────────────────────────────────────────────
   const handleVerifyOTP = async (otpStr) => {
@@ -468,22 +427,38 @@ export default function ForgotPassword() {
                   <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">
                     6-digit OTP
                   </label>
-                  <div className="flex gap-2 justify-between">
-                    {otp.map((digit, i) => (
-                      <input
-                        key={i}
-                        ref={(el) => (otpRefs.current[i] = el)}
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        maxLength={6}
-                        value={digit}
-                        onChange={(e) => handleOtpChange(i, e.target.value)}
-                        onKeyDown={(e) => handleOtpKeyDown(i, e)}
-                        disabled={loading}
-                        className={`w-11 py-3 h-13 text-center text-xl font-bold bg-slate-100 border rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/60 focus:border-amber-400 transition-all disabled:opacity-50 ${digit ? 'border-amber-400/60 bg-amber-50' : 'border-slate-200'}`}
-                      />
-                    ))}
+                  <div className="relative">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      value={otp.join('')}
+                      onChange={(e) => {
+                        const val = e.target.value.replace(/\D/g, '').slice(0, 6);
+                        const arr = val.split('');
+                        while (arr.length < 6) arr.push('');
+                        setOtp(arr);
+                        if (val.length === 6) {
+                          clearTimeout(window.otpVerifyTimeout);
+                          window.otpVerifyTimeout = setTimeout(() => handleVerifyOTP(val), 100);
+                        }
+                      }}
+                      disabled={loading}
+                      className="absolute inset-0 w-full h-full opacity-0 z-10 cursor-text"
+                      autoFocus
+                    />
+                    <div className="flex gap-2 justify-between pointer-events-none">
+                      {otp.map((digit, i) => {
+                        const currentLength = otp.join('').replace(/\s/g, '').length;
+                        const isFocused = currentLength === i || (currentLength === 6 && i === 5);
+                        return (
+                          <div key={i} className={`w-11 py-3 h-13 flex items-center justify-center text-xl font-bold bg-slate-100 border rounded-xl text-slate-900 transition-all ${digit ? 'border-amber-400/60 bg-amber-50' : 'border-slate-200'} ${isFocused ? 'ring-2 ring-amber-400/60 border-amber-400/60' : ''}`}>
+                            {digit}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
 

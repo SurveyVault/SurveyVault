@@ -19,6 +19,7 @@ export default function AdminSubscriptions() {
   
   const [showModal, setShowModal] = useState(false);
   const [clients, setClients] = useState([]);
+  const [subAdmins, setSubAdmins] = useState([]);
   const [availablePackages, setAvailablePackages] = useState([]);
   
   const [newSub, setNewSub] = useState({
@@ -27,6 +28,8 @@ export default function AdminSubscriptions() {
     client_phone: '',
     service_name: '',
     amount: '',
+    billing_cycle: 'monthly',
+    assigned_subadmin_id: '',
     next_billing_date: new Date().toISOString().split('T')[0]
   });
 
@@ -49,6 +52,12 @@ export default function AdminSubscriptions() {
         }
       }
       setInvoices(subInvoices);
+    });
+
+    // Fetch Sub-admins globally
+    getDocs(query(collection(db, 'users'))).then(snap => {
+      const users = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      setSubAdmins(users.filter(u => u.role === 'subadmin'));
     });
 
     return () => {
@@ -81,14 +90,16 @@ export default function AdminSubscriptions() {
         client_id: newSub.client_id,
         client_name: selectedClient?.name || 'Unknown',
         client_phone: selectedClient?.phone || '',
-        service_name: newSub.service_name === 'Custom' ? newSub.custom_service : newSub.service_name,
-        amount: Number(newSub.amount),
+        service_name: newSub.service_name === 'Custom' ? (newSub.custom_service || '') : (newSub.service_name || ''),
+        amount: Number(newSub.amount) || 0,
+        billing_cycle: newSub.billing_cycle || 'monthly',
+        assigned_subadmin_id: newSub.assigned_subadmin_id || '',
         status: 'active',
         next_billing_date: new Date(newSub.next_billing_date),
         created_at: serverTimestamp(),
       });
       setShowModal(false);
-      setNewSub({ client_id: '', client_name: '', client_phone: '', service_name: '', amount: '', next_billing_date: new Date().toISOString().split('T')[0] });
+      setNewSub({ client_id: '', client_name: '', client_phone: '', service_name: '', amount: '', billing_cycle: 'monthly', assigned_subadmin_id: '', next_billing_date: new Date().toISOString().split('T')[0] });
     } catch (err) {
       console.error(err);
       alert('Failed to create subscription');
@@ -115,6 +126,18 @@ export default function AdminSubscriptions() {
     } catch (err) {
       console.error(err);
       alert('Failed to update status');
+    }
+  };
+
+  const handleAssignSubadmin = async (subId, subAdminId) => {
+    try {
+      await updateDoc(doc(db, 'subscriptions', subId), {
+        assigned_subadmin_id: subAdminId,
+        updated_at: serverTimestamp()
+      });
+    } catch (err) {
+      console.error(err);
+      alert('Failed to assign sub-admin');
     }
   };
 
@@ -243,7 +266,7 @@ export default function AdminSubscriptions() {
                     {sub.status}
                   </span>
                   <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider ${sub.paymentStatus === 'paid' ? 'bg-emerald-50 text-emerald-600 border border-emerald-100' : sub.paymentStatus === 'unpaid' ? 'bg-rose-50 text-rose-600 border border-rose-100' : 'bg-slate-50 text-slate-500'}`}>
-                    {sub.paymentStatus === 'paid' ? 'Paid' : sub.paymentStatus === 'unpaid' ? 'Payment Due' : 'Unknown'}
+                    {sub.paymentStatus === 'paid' ? 'Current Bill Paid' : sub.paymentStatus === 'unpaid' ? 'Current Bill Pending' : 'Unknown'}
                   </span>
                 </div>
               </div>
@@ -255,7 +278,7 @@ export default function AdminSubscriptions() {
                 </div>
                 <div className="flex gap-4">
                   <div>
-                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5">Amount/Month</p>
+                    <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-0.5">Amount / {sub.billing_cycle === 'yearly' ? 'Year' : 'Month'}</p>
                     <p className="text-lg font-bold text-slate-900 flex items-center"><DollarSign size={16} className="text-slate-400 mr-0.5"/> {sub.amount}</p>
                   </div>
                   <div>
@@ -267,8 +290,28 @@ export default function AdminSubscriptions() {
                   <div className="mt-2 bg-slate-50 p-3 rounded-xl border border-slate-100">
                     <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest flex items-center gap-1 mb-1"><MapPin size={12} /> Land Details (Visit: {sub.visit_day ? sub.visit_day + (['1','21','31'].includes(sub.visit_day.toString())?'st':['2','22'].includes(sub.visit_day.toString())?'nd':['3','23'].includes(sub.visit_day.toString())?'rd':'th') : 'N/A'})</p>
                     <p className="text-xs text-slate-700">{sub.land_details}</p>
+                    {sub.location_coords && (
+                      <a 
+                        href={sub.location_coords.startsWith('http') ? sub.location_coords : `https://maps.google.com/?q=${sub.location_coords}`} 
+                        target="_blank" rel="noopener noreferrer" 
+                        className="inline-flex items-center gap-1 mt-2 px-2 py-1 bg-blue-100 text-blue-700 rounded text-xs font-bold hover:bg-blue-200 transition-colors"
+                      >
+                        <MapPin size={12}/> View on Map
+                      </a>
+                    )}
                   </div>
                 )}
+                <div className="mt-3">
+                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Assign Sub-Admin</p>
+                  <select 
+                    value={sub.assigned_subadmin_id || ''} 
+                    onChange={e => handleAssignSubadmin(sub.id, e.target.value)}
+                    className="w-full p-2 border border-slate-200 rounded-lg text-xs bg-slate-50 focus:bg-white outline-none cursor-pointer"
+                  >
+                    <option value="">Unassigned</option>
+                    {subAdmins.map(sa => <option key={sa.id} value={sa.id}>{sa.name}</option>)}
+                  </select>
+                </div>
               </div>
 
               <div className="pt-4 border-t border-slate-100 flex flex-col gap-2">
@@ -348,8 +391,24 @@ export default function AdminSubscriptions() {
                 </div>
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Monthly Fee (₹)</label>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Fee (₹)</label>
                     <input required type="number" min="0" value={newSub.amount} onChange={e => setNewSub({...newSub, amount: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none" />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Billing Cycle</label>
+                    <select value={newSub.billing_cycle} onChange={e => setNewSub({...newSub, billing_cycle: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none">
+                      <option value="monthly">Monthly</option>
+                      <option value="yearly">Yearly</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Assign Sub-Admin</label>
+                    <select value={newSub.assigned_subadmin_id} onChange={e => setNewSub({...newSub, assigned_subadmin_id: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none">
+                      <option value="">None</option>
+                      {subAdmins.map(sa => <option key={sa.id} value={sa.id}>{sa.name}</option>)}
+                    </select>
                   </div>
                   <div>
                     <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">First Billing Date</label>

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useOutletContext, useLocation } from 'react-router-dom';
 import { PhoneCall, CheckCircle2, ShieldCheck, IndianRupee, Edit3, Save, X } from 'lucide-react';
-import { collection, query, where, getDocs, updateDoc, doc, onSnapshot } from 'firebase/firestore';
+import { collection, query, where, getDocs, updateDoc, doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '../../services/firebase';
 import ServiceRequestModal from '../../components/client/ServiceRequestModal';
 import AdminCallExpertsManagement from '../admin/AdminCallExpertsManagement';
@@ -100,16 +100,24 @@ export default function CallExperts() {
   const handleSave = async () => {
     setIsSaving(true);
     try {
+      const dataToSave = {
+        label: editForm.label || 'Call Experts',
+        tokenAmount: Number(editForm.tokenAmount),
+        pageTitle: editForm.pageTitle,
+        pageSubtitle: editForm.pageSubtitle,
+        mainHeading: editForm.mainHeading,
+        mainDesc: editForm.mainDesc,
+      };
+
       if (editForm.id && editForm.id !== 'call_experts') {
         const ref = doc(db, 'services', editForm.id);
-        await updateDoc(ref, {
-          tokenAmount: Number(editForm.tokenAmount),
-          pageTitle: editForm.pageTitle,
-          pageSubtitle: editForm.pageSubtitle,
-          mainHeading: editForm.mainHeading,
-          mainDesc: editForm.mainDesc,
-        });
+        await updateDoc(ref, dataToSave);
+      } else {
+        const ref = doc(db, 'services', 'call_experts');
+        await setDoc(ref, dataToSave, { merge: true });
+        setEditForm({ ...editForm, id: 'call_experts' });
       }
+
       setExpertService(editForm);
       setIsEditing(false);
     } catch (error) {
@@ -118,6 +126,9 @@ export default function CallExperts() {
     }
     setIsSaving(false);
   };
+
+  const assignedExpertIds = user?.assigned_experts || [];
+  const displayContacts = isAdminView ? contacts : contacts.filter(c => assignedExpertIds.includes(c.id));
 
   return (
     <div className="max-w-4xl mx-auto pb-20 px-4 sm:px-0">
@@ -256,13 +267,19 @@ export default function CallExperts() {
               Please complete your consultation booking and payment to unlock direct contact details of our on-field specialists.
             </p>
           </div>
-        ) : contacts.length === 0 ? (
-          <div className="text-center py-8 bg-slate-50 border border-slate-150 border-dashed rounded-2xl text-slate-400 text-xs font-semibold">
-            No specialists listed at the moment.
+        ) : displayContacts.length === 0 ? (
+          <div className="text-center py-10 bg-slate-50 border border-slate-150 border-dashed rounded-2xl text-slate-500">
+            <div className="w-12 h-12 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center mx-auto mb-3">
+              <PhoneCall className="w-6 h-6" />
+            </div>
+            <h3 className="font-bold text-slate-800 text-sm mb-1">Expert Being Assigned</h3>
+            <p className="text-slate-500 text-xs font-medium max-w-sm mx-auto">
+              Your consultation request is confirmed. An admin will assign your specific experts to this page shortly.
+            </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {contacts.map(c => (
+            {displayContacts.map(c => (
               <div key={c.id} className="bg-slate-50 border border-slate-200/60 rounded-2xl p-4.5 shadow-sm hover:shadow-md transition-all flex justify-between items-center group">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 mb-1">

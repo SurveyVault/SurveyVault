@@ -10,7 +10,8 @@ export const createServiceRequest = async ({
   clientId, clientName, client_id, phone,
   serviceType, service_type, message, token_amount,
   applicationDetails, locationDetails, attachments,
-  paymentId, orderId, pendingPayment = false, initialStatus
+  paymentId, orderId, pendingPayment = false, initialStatus,
+  assigned_subadmin_id
 }) => {
   const actualClientId = client_id || clientId;
   const actualServiceType = service_type || serviceType;
@@ -62,6 +63,7 @@ export const createServiceRequest = async ({
     created_at: serverTimestamp(),
     request_date,
     request_time,
+    ...(assigned_subadmin_id ? { assigned_subadmin_id } : {})
   });
 
   // Generate Invoice ID

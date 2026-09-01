@@ -874,7 +874,7 @@ export default function Login() {
                 </div>
               </div>
 
-              <PinInput value={otp} onChange={(val) => handleOtpChange(val, 'sms')} disabled={loading} maxLength={6} placeholder="••••••" autoComplete="one-time-code" />
+              <PinInput value={otp} onChange={(val) => handleOtpChange(val, 'sms')} disabled={loading} maxLength={6} placeholder="••••••" autoComplete="one-time-code" isOtp={true} />
 
               {error && (
                 <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl mb-4 mt-3">
@@ -918,7 +918,7 @@ export default function Login() {
                 </div>
               </div>
 
-              <PinInput value={otp} onChange={(val) => handleOtpChange(val, 'email')} disabled={loading} maxLength={6} placeholder="••••••" autoComplete="one-time-code" />
+              <PinInput value={otp} onChange={(val) => handleOtpChange(val, 'email')} disabled={loading} maxLength={6} placeholder="••••••" autoComplete="one-time-code" isOtp={true} />
 
               {error && (
                 <div className="flex items-center gap-2 p-3 bg-red-50 border border-red-200 rounded-xl mb-4 mt-3">

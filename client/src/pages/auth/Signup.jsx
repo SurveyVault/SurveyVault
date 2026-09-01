@@ -34,6 +34,79 @@ const EyeIcon = ({ open }) => open ? (
 
 
 // ─────────────────────────────────────────────────────────────────────────────
+
+const INDIAN_STATES = [
+  "Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chandigarh", "Chhattisgarh", 
+  "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jammu and Kashmir", 
+  "Jharkhand", "Karnataka", "Kerala", "Ladakh", "Lakshadweep", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", 
+  "Mizoram", "Nagaland", "Odisha", "Puducherry", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", 
+  "Uttar Pradesh", "Uttarakhand", "West Bengal"
+];
+
+const StateSearchableDropdown = ({ value, onChange, placeholder }) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const wrapperRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  const filtered = INDIAN_STATES.filter(s => s.toLowerCase().includes(search.toLowerCase()));
+
+  return (
+    <div className="relative" ref={wrapperRef}>
+      <div 
+        className="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 text-slate-900 cursor-text flex items-center justify-between min-h-[42px] text-sm focus-within:ring-2 focus-within:ring-amber-400/50 focus-within:border-amber-400 transition-all"
+        onClick={() => setIsOpen(true)}
+      >
+        <input 
+          type="text"
+          className="w-full outline-none bg-transparent"
+          placeholder={value || placeholder || "Select State"}
+          value={isOpen ? search : (value || '')}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            if (!isOpen) setIsOpen(true);
+            onChange(e.target.value); // allow manual typing to propagate if they type partial names
+          }}
+          onFocus={() => { setIsOpen(true); setSearch(''); }}
+        />
+        <svg className="w-4 h-4 text-slate-400 ml-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+        </svg>
+      </div>
+      {isOpen && (
+        <div className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-lg shadow-xl max-h-60 overflow-y-auto">
+          {filtered.length > 0 ? (
+            filtered.map(state => (
+              <div 
+                key={state}
+                className="px-3.5 py-2 hover:bg-amber-50 cursor-pointer text-sm text-slate-700"
+                onClick={() => {
+                  onChange(state);
+                  setSearch('');
+                  setIsOpen(false);
+                }}
+              >
+                {state}
+              </div>
+            ))
+          ) : (
+            <div className="px-3.5 py-2 text-sm text-slate-400">No states found</div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export default function Signup() {
   const navigate = useNavigate();
 
@@ -156,48 +229,7 @@ export default function Signup() {
     }
   };
 
-  const handleOtpChange = (index, value) => {
-    const cleanValue = value.replace(/\D/g, '');
-    if (!cleanValue && value !== '') return;
 
-    if (cleanValue.length > 1) {
-      const digits = cleanValue.slice(0, 6).split('');
-      const updated = [...otp];
-      const startIndex = cleanValue.length === 6 ? 0 : index;
-      for (let i = 0; i < digits.length; i++) {
-        if (startIndex + i < 6) updated[startIndex + i] = digits[i];
-      }
-      setOtp(updated);
-      
-      const nextIndex = Math.min(startIndex + digits.length, 5);
-      if (nextIndex < 6) {
-        otpRefs.current[nextIndex]?.focus();
-      } else {
-        otpRefs.current[5]?.focus();
-      }
-      
-      if (updated.slice(0, 6).every(d => d !== '')) {
-        clearTimeout(window.otpVerifyTimeout);
-        window.otpVerifyTimeout = setTimeout(() => handleVerifyOTP(updated.join('')), 100);
-      }
-      return;
-    }
-
-    const updated = [...otp];
-    updated[index] = cleanValue.slice(-1);
-    setOtp(updated);
-    if (cleanValue && index < 5) otpRefs.current[index + 1]?.focus();
-    if (index === 5 && cleanValue && updated.every(d => d !== '')) {
-      clearTimeout(window.otpVerifyTimeout);
-      window.otpVerifyTimeout = setTimeout(() => handleVerifyOTP(updated.join('')), 100);
-    }
-  };
-
-  const handleOtpKeyDown = (index, e) => {
-    if (e.key === 'Backspace' && !otp[index] && index > 0) {
-      otpRefs.current[index - 1]?.focus();
-    }
-  };
 
   const handleVerifyOTP = async (otpStr) => {
     const code = otpStr || otp.join('');
@@ -470,7 +502,7 @@ export default function Signup() {
                               onChange={onChange} 
                               className="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-sm"
                             >
-                              <option value="">Select...</option>
+                              <option value="" disabled hidden>Select...</option>
                               {(field.options?.length > 0 ? field.options : (
                                 field.id === 'gender' ? ['Male', 'Female', 'Others'] :
                                 ['Son of', 'Care of', 'Daughter of', 'Wife of', 'Husband of']
@@ -485,6 +517,12 @@ export default function Signup() {
                               rows={2}
                               placeholder={field.label}
                               className="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-sm resize-none"
+                            />
+                          ) : (field.id?.toLowerCase().includes('state') || field.label?.toLowerCase().includes('state')) ? (
+                            <StateSearchableDropdown 
+                              value={val} 
+                              onChange={(v) => setAppDetails(p => ({ ...p, [field.id]: v }))} 
+                              placeholder={field.label} 
                             />
                           ) : field.type === 'date' ? (
                             <div className="relative flex items-center">
@@ -501,7 +539,15 @@ export default function Signup() {
                                 maxLength={10}
                                 className="w-full bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-amber-400 transition-all text-sm pr-12"
                               />
-                              <div className="absolute right-0 top-0 bottom-0 w-12 flex items-center justify-center overflow-hidden">
+                              <div 
+                                className="absolute right-0 top-0 bottom-0 w-12 flex items-center justify-center cursor-pointer"
+                                onClick={(e) => {
+                                  const dateInput = e.currentTarget.querySelector('input[type="date"]');
+                                  if (dateInput && dateInput.showPicker) {
+                                    try { dateInput.showPicker(); } catch(err) {}
+                                  }
+                                }}
+                              >
                                 <input
                                   type="date"
                                   value={(() => {
@@ -524,9 +570,9 @@ export default function Signup() {
                                       setAppDetails(p => ({ ...p, [field.id]: '' }));
                                     }
                                   }}
-                                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                                  className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
                                 />
-                                <svg className="w-5 h-5 text-slate-400 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <svg className="w-5 h-5 text-slate-400 pointer-events-none z-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                                 </svg>
                               </div>
@@ -599,10 +645,38 @@ export default function Signup() {
                 )}
               </div>
               <div className="space-y-5">
-                <div className="flex gap-2 justify-between">
-                  {otp.map((digit, i) => (
-                    <input key={i} ref={(el) => (otpRefs.current[i] = el)} type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={digit} onChange={(e) => handleOtpChange(i, e.target.value)} onKeyDown={(e) => handleOtpKeyDown(i, e)} disabled={loading} className={`w-11 h-13 py-3 text-center text-xl font-bold bg-white border rounded-xl text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-400/60 transition-all ${digit ? 'border-amber-400/60 bg-amber-50' : 'border-slate-200'}`} />
-                  ))}
+                <div className="relative">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={otp.join('')}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/\D/g, '').slice(0, 6);
+                      const arr = val.split('');
+                      while (arr.length < 6) arr.push('');
+                      setOtp(arr);
+                      if (val.length === 6) {
+                        clearTimeout(window.otpVerifyTimeout);
+                        window.otpVerifyTimeout = setTimeout(() => handleVerifyOTP(val), 100);
+                      }
+                    }}
+                    disabled={loading}
+                    className="absolute inset-0 w-full h-full opacity-0 z-10 cursor-text"
+                    autoFocus
+                  />
+                  <div className="flex gap-2 justify-between pointer-events-none">
+                    {otp.map((digit, i) => {
+                      const currentLength = otp.join('').replace(/\s/g, '').length;
+                      const isFocused = currentLength === i || (currentLength === 6 && i === 5);
+                      return (
+                        <div key={i} className={`w-11 h-13 py-3 flex items-center justify-center text-xl font-bold bg-white border rounded-xl text-slate-900 transition-all ${digit ? 'border-amber-400/60 bg-amber-50' : 'border-slate-200'} ${isFocused ? 'ring-2 ring-amber-400/60 border-amber-400/60' : ''}`}>
+                          {digit}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
                 {error && <p className="text-red-500 text-xs text-center font-bold">{error}</p>}
                 <button

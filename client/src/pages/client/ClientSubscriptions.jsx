@@ -60,8 +60,10 @@ export default function ClientSubscriptions() {
   const [selectedPackage, setSelectedPackage] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [landDetails, setLandDetails] = useState('');
+  const [mapLink, setMapLink] = useState('');
   const [visitDay, setVisitDay] = useState('');
   const [activeChatId, setActiveChatId] = useState(null);
+  const [billingCycle, setBillingCycle] = useState('monthly');
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -102,10 +104,16 @@ export default function ClientSubscriptions() {
 
     setSubmitting(true);
     try {
+      const isYearly = billingCycle === 'yearly';
+      const actualAmount = isYearly ? selectedPackage.amount * 12 * 0.9 : selectedPackage.amount;
+
       const today = new Date();
       let nextDate = new Date(today.getFullYear(), today.getMonth(), Number(visitDay));
       if (nextDate <= today) {
         nextDate.setMonth(nextDate.getMonth() + 1);
+      }
+      if (isYearly) {
+        nextDate.setFullYear(nextDate.getFullYear() + 1);
       }
 
       const subRef = await addDoc(collection(db, 'subscriptions'), {
@@ -113,7 +121,9 @@ export default function ClientSubscriptions() {
         client_name: user.name || 'Unknown',
         client_phone: user.phone || '',
         service_name: selectedPackage.title,
-        amount: selectedPackage.amount,
+        amount: actualAmount,
+        billing_cycle: billingCycle,
+        location_coords: mapLink,
         status: 'active',
         next_billing_date: nextDate,
         visit_day: Number(visitDay),
@@ -135,28 +145,28 @@ export default function ClientSubscriptions() {
         items: [
           {
             id: Date.now(),
-            description: `Subscription Fee: ${selectedPackage.title}`,
+            description: `Subscription Fee: ${selectedPackage.title} (${isYearly ? 'Yearly' : 'Monthly'})`,
             hsn: '9983',
             qty: 1,
-            rate: selectedPackage.amount,
-            per: 'Month'
+            rate: actualAmount,
+            per: isYearly ? 'Year' : 'Month'
           }
         ],
         invoice_type: 'final',
         payment_stage: 'full',
-        taxable_amount: selectedPackage.amount,
+        taxable_amount: actualAmount,
         cgst_percent: 0,
         sgst_percent: 0,
         cgst_amount: 0,
         sgst_amount: 0,
         round_off: 0,
-        total_amount: selectedPackage.amount,
-        balance_due: selectedPackage.amount,
+        total_amount: actualAmount,
+        balance_due: actualAmount,
         advance_paid: 0,
         paid_amount: 0,
         payment_status: 'unpaid',
         status: 'pending',
-        notes: `Initial subscription payment for ${selectedPackage.title}. Next billing will be on the ${visitDay} of every month.`,
+        notes: `Initial subscription payment for ${selectedPackage.title}. Next billing will be on ${nextDate.toLocaleDateString('en-IN')}.`,
         created_at: serverTimestamp(),
       };
       await addDoc(collection(db, 'invoices'), invoice);
@@ -183,7 +193,9 @@ export default function ClientSubscriptions() {
 
       setSelectedPackage(null);
       setLandDetails('');
+      setMapLink('');
       setVisitDay('');
+      setBillingCycle('monthly');
       alert('Successfully subscribed! An invoice has been generated for your first month.');
     } catch (err) {
       console.error(err);
@@ -360,23 +372,47 @@ export default function ClientSubscriptions() {
                 </div>
                 
                 <div className="space-y-3">
+                  <div className="flex bg-slate-100 p-1 rounded-xl">
+                    <button 
+                      type="button"
+                      onClick={() => setBillingCycle('monthly')}
+                      className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${billingCycle === 'monthly' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                    >
+                      Monthly
+                    </button>
+                    <button 
+                      type="button"
+                      onClick={() => setBillingCycle('yearly')}
+                      className={`flex-1 py-2 text-xs font-bold rounded-lg transition-colors ${billingCycle === 'yearly' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
+                    >
+                      Yearly (-10%)
+                    </button>
+                  </div>
                   <div>
                     <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Land Details (Survey No, Address)</label>
                     <textarea required value={landDetails} onChange={e => setLandDetails(e.target.value)} className="w-full p-3 border border-slate-200 rounded-xl outline-none text-sm bg-slate-50 focus:bg-white resize-none h-20" placeholder="Enter full details of the land..."></textarea>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Preferred Visit Day (Every Month)</label>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Map Link / Coordinates (Optional)</label>
+                    <input type="text" value={mapLink} onChange={e => setMapLink(e.target.value)} className="w-full p-3 border border-slate-200 rounded-xl outline-none text-sm bg-slate-50 focus:bg-white" placeholder="Paste Google Maps link here..." />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Preferred Visit Day</label>
                     <select required value={visitDay} onChange={e => setVisitDay(e.target.value)} className="w-full p-3 border border-slate-200 rounded-xl outline-none text-sm bg-slate-50 focus:bg-white cursor-pointer">
                       <option value="" disabled>Select a day</option>
                       {[...Array(28)].map((_, i) => (
-                        <option key={i+1} value={i+1}>{i+1}{[1,21].includes(i+1)?'st':[2,22].includes(i+1)?'nd':[3,23].includes(i+1)?'rd':'th'} of every month</option>
+                        <option key={i+1} value={i+1}>{i+1}{[1,21].includes(i+1)?'st':[2,22].includes(i+1)?'nd':[3,23].includes(i+1)?'rd':'th'} of the month</option>
                       ))}
                     </select>
                   </div>
                 </div>
 
                 <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800 font-medium mt-4">
-                  By confirming, you agree to receive a monthly invoice for this service. You can pay via wallet or UPI each month. You can contact support to cancel at any time.
+                  By confirming, you agree to receive a {billingCycle} invoice for this service. You can pay via wallet or UPI. You can contact support to cancel at any time.
+                  <div className="mt-2 pt-2 border-t border-amber-200/50 flex justify-between font-bold">
+                    <span>Total {billingCycle === 'yearly' ? 'Yearly' : 'Monthly'} Amount:</span>
+                    <span>₹{billingCycle === 'yearly' ? (selectedPackage.amount * 12 * 0.9).toLocaleString() : selectedPackage.amount.toLocaleString()}</span>
+                  </div>
                 </div>
 
                 <div className="pt-4 border-t border-slate-100 flex gap-3">

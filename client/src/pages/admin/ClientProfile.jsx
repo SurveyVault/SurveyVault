@@ -115,6 +115,23 @@ export default function ClientProfile({ isSubAdmin = false }) {
   const [assigning, setAssigning] = useState(false);
   const [showModal, setShowModal] = useState(false);
 
+  // Call experts assignment state
+  const [activeExperts, setActiveExperts] = useState([]);
+
+  useEffect(() => {
+    if (isSubAdmin) return;
+    const fetchExperts = async () => {
+      try {
+        const q = query(collection(db, 'call_experts'), where('status', '==', 'Active'));
+        const snap = await getDocs(q);
+        setActiveExperts(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+      } catch (err) {
+        console.error("Failed to fetch experts:", err);
+      }
+    };
+    fetchExperts();
+  }, [isSubAdmin]);
+
   const [deleting, setDeleting] = useState(false);
   const [deletingProfile, setDeletingProfile] = useState(false);
 
@@ -148,7 +165,26 @@ export default function ClientProfile({ isSubAdmin = false }) {
     const fetchClient = async () => {
       try {
         console.log(`[ClientProfile] getDoc users/${id}, isSubAdmin=${isSubAdmin}`);
-        const dSnap = await getDoc(doc(db, 'users', id));
+        let dSnap = await getDoc(doc(db, 'users', id));
+        
+        if (!dSnap.exists()) {
+          let phoneNum = id;
+          if (id.startsWith('phone_')) phoneNum = id.replace('phone_', '');
+          phoneNum = phoneNum.replace('+91', '');
+          
+          let q = query(collection(db, 'users'), where('phone', '==', phoneNum), limit(1));
+          let snap = await getDocs(q);
+          
+          if (snap.empty) {
+            q = query(collection(db, 'users'), where('phone', '==', `+91${phoneNum}`), limit(1));
+            snap = await getDocs(q);
+          }
+          
+          if (!snap.empty) {
+            dSnap = snap.docs[0];
+          }
+        }
+
         if (dSnap.exists()) {
           const data = dSnap.data();
           setClient({ id: dSnap.id, ...data });
@@ -167,19 +203,44 @@ export default function ClientProfile({ isSubAdmin = false }) {
     let unsubFiles = () => {};
 
     const timer = setTimeout(() => {
-      let reqQuery = query(collection(db, 'service_requests'), where('client_id', '==', id), orderBy('created_at', 'desc'), limit(limitCount));
-      if (isSubAdmin && adminUser?.uid) {
-        reqQuery = query(collection(db, 'service_requests'), where('client_id', '==', id), where('assigned_subadmin_id', '==', adminUser.uid), orderBy('created_at', 'desc'), limit(limitCount));
-      }
-      unsubReqs = onSnapshot(
-        reqQuery,
-        (snap) => {
-          const reqs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-          reqs.sort((a, b) => (b.created_at?.toMillis?.() || 0) - (a.created_at?.toMillis?.() || 0));
-          setRequests(reqs);
-        },
-        (err) => console.error('[ClientProfile] service_requests listener error:', err.code, err.message)
-      );
+      const phoneNum = client?.phone ? String(client.phone).replace('+91', '').trim() : null;
+      
+      const fetchMergedRequests = async () => {
+        try {
+          const queries = [];
+          
+          // Gather all possible IDs this client might have used in the past
+          const possibleIds = new Set([id]);
+          if (phoneNum) {
+            possibleIds.add(`phone_${phoneNum}`);
+            possibleIds.add(phoneNum);
+            possibleIds.add(`+91${phoneNum}`);
+          }
+          
+          const uniqueIds = Array.from(possibleIds).filter(Boolean);
+          
+          uniqueIds.forEach(targetId => {
+            if (isSubAdmin && adminUser?.uid) {
+              queries.push(getDocs(query(collection(db, 'service_requests'), where('client_id', '==', targetId), where('assigned_subadmin_id', '==', adminUser.uid), orderBy('created_at', 'desc'), limit(limitCount))));
+            } else {
+              queries.push(getDocs(query(collection(db, 'service_requests'), where('client_id', '==', targetId), orderBy('created_at', 'desc'), limit(limitCount))));
+            }
+          });
+          
+          const snaps = await Promise.all(queries);
+          const reqs = [];
+          snaps.forEach(snap => snap.docs.forEach(d => reqs.push({ id: d.id, ...d.data() })));
+          
+          // Deduplicate and sort locally
+          const uniqueReqs = Array.from(new Map(reqs.map(r => [r.id, r])).values());
+          uniqueReqs.sort((a, b) => (b.created_at?.toMillis?.() || 0) - (a.created_at?.toMillis?.() || 0));
+          setRequests(uniqueReqs);
+        } catch (err) {
+          console.error('[ClientProfile] service_requests fetch error:', err);
+        }
+      };
+      
+      fetchMergedRequests();
 
       if (!isSubAdmin) {
         unsubInvs = onSnapshot(
@@ -609,24 +670,63 @@ export default function ClientProfile({ isSubAdmin = false }) {
                     </Button>
                   </div>
                   
-                  <div className="p-5 border-t border-border flex items-center justify-between">
-                    <div>
-                      <h4 className="text-sm font-bold text-foreground">Call Experts Access</h4>
-                      <p className="text-xs text-muted-foreground mt-0.5">Allow this client to view on-field specialists' contacts.</p>
+                  <div className="p-5 border-t border-border">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h4 className="text-sm font-bold text-foreground">Call Experts Access</h4>
+                        <p className="text-xs text-muted-foreground mt-0.5">Allow this client to view on-field specialists' contacts.</p>
+                      </div>
+                      <label className="relative inline-flex items-center cursor-pointer">
+                        <input 
+                          type="checkbox" 
+                          className="sr-only peer" 
+                          checked={client.expert_access_granted || false}
+                          onChange={async (e) => {
+                            const val = e.target.checked;
+                            setClient(prev => ({ ...prev, expert_access_granted: val }));
+                            await updateDoc(doc(db, 'users', id), { expert_access_granted: val });
+                          }}
+                        />
+                        <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                      </label>
                     </div>
-                    <label className="relative inline-flex items-center cursor-pointer">
-                      <input 
-                        type="checkbox" 
-                        className="sr-only peer" 
-                        checked={client.expert_access_granted || false}
-                        onChange={async (e) => {
-                          const val = e.target.checked;
-                          setClient(prev => ({ ...prev, expert_access_granted: val }));
-                          await updateDoc(doc(db, 'users', id), { expert_access_granted: val });
-                        }}
-                      />
-                      <div className="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
-                    </label>
+
+                    {client.expert_access_granted && (
+                      <div className="mt-5 p-4 bg-slate-50/80 rounded-xl border border-border">
+                        <h5 className="text-[10px] font-black text-muted-foreground uppercase tracking-widest mb-3">Assign Specific Experts</h5>
+                        {activeExperts.length === 0 ? (
+                          <p className="text-xs text-muted-foreground">No active experts available.</p>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            {activeExperts.map(expert => {
+                              const isAssigned = (client.assigned_experts || []).includes(expert.id);
+                              return (
+                                <label key={expert.id} className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${isAssigned ? 'border-primary bg-primary/5' : 'border-border bg-white hover:border-primary/50'}`}>
+                                  <input 
+                                    type="checkbox" 
+                                    className="mt-0.5 shrink-0"
+                                    checked={isAssigned}
+                                    onChange={async (e) => {
+                                      const current = client.assigned_experts || [];
+                                      const updated = e.target.checked 
+                                        ? [...current, expert.id]
+                                        : current.filter(eid => eid !== expert.id);
+                                      
+                                      setClient(prev => ({ ...prev, assigned_experts: updated }));
+                                      await updateDoc(doc(db, 'users', id), { assigned_experts: updated });
+                                    }}
+                                  />
+                                  <div className="flex-1 min-w-0">
+                                    <p className="text-sm font-bold text-foreground truncate">{expert.name}</p>
+                                    <p className="text-[10px] text-muted-foreground truncate uppercase font-bold mt-0.5">{expert.role}</p>
+                                  </div>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="p-5 border-t border-border flex items-center justify-between">
@@ -936,12 +1036,22 @@ export default function ClientProfile({ isSubAdmin = false }) {
       </div>
 
       {showModal && (
-        <ServiceRequestModal
-          user={{ ...client, uid: id }}
-          service={null}
-          isAdmin={true}
-          onClose={() => setShowModal(false)}
-        />
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex justify-center items-end sm:items-center">
+          <div className="bg-background w-full sm:max-w-2xl sm:rounded-2xl h-[95vh] sm:h-[85vh] flex flex-col shadow-2xl animate-slide-up">
+            <div className="flex-1 overflow-y-auto custom-scrollbar">
+              <ServiceRequestModal
+                user={client}
+                onClose={() => {
+                  setShowModal(false);
+                  // Refresh the page since we use manual fetch now instead of snapshot
+                  setTimeout(() => window.location.reload(), 500);
+                }}
+                isAdmin={true}
+                isSubAdmin={isSubAdmin}
+              />
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

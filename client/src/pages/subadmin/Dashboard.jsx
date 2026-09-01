@@ -6,9 +6,11 @@ import { ClipboardList, Search, ChevronRight, MapPin, User, FileText, CheckCircl
 import { resolveTimestamp } from '../../utils/helpers';
 import { AnimatePresence } from 'framer-motion';
 import { adminCreateClient } from '../../services/authService';
+import SubscriptionChat from '../../components/shared/SubscriptionChat';
 
 export default function SubAdminDashboard() {
   const [requests, setRequests] = useState([]);
+  const [subscriptions, setSubscriptions] = useState([]);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -21,6 +23,8 @@ export default function SubAdminDashboard() {
   const [dynamicFields, setDynamicFields] = useState([]);
   const [addLoading, setAddLoading] = useState(false);
   const [addError, setAddError] = useState('');
+  
+  const [activeSubscription, setActiveSubscription] = useState(null);
 
   useEffect(() => {
     const user = auth.currentUser;
@@ -63,6 +67,15 @@ export default function SubAdminDashboard() {
           console.error("Dashboard direct snap error:", err);
           clearTimeout(fallbackTimer);
           setLoading(false);
+        }));
+
+        const qSubs = query(
+          collection(db, 'subscriptions'),
+          where('assigned_subadmin_id', 'in', possibleIds)
+        );
+        unsubs.push(onSnapshot(qSubs, (snap) => {
+          const data = snap.docs.map(docSnap => ({ id: docSnap.id, ...docSnap.data() }));
+          setSubscriptions(data);
         }));
 
 
@@ -260,6 +273,68 @@ export default function SubAdminDashboard() {
         )}
       </div>
 
+      <div className="mt-8">
+        <h2 className="text-xl font-bold text-slate-800 mb-4" style={{ fontFamily: "'Sora', sans-serif" }}>Assigned Subscriptions</h2>
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+          {loading ? (
+            <div className="p-8 flex justify-center"><div className="w-8 h-8 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin"></div></div>
+          ) : subscriptions.length === 0 ? (
+            <div className="p-12 text-center text-slate-500 bg-slate-50">
+              You have no subscriptions assigned to you.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {subscriptions.map(sub => (
+                <div 
+                  key={sub.id}
+                  onClick={() => setActiveSubscription(sub)}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between p-5 hover:bg-slate-50 cursor-pointer transition-colors gap-4 group"
+                >
+                  <div className="flex items-center gap-4">
+                    <div className="w-12 h-12 rounded-full bg-emerald-50 text-emerald-500 font-bold flex items-center justify-center shrink-0 border border-emerald-100 shadow-sm group-hover:scale-105 transition-transform">
+                      <FileText size={20} />
+                    </div>
+                    <div>
+                      <h3 className="font-bold text-slate-800 group-hover:text-emerald-600 transition-colors flex items-center gap-2">
+                        {sub.client_name || 'Unnamed Client'}
+                      </h3>
+                      <div className="flex items-center gap-3 text-xs text-slate-500 mt-1 font-medium">
+                        <span className="uppercase tracking-wider font-bold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">
+                          {sub.service_name || 'Service'}
+                        </span>
+                        <span className="opacity-50">•</span>
+                        <span>Visit Day: {sub.visit_day}</span>
+                      </div>
+                      {sub.land_details && (
+                        <p className="text-xs text-slate-500 mt-2 max-w-md line-clamp-2">{sub.land_details}</p>
+                      )}
+                    </div>
+                  </div>
+                  
+                  <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto">
+                    {sub.location_coords && (
+                      <a 
+                        href={sub.location_coords.startsWith('http') ? sub.location_coords : `https://maps.google.com/?q=${sub.location_coords}`} 
+                        target="_blank" rel="noopener noreferrer" 
+                        className="px-4 py-2 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 font-bold text-xs rounded-lg transition-colors flex items-center gap-2 shadow-sm"
+                      >
+                        <MapPin size={14}/> View Map
+                      </a>
+                    )}
+                    <div className="text-right">
+                      <p className="text-[10px] uppercase font-bold tracking-wider text-slate-400 mb-0.5">Status</p>
+                      <span className={`px-2.5 py-1 rounded-md text-[10px] uppercase font-bold tracking-wider border ${sub.status === 'active' ? 'bg-emerald-50 text-emerald-600 border-emerald-200' : 'bg-red-50 text-red-600 border-red-200'}`}>
+                        {sub.status}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
       {/* MODALS */}
       <AnimatePresence>
         {showAddModal && (
@@ -347,6 +422,29 @@ export default function SubAdminDashboard() {
                       {addLoading ? 'Initializing...' : 'Confirm Registration'}
                    </button>
                 </form>
+             </div>
+          </div>
+        )}
+
+        {/* SUBSCRIPTION CHAT MODAL */}
+        {activeSubscription && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+             <div className="bg-white rounded-3xl shadow-2xl w-full max-w-2xl my-auto relative overflow-hidden animate-slide-up flex flex-col">
+                <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50">
+                   <div>
+                     <h3 className="font-bold text-slate-800 uppercase tracking-wider text-sm">{activeSubscription.service_name}</h3>
+                     <p className="text-xs text-slate-500 font-medium">{activeSubscription.client_name}</p>
+                   </div>
+                   <button onClick={() => setActiveSubscription(null)} className="text-slate-400 hover:text-slate-600 transition-colors p-1"><X size={20}/></button>
+                </div>
+                <div className="p-6">
+                  <SubscriptionChat 
+                    subscriptionId={activeSubscription.id} 
+                    isAdmin={false} 
+                    isSubAdmin={true}
+                    user={auth.currentUser} 
+                  />
+                </div>
              </div>
           </div>
         )}

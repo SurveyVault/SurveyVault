@@ -1,7 +1,7 @@
 const admin = require('firebase-admin');
 const { notify } = require('./notify');
 
-async function handleReferralReward(clientId, requestId) {
+async function handleReferralReward(clientId, requestId, invoiceData = null) {
   const db = admin.firestore();
   const userRef = db.collection('users').doc(clientId);
   const userDoc = await userRef.get();
@@ -9,7 +9,11 @@ async function handleReferralReward(clientId, requestId) {
   if (!userDoc.exists) return;
   const userData = userDoc.data();
   
-  if (userData.referredBy && !userData.hasTriggeredReferralReward) {
+  const isSubscription = invoiceData && Boolean(invoiceData.subscription_id);
+  
+  if (userData.referredBy) {
+    if (!isSubscription && userData.hasTriggeredReferralReward) return;
+    
     // Check if referrer exists (referredBy is their referralCode, which is their phone)
     let referrersSnapshot = await db.collection('users').where('referralCode', '==', userData.referredBy).limit(1).get();
     
@@ -26,7 +30,14 @@ async function handleReferralReward(clientId, requestId) {
     const settingsDoc = await db.collection('settings').doc('referrals').get();
     const settings = settingsDoc.exists ? settingsDoc.data() : null;
     
-    const points = settings && settings.pointsPerReferral ? settings.pointsPerReferral : 0;
+    let points = 0;
+    if (isSubscription) {
+      const amountPaid = Number(invoiceData.paid_amount) || Number(invoiceData.total_amount) || 0;
+      points = Math.floor(amountPaid * 0.10);
+    } else {
+      points = settings && settings.pointsPerReferral ? settings.pointsPerReferral : 0;
+    }
+    
     const expiryMonths = settings && settings.expiryDurationMonths ? settings.expiryDurationMonths : 3;
     
     if (points > 0) {
@@ -49,13 +60,17 @@ async function handleReferralReward(clientId, requestId) {
         originalAmount: points,
         expiresAt: admin.firestore.Timestamp.fromDate(expiresAt),
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
-        description: `Referral reward for ${userData.name || 'new user'} completing their first service.`
+        description: isSubscription 
+          ? `Referral reward (10%) for ${userData.name || 'user'}'s subscription payment.`
+          : `Referral reward for ${userData.name || 'new user'} completing their first service.`
       });
       
-      // Update user flag
-      batch.update(userRef, {
-        hasTriggeredReferralReward: true
-      });
+      if (!isSubscription) {
+        // Update user flag
+        batch.update(userRef, {
+          hasTriggeredReferralReward: true
+        });
+      }
       
       // Find existing pending referral or create new
       const existingRefSnap = await db.collection('referrals')
@@ -64,7 +79,7 @@ async function handleReferralReward(clientId, requestId) {
         .limit(1)
         .get();
         
-      if (!existingRefSnap.empty) {
+      if (!existingRefSnap.empty && !isSubscription) {
         batch.update(existingRefSnap.docs[0].ref, {
           pointsGranted: points,
           status: 'completed',
@@ -80,7 +95,8 @@ async function handleReferralReward(clientId, requestId) {
           status: 'completed',
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
           completedAt: admin.firestore.FieldValue.serverTimestamp(),
-          requestId
+          requestId: requestId || (invoiceData ? invoiceData.invoice_id : null),
+          isSubscriptionReward: isSubscription || false
         });
       }
       

@@ -2,9 +2,9 @@ import React, { useState, useEffect, useRef } from 'react';
 import { db, storage } from '../../services/firebase';
 import { collection, query, orderBy, onSnapshot, addDoc, serverTimestamp, getDocs, where, limit, deleteDoc, doc } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
-import { Send, Paperclip, Loader2, File, Image as ImageIcon, Trash2 } from 'lucide-react';
+import { Send, Paperclip, Loader2, File, Image as ImageIcon, Trash2, CheckCircle } from 'lucide-react';
 
-export default function SubscriptionChat({ subscriptionId, isAdmin, user }) {
+export default function SubscriptionChat({ subscriptionId, isAdmin, isSubAdmin, user }) {
   const [messages, setMessages] = useState([]);
   const [newMessage, setNewMessage] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -37,8 +37,9 @@ export default function SubscriptionChat({ subscriptionId, isAdmin, user }) {
       await addDoc(collection(db, 'subscriptions', subscriptionId, 'messages'), {
         text: messageText,
         senderId: user.uid,
-        senderName: isAdmin ? 'Admin' : (user.name || 'Client'),
-        senderRole: isAdmin ? 'admin' : 'client',
+        senderName: isAdmin ? 'Admin' : (isSubAdmin ? 'Sub-Admin' : (user.name || 'Client')),
+        senderRole: isAdmin ? 'admin' : (isSubAdmin ? 'subadmin' : 'client'),
+        status: isSubAdmin ? 'pending_approval' : 'approved',
         timestamp: serverTimestamp(),
       });
       
@@ -78,8 +79,9 @@ export default function SubscriptionChat({ subscriptionId, isAdmin, user }) {
             fileType: file.type,
             storagePath: storagePath,
             senderId: user.uid,
-            senderName: isAdmin ? 'Admin' : (user.name || 'Client'),
-            senderRole: isAdmin ? 'admin' : 'client',
+            senderName: isAdmin ? 'Admin' : (isSubAdmin ? 'Sub-Admin' : (user.name || 'Client')),
+            senderRole: isAdmin ? 'admin' : (isSubAdmin ? 'subadmin' : 'client'),
+            status: isSubAdmin ? 'pending_approval' : 'approved',
             timestamp: serverTimestamp(),
           });
           setUploading(false);
@@ -105,9 +107,22 @@ export default function SubscriptionChat({ subscriptionId, isAdmin, user }) {
     }
   };
 
+  const handleApproveMessage = async (msgId) => {
+    try {
+      import('firebase/firestore').then(({ updateDoc }) => {
+        updateDoc(doc(db, 'subscriptions', subscriptionId, 'messages', msgId), {
+          status: 'approved'
+        });
+      });
+    } catch (err) {
+      console.error(err);
+      alert('Failed to approve message');
+    }
+  };
+
   const formatTime = (timestamp) => {
     if (!timestamp?.toDate) return '';
-    return timestamp.toDate().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return timestamp.toDate().toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
   };
 
   return (
@@ -124,8 +139,13 @@ export default function SubscriptionChat({ subscriptionId, isAdmin, user }) {
             No messages yet. Send a message to get started.
           </div>
         ) : (
-          messages.map(msg => {
+          messages.filter(msg => {
+            // Clients should only see approved messages
+            if (!isAdmin && !isSubAdmin) return msg.status !== 'pending_approval';
+            return true;
+          }).map(msg => {
             const isMe = msg.senderId === user.uid;
+            const isPending = msg.status === 'pending_approval';
             
             return (
               <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
@@ -140,8 +160,22 @@ export default function SubscriptionChat({ subscriptionId, isAdmin, user }) {
                       <Trash2 size={12} />
                     </button>
                   )}
+                  {isAdmin && isPending && (
+                    <button 
+                      onClick={() => handleApproveMessage(msg.id)} 
+                      className="text-amber-500 hover:text-emerald-600 transition-colors p-1 flex items-center gap-1" 
+                      title="Approve message"
+                    >
+                      <CheckCircle size={12} /> <span className="text-[10px] font-bold">Approve</span>
+                    </button>
+                  )}
                 </div>
-                <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 shadow-sm ${isMe ? 'bg-blue-600 text-white rounded-br-none' : 'bg-white border border-slate-200 text-slate-800 rounded-bl-none'}`}>
+                <div className={`max-w-[85%] rounded-2xl px-4 py-2.5 shadow-sm ${isMe ? 'bg-blue-600 text-white rounded-br-none' : (isPending ? 'bg-amber-50 border border-amber-200 text-amber-900 rounded-bl-none' : 'bg-white border border-slate-200 text-slate-800 rounded-bl-none')}`}>
+                  {isPending && (
+                    <div className="text-[10px] uppercase font-bold text-amber-600 mb-1 flex items-center gap-1">
+                      <Loader2 size={10} className="animate-spin" /> Pending Approval
+                    </div>
+                  )}
                   {msg.text && <p className="text-sm">{msg.text}</p>}
                   
                   {msg.fileUrl && (
@@ -156,7 +190,7 @@ export default function SubscriptionChat({ subscriptionId, isAdmin, user }) {
                     </a>
                   )}
                   
-                  <span className={`text-[9px] mt-1 block ${isMe ? 'text-blue-200' : 'text-slate-400'}`}>
+                  <span className={`text-[9px] mt-1 block ${isMe ? 'text-blue-200' : (isPending ? 'text-amber-500' : 'text-slate-400')}`}>
                     {formatTime(msg.timestamp)}
                   </span>
                 </div>

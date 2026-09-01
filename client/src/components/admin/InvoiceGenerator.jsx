@@ -41,7 +41,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
   
   // Dynamic Items Array
   const [items, setItems] = useState([
-    { id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0, per: 'LS' }
+    { id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0, per: '' }
   ]);
 
   const [gstPercent, setGstPercent] = useState(0); // 0, 5, 12, 18
@@ -56,7 +56,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
   useEffect(() => {
     if (activeEditInvoice) {
       setRequestType(activeIsConverting ? 'token' : (activeEditInvoice.invoice_type === 'quotation' ? 'quotation' : activeEditInvoice.payment_stage || 'full'));
-      setItems(activeEditInvoice.items || [{ id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0, per: 'LS' }]);
+      setItems(activeEditInvoice.items || [{ id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0, per: '' }]);
       setGstPercent(activeEditInvoice.cgst_percent ? activeEditInvoice.cgst_percent * 2 : 0);
       setTokenAmount(activeEditInvoice.token_amount || '');
       setNotes(activeEditInvoice.notes || '');
@@ -106,7 +106,10 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
     const q = query(collection(db, "invoices"), where("client_id", "==", clientId));
     const unsub = onSnapshot(q, (snap) => {
       const data = snap.docs
-        .map((d) => ({ invoice_id: d.id, ...d.data() }))
+        .map((d) => {
+          const docData = d.data();
+          return { id: d.id, ...docData, invoice_id: docData.invoice_id || d.id };
+        })
         .sort((a, b) => (b.created_at?.seconds || 0) - (a.created_at?.seconds || 0));
       setInvoices(data);
       setLoading(false);
@@ -129,7 +132,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
 
   // Dynamic Item Handlers
   const handleAddItem = () => {
-    setItems([...items, { id: Date.now(), description: '', hsn: '', qty: 1, rate: 0, per: 'LS' }]);
+    setItems([...items, { id: Date.now(), description: '', hsn: '', qty: 1, rate: 0, per: '' }]);
   };
 
   const handleRemoveItem = (id) => {
@@ -172,7 +175,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
         hsn: i.hsn.trim(),
         qty: Number(i.qty) || 1,
         rate: Number(i.rate) || 0,
-        per: i.per || 'LS'
+        per: i.per || ''
       }));
 
       const invoice = {
@@ -210,7 +213,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
       };
 
       if (activeEditInvoice) {
-        await updateDoc(doc(db, 'invoices', activeEditInvoice.id || activeEditInvoice.invoice_id), invoice);
+        await updateDoc(doc(db, 'invoices', activeEditInvoice.id), invoice);
       } else {
         await addDoc(collection(db, 'invoices'), invoice);
 
@@ -224,7 +227,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
       }
 
       // Reset form
-      setItems([{ id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0, per: 'LS' }]);
+      setItems([{ id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0, per: '' }]);
       setTokenAmount('');
       setNotes('');
       setSelectedRequests([]);
@@ -242,7 +245,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
 
   const handleClearBill = async () => {
     if (!clearTarget) return;
-    setClearingId(clearTarget.invoice_id);
+    setClearingId(clearTarget.id);
     try {
       const inv = clearTarget;
       
@@ -264,11 +267,11 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
           clientId, 
           -vaultDeducted, 
           `Auto-deducted for Invoice #${inv.invoice_id?.slice(0,6).toUpperCase()}`,
-          inv.invoice_id
+          inv.id
         );
       }
 
-      await updateDoc(doc(db, 'invoices', inv.invoice_id), {
+      await updateDoc(doc(db, 'invoices', inv.id), {
         advance_paid: newAdvancePaid,
         paid_amount: newAdvancePaid,
         balance_due: newBalanceDue,
@@ -477,10 +480,32 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                 <div className="space-y-3 bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
                   <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider border-b border-slate-100 pb-2 mb-3">Linked Surveys (Optional)</h4>
                   <div className="flex flex-col gap-2 max-h-40 overflow-y-auto">
-                    {clientRequests.length === 0 ? (
-                      <p className="text-xs text-slate-400">No surveys found for this client.</p>
-                    ) : (
-                      clientRequests.map(req => (
+                    {(() => {
+                      const visibleRequests = clientRequests.filter(req => {
+                        // Always show if currently selected
+                        if (selectedRequests.includes(req.id)) return true;
+                        
+                        // Hide if completed by admin
+                        if (req.status === 'completed') return false;
+                        
+                        // Hide if a final invoice already exists for this request
+                        const hasFinalInvoice = invoices.some(inv => {
+                          // Ignore the invoice we are currently editing
+                          if (activeEditInvoice && inv.id === activeEditInvoice.id) return false;
+                          
+                          const isLinked = inv.request_id === req.id || (inv.request_ids && inv.request_ids.includes(req.id));
+                          const isFinal = inv.invoice_type === 'final' || inv.payment_stage === 'final';
+                          return isLinked && isFinal;
+                        });
+                        
+                        return !hasFinalInvoice;
+                      });
+
+                      if (visibleRequests.length === 0) {
+                        return <p className="text-xs text-slate-400">No active surveys found to link.</p>;
+                      }
+
+                      return visibleRequests.map(req => (
                         <label key={req.id} className="flex items-center gap-2 text-sm text-slate-700 cursor-pointer p-1 hover:bg-slate-50 rounded transition-colors">
                           <input 
                             type="checkbox" 
@@ -496,8 +521,8 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                             {req.status}
                           </span>
                         </label>
-                      ))
-                    )}
+                      ));
+                    })()}
                   </div>
                 </div>
 
@@ -562,7 +587,8 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                                 <input type="number" value={item.rate || ''} onChange={e => handleItemChange(item.id, 'rate', e.target.value)} className="w-full bg-transparent border-none focus:ring-0 p-0 text-slate-900 font-semibold text-sm" placeholder="0.00" />
                               </td>
                               <td className="px-4 py-3">
-                                <select value={item.per || 'LS'} onChange={e => handleItemChange(item.id, 'per', e.target.value)} className="w-full bg-transparent border-none focus:ring-0 p-0 text-slate-900 font-semibold text-sm">
+                                <select value={item.per || ''} onChange={e => handleItemChange(item.id, 'per', e.target.value)} className="w-full bg-transparent border-none focus:ring-0 p-0 text-slate-900 font-semibold text-sm">
+                                  <option value="" disabled hidden>Select...</option>
                                   <option value="LS">LS</option>
                                   <option value="Acres">Acres</option>
                                   <option value="Guntas">Guntas</option>
@@ -570,6 +596,9 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                                   <option value="Sq. Feet">Sq. Feet</option>
                                   <option value="Hectares">Hectares</option>
                                   <option value="Sq. Meters">Sq. Meters</option>
+                                  <option value="Day">Day</option>
+                                  <option value="Plot">Plot</option>
+                                  <option value="Cent">Cent</option>
                                 </select>
                               </td>
                               <td className="px-4 py-3 text-right font-bold text-slate-800">
@@ -749,7 +778,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 justify-end">
-                    <button onClick={() => navigate(`/invoice/${inv.invoice_id}`)}
+                    <button onClick={() => navigate(`/invoice/${inv.id}`)}
                        className="px-3 py-2 text-slate-600 hover:bg-slate-100 text-xs font-bold rounded-xl transition-all shadow-sm border border-slate-200"
                     >
                       View Invoice
@@ -773,7 +802,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                     {(isPending || isPartial) && (
                       <>
                         <button
-                          onClick={() => handleShareLink(inv.invoice_id)}
+                          onClick={() => handleShareLink(inv.id)}
                           className="px-3 py-2 text-blue-600 hover:bg-blue-50 text-xs font-bold rounded-xl transition-all shadow-sm border border-blue-100"
                         >
                           Share Link
@@ -787,7 +816,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                       </>
                     )}
                     <button
-                      onClick={() => handleDeleteInvoice(inv.invoice_id)}
+                      onClick={() => handleDeleteInvoice(inv.id)}
                       className="px-3 py-2 text-red-500 hover:bg-red-50 text-xs font-bold rounded-xl transition-all shadow-sm border border-red-100"
                     >
                       Delete

@@ -13,7 +13,7 @@ exports.onInvoiceUpdate = functions.firestore
       if (afterData.client_id) {
          try {
             const { handleReferralReward } = require('../utils/referrals');
-            await handleReferralReward(afterData.client_id, afterData.request_id || afterData.request_ids?.[0] || afterData.invoice_id);
+            await handleReferralReward(afterData.client_id, afterData.request_id || afterData.request_ids?.[0] || afterData.invoice_id, afterData);
          } catch (e) {
             console.error('Referral reward error on invoice paid:', e);
          }
