@@ -89,8 +89,7 @@ exports.verifyPayment = async (data, context) => {
     // Client becomes active if the invoice is fully paid
     const newClientStatus = invoiceFullyPaid ? 'active' : 'in-progress';
 
-    // Update Invoice
-    await invoiceRef.update({
+    const updateData = {
       advance_paid: updatedAdvancePaid,
       balance_due: newBalanceDue,
       status: newInvoiceStatus,
@@ -101,7 +100,14 @@ exports.verifyPayment = async (data, context) => {
       last_payment_audit: paymentAudit,
       paid_at: FieldValue.serverTimestamp(),
       updated_at: FieldValue.serverTimestamp()
-    });
+    };
+
+    if (invoiceFullyPaid) {
+      updateData.invoice_type = 'final';
+      updateData.payment_stage = 'final';
+    }
+
+    await invoiceRef.update(updateData);
 
     // Update User
     if (finalClientId && !finalClientId.startsWith('CUSTOM_')) {
@@ -123,6 +129,19 @@ exports.verifyPayment = async (data, context) => {
           reqQuery.forEach(docSnap => {
             batch.update(docSnap.ref, { file_access_granted: true });
           });
+          await batch.commit();
+        }
+      }
+
+      if (invoiceFullyPaid) {
+        const reqIdsToComplete = inv.request_ids ? [...inv.request_ids] : [];
+        if (inv.request_id && !reqIdsToComplete.includes(inv.request_id)) reqIdsToComplete.push(inv.request_id);
+        
+        if (reqIdsToComplete.length > 0) {
+          const batch = admin.firestore().batch();
+          for (const rid of reqIdsToComplete) {
+            batch.update(admin.firestore().collection('service_requests').doc(rid), { status: 'completed' });
+          }
           await batch.commit();
         }
       }

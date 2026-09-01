@@ -66,6 +66,11 @@ exports.updateInvoiceStatus = async (data, context) => {
       updated_at: admin.firestore.FieldValue.serverTimestamp(),
     };
 
+    if (invoiceFullyPaid) {
+      invoiceUpdate.invoice_type = 'final';
+      invoiceUpdate.payment_stage = 'final';
+    }
+
     if (note) invoiceUpdate.admin_note = note;
 
     await invoiceRef.update(invoiceUpdate);
@@ -75,6 +80,19 @@ exports.updateInvoiceStatus = async (data, context) => {
       status: newClientStatus,
       updated_at: admin.firestore.FieldValue.serverTimestamp(),
     });
+
+    if (invoiceFullyPaid) {
+      const reqIdsToComplete = inv.request_ids ? [...inv.request_ids] : [];
+      if (inv.request_id && !reqIdsToComplete.includes(inv.request_id)) reqIdsToComplete.push(inv.request_id);
+      
+      if (reqIdsToComplete.length > 0) {
+        const batch = admin.firestore().batch();
+        for (const rid of reqIdsToComplete) {
+          batch.update(admin.firestore().collection('service_requests').doc(rid), { status: 'completed' });
+        }
+        await batch.commit();
+      }
+    }
 
     // Create notification for client
     let notifTitle = 'Payment Confirmed';
