@@ -162,7 +162,7 @@ export default function AdminSchedule() {
       const isToday = dateString === todayStr;
 
       // Get events for this day
-      const dayReqs = serviceRequests.filter(req => req.expected_completion_date === dateString);
+      const dayReqs = serviceRequests.filter(req => req.expected_completion_date && req.expected_completion_date.startsWith(dateString));
       const dayPersonal = personalEvents.filter(ev => ev.date === dateString);
       const daySubs = subscriptionsList.filter(sub => sub.visit_day === Number(d));
       const hasEvents = dayReqs.length > 0 || dayPersonal.length > 0 || daySubs.length > 0;
@@ -256,7 +256,7 @@ export default function AdminSchedule() {
     );
   };
 
-  const dayReqs = selectedDay ? serviceRequests.filter(req => req.expected_completion_date === selectedDay) : [];
+  const dayReqs = selectedDay ? serviceRequests.filter(req => req.expected_completion_date && req.expected_completion_date.startsWith(selectedDay)) : [];
   const dayPersonal = selectedDay ? personalEvents.filter(ev => ev.date === selectedDay) : [];
   const daySubs = selectedDay ? subscriptionsList.filter(sub => {
     const d = new Date(selectedDay).getDate();

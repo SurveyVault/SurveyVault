@@ -271,7 +271,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
         );
       }
 
-      await updateDoc(doc(db, 'invoices', inv.id), {
+      const updateData = {
         advance_paid: newAdvancePaid,
         paid_amount: newAdvancePaid,
         balance_due: newBalanceDue,
@@ -279,7 +279,26 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
         payment_status: newPaymentStatus,
         payment_mode: vaultDeducted > 0 ? (vaultDeducted === amountToClear ? 'vault' : 'vault+offline') : 'offline',
         notes: clearNote.trim() || inv.notes || `Paid offline${vaultDeducted > 0 ? ` (₹${vaultDeducted} from Vault)` : ''}`,
-      });
+      };
+
+      if (newBalanceDue <= 0) {
+        updateData.invoice_type = 'final';
+        updateData.payment_stage = 'final';
+      }
+
+      await updateDoc(doc(db, 'invoices', inv.id), updateData);
+
+      if (newBalanceDue <= 0) {
+        const reqIds = inv.request_ids ? [...inv.request_ids] : [];
+        if (inv.request_id && !reqIds.includes(inv.request_id)) reqIds.push(inv.request_id);
+        for (const reqId of reqIds) {
+          try {
+            await updateDoc(doc(db, 'service_requests', reqId), { status: 'completed' });
+          } catch (e) {
+            console.error('Failed to complete request:', reqId, e);
+          }
+        }
+      }
 
       const newStatus = newPaymentStatus === 'paid' ? 'active' : 'in-progress';
       await updateDoc(doc(db, 'users', clientId), { status: newStatus });
@@ -478,6 +497,12 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                         
                         // Hide if completed by admin
                         if (req.status === 'completed') return false;
+
+                        // Hide Call Experts and Subscriptions
+                        const st = (req.service_type || req.serviceType || '').toLowerCase();
+                        if (st === 'call_experts' || st === 'subscriptions' || st === 'subscriptions_virtual') {
+                          return false;
+                        }
                         
                         // Hide if a final invoice already exists for this request
                         const hasFinalInvoice = invoices.some(inv => {
@@ -590,6 +615,9 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                                   <option value="Day">Day</option>
                                   <option value="Plot">Plot</option>
                                   <option value="Cent">Cent</option>
+                                  <option value="Interaction">Interaction</option>
+                                  <option value="Site">Site</option>
+                                  <option value="Half Day">Half Day</option>
                                 </select>
                               </td>
                               <td className="px-4 py-3 text-right font-bold text-slate-800">

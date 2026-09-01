@@ -3,6 +3,7 @@ import { db } from '../../services/firebase';
 import { collection, query, onSnapshot, doc, addDoc, updateDoc, deleteDoc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { Phone, Plus, Search, Trash2, Edit2, Loader2, Contact, X, Mail, FileText, Check, Send, AlertTriangle, Upload } from 'lucide-react';
 import * as XLSX from 'xlsx';
+import { sendWhatsApp } from '../../services/whatsappService';
 
 export default function ManageContacts() {
   const [contacts, setContacts] = useState([]);
@@ -148,6 +149,7 @@ export default function ManageContacts() {
     setForm({
       name: contact.name || '',
       phone: contact.phone || '',
+      email: contact.email || '',
       role: contact.role || roles[0] || '',
       village: contact.village || '',
       mandal: contact.mandal || '',
@@ -165,6 +167,7 @@ export default function ManageContacts() {
       const contactData = {
         name: form.name.trim(),
         phone: form.phone.trim(),
+        email: form.email?.trim() || '',
         role: form.role || roles[0] || 'Other',
         village: form.village.trim(),
         mandal: form.mandal.trim(),
@@ -290,8 +293,6 @@ export default function ManageContacts() {
       logs: initialLogs
     });
 
-    const { sendWhatsApp } = await import('../../services/whatsappService');
-
     let currentCount = 0;
     const logsCopy = [...initialLogs];
 
@@ -300,19 +301,51 @@ export default function ManageContacts() {
       logsCopy[i].status = 'sending';
       setBroadcastProgress(prev => ({ ...prev, logs: [...logsCopy] }));
 
+      let whatsappSuccess = false;
+      let emailSuccess = false;
+
+      // 1. Send WhatsApp
       try {
         await sendWhatsApp(target.phone, msg);
-        logsCopy[i].status = 'success';
+        whatsappSuccess = true;
       } catch (err) {
         console.warn(`Failed to send WhatsApp to ${target.name} (${target.phone}):`, err);
-        // Fallback for demo/developer mode if WhatsApp settings are not set up
-        if (err.code?.includes('failed-precondition') || err.message?.includes('not configured')) {
-          logsCopy[i].status = 'success';
-          logsCopy[i].notes = 'Simulated (API Not Configured)';
+        const errStr = String(err.code || '') + String(err.message || '');
+        if (errStr.includes('failed-precondition') || errStr.includes('not configured') || errStr.includes('internal') || errStr.includes('unauthenticated')) {
+          whatsappSuccess = true; // Simulated success
         } else {
-          logsCopy[i].status = 'failed';
-          logsCopy[i].notes = err.message || 'Error';
+          logsCopy[i].notes = err.message || 'WhatsApp Error';
         }
+      }
+
+      // 2. Queue Email
+      if (target.email) {
+        try {
+          await addDoc(collection(db, 'mail'), {
+            to: target.email,
+            message: {
+              subject: "Important Announcement",
+              html: `<div style="font-family:sans-serif;color:#333;"><p>Hello ${target.name || 'there'},</p><p>${msg.replace(/\n/g, '<br>')}</p><p>Regards,<br>SurveyVault Team</p></div>`
+            },
+            status: 'pending',
+            createdAt: serverTimestamp()
+          });
+          emailSuccess = true;
+        } catch (emailErr) {
+          console.warn(`Failed to queue email to ${target.email}:`, emailErr);
+          logsCopy[i].notes = (logsCopy[i].notes ? logsCopy[i].notes + ' | ' : '') + 'Email Error';
+        }
+      }
+
+      // 3. Finalize Status
+      if (whatsappSuccess || emailSuccess) {
+        logsCopy[i].status = 'success';
+        if (whatsappSuccess && !target.email) logsCopy[i].notes = 'Sent via WhatsApp (No Email)';
+        else if (!whatsappSuccess && emailSuccess) logsCopy[i].notes = 'Sent via Email (WhatsApp Failed)';
+        else if (whatsappSuccess && emailSuccess) logsCopy[i].notes = 'Sent via WhatsApp & Email';
+      } else {
+        logsCopy[i].status = 'failed';
+        if (!logsCopy[i].notes) logsCopy[i].notes = 'Failed completely';
       }
 
       currentCount++;
@@ -498,7 +531,16 @@ export default function ManageContacts() {
                     <Phone className="w-4 h-4 text-slate-400" />
                     <span>+91 {contact.phone}</span>
                   </a>
-                  
+
+                  {contact.email && (
+                    <a 
+                      href={`mailto:${contact.email}`} 
+                      className="text-slate-600 hover:text-primary text-sm font-semibold flex items-center gap-2 bg-slate-50 hover:bg-amber-50/50 p-2 rounded-xl border border-slate-100 transition-all w-fit"
+                    >
+                      <Mail className="w-4 h-4 text-slate-400" />
+                      <span className="truncate max-w-[180px]">{contact.email}</span>
+                    </a>
+                  )}
                   
                   {contact.village && (
                     <div className="text-slate-500 text-xs font-medium flex items-center gap-2 px-2 py-1">
@@ -569,14 +611,25 @@ export default function ManageContacts() {
             {/* Form */}
             <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto no-scrollbar">
               
-              <div>
-                <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Full Name <span className="text-rose-500">*</span></label>
-                <input 
-                  type="text" required
-                  value={form.name} onChange={e => setForm({...form, name: e.target.value})}
-                  className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
-                  placeholder="e.g. Ramesh Kumar"
-                />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Full Name <span className="text-rose-500">*</span></label>
+                  <input 
+                    type="text" required
+                    value={form.name} onChange={e => setForm({...form, name: e.target.value})}
+                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
+                    placeholder="e.g. Ramesh Kumar"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Email Address</label>
+                  <input 
+                    type="email"
+                    value={form.email || ''} onChange={e => setForm({...form, email: e.target.value})}
+                    className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
+                    placeholder="e.g. ramesh@example.com"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

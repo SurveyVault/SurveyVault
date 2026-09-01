@@ -111,12 +111,12 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
       setSelectedRequest(prev => ({ ...prev, expected_completion_date: newDate }));
       setExpectedDate(newDate);
 
-      const userId = selectedRequest.user_id || selectedRequest.userId;
+      const userId = selectedRequest.client_id || selectedRequest.userId || selectedRequest.user_id;
       if (userId) {
         await createNotification({
           userId: userId,
           title: "Service Scheduled",
-          message: `Your service request has been scheduled for ${new Date(newDate).toLocaleDateString('en-IN')}`,
+          message: `Your service request has been scheduled for ${new Date(newDate).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`,
           type: "status_changed"
         });
       }
@@ -431,15 +431,17 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
                            ))}
                          </select>
                       </div>
-                      <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
-                         <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Slot Date & Time</span>
-                         <input 
-                           type="date"
-                           value={expectedDate}
-                           onChange={e => handleUpdateExpectedDate(e.target.value)}
-                           className="text-xs font-bold bg-white border border-slate-200 rounded-lg px-2 py-1.5 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
-                         />
-                      </div>
+                      {!isSubAdmin && (
+                        <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
+                           <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Slot Date & Time</span>
+                           <input 
+                             type="datetime-local"
+                             value={expectedDate}
+                             onChange={e => handleUpdateExpectedDate(e.target.value)}
+                             className="text-xs font-bold bg-white border border-slate-200 rounded-lg px-2 py-1.5 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+                           />
+                        </div>
+                      )}
                        
                        {!isSubAdmin && (
                          <div className="flex justify-between items-center gap-4 relative">

@@ -175,7 +175,7 @@ export default function OfferSlider() {
             {displayOffers.map((offer, idx) => (
               <div
                 key={`${offer.offer_id}_${idx}`}
-                className="flex-shrink-0 snap-center relative h-52 sm:h-64 rounded-2xl overflow-hidden shadow-sm border border-slate-200 cursor-pointer transition-transform hover:scale-[1.01] bg-white w-[85vw] sm:w-[60vw] md:w-[45vw] lg:w-[350px]"
+                className="flex-shrink-0 snap-center relative h-52 sm:h-64 rounded-2xl overflow-hidden shadow-sm border border-slate-200 cursor-pointer transition-transform hover:scale-[1.01] bg-slate-100 w-[85vw] sm:w-[60vw] md:w-[45vw] lg:w-[350px] flex items-stretch justify-center"
                 onClick={() => handleBannerClick(offer)}
               >
                 <img
@@ -183,7 +183,7 @@ export default function OfferSlider() {
                   alt={offer.title || 'Special Offer'}
                   draggable={false}
                   loading="lazy"
-                  className="h-full w-full block object-cover"
+                  className="w-full h-full object-contain"
                   onError={(e) => {
                     e.target.style.display = 'none';
                     if (e.target.nextSibling) e.target.nextSibling.style.display = 'flex';

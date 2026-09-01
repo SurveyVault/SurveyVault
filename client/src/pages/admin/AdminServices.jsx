@@ -94,7 +94,7 @@ export default function AdminServices() {
       });
     } else {
       setCurrentSvc({
-        label: '', label_te: '', desc: '', desc_te: '', price: '', 
+        label: '', label_te: '', desc: '', desc_te: '', price: '', category: '',
         duration: '', features: '', subservices: '', icon: '🌟', image: '', order: services.length, enabled: true
       });
     }
@@ -194,6 +194,9 @@ export default function AdminServices() {
                 </div>
              </div>
              <h3 className="font-extrabold text-slate-900 group-hover:text-amber-600 transition-colors">{svc.label}</h3>
+             <span className="inline-block mt-1 bg-slate-100 text-slate-600 text-[9px] font-bold uppercase tracking-widest px-2 py-0.5 rounded border border-slate-200">
+               {svc.category || 'General'}
+             </span>
              <p className="text-slate-500 text-xs line-clamp-2 mt-2">{svc.desc}</p>
              <div className="mt-4 pt-4 border-t border-slate-100 flex justify-between items-center">
                 <span className="text-xs font-bold text-slate-900">{svc.price || '—'}</span>
@@ -221,7 +224,11 @@ export default function AdminServices() {
                         <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Telugu Label</label>
                         <input value={currentSvc.label_te || ''} onChange={e => setCurrentSvc({...currentSvc, label_te: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none" />
                       </div>
-                      <div className="md:col-span-2">
+                      <div>
+                        <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Category</label>
+                        <input placeholder="e.g. Road, Building, Survey" value={currentSvc.category || ''} onChange={e => setCurrentSvc({...currentSvc, category: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none" />
+                      </div>
+                      <div className="md:col-span-1">
                         <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Description</label>
                         <textarea required value={currentSvc.desc} onChange={e => setCurrentSvc({...currentSvc, desc: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none resize-none" rows="2" />
                       </div>

@@ -287,7 +287,7 @@ export default function AdminPayments() {
       const newBalanceDue = Math.max(0, (inv.balance_due || inv.total_amount) - amountToClear);
       const newPaymentStatus = newBalanceDue <= 0 ? 'paid' : 'partial';
 
-      await updateDoc(doc(db, 'invoices', inv.id), {
+      const updateData = {
         advance_paid: newAdvancePaid,
         paid_amount: newAdvancePaid,
         balance_due: newBalanceDue,
@@ -295,7 +295,26 @@ export default function AdminPayments() {
         payment_status: newPaymentStatus,
         payment_mode: 'offline',
         notes: clearNote.trim() || inv.notes || `Paid offline`,
-      });
+      };
+
+      if (newBalanceDue <= 0) {
+        updateData.invoice_type = 'final';
+        updateData.payment_stage = 'final';
+      }
+
+      await updateDoc(doc(db, 'invoices', inv.id), updateData);
+
+      if (newBalanceDue <= 0) {
+        const reqIds = inv.request_ids ? [...inv.request_ids] : [];
+        if (inv.request_id && !reqIds.includes(inv.request_id)) reqIds.push(inv.request_id);
+        for (const reqId of reqIds) {
+          try {
+            await updateDoc(doc(db, 'service_requests', reqId), { status: 'completed' });
+          } catch (e) {
+            console.error('Failed to complete request:', reqId, e);
+          }
+        }
+      }
 
       if (inv.client_id && !inv.client_id.startsWith('CUSTOM_')) {
         const newStatus = newPaymentStatus === 'paid' ? 'active' : 'in-progress';
