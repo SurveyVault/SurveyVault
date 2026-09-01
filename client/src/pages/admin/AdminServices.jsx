@@ -68,6 +68,28 @@ export default function AdminServices() {
   
   const [saving, setSaving] = useState(false);
 
+  const [categories, setCategories] = useState(["General Services", "Premium & Support"]);
+  const [showCatModal, setShowCatModal] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [savingCat, setSavingCat] = useState(false);
+
+  useEffect(() => {
+    const unsub = onSnapshot(doc(db, 'settings', 'service_categories'), async (docSnap) => {
+      if (docSnap.exists() && docSnap.data().categories) {
+        setCategories(docSnap.data().categories);
+      } else {
+        try {
+          await setDoc(doc(db, 'settings', 'service_categories'), {
+            categories: ["General Services", "Premium & Support"]
+          });
+        } catch (err) {
+          console.error("Failed to initialize categories:", err);
+        }
+      }
+    });
+    return () => unsub();
+  }, []);
+
   useEffect(() => {
     const q = query(collection(db, 'services'));
     const unsub = onSnapshot(q, (snap) => {
@@ -160,6 +182,43 @@ export default function AdminServices() {
     }
   };
 
+  const handleAddCategory = async (e) => {
+    e.preventDefault();
+    const catToAdd = newCatName.trim();
+    if (!catToAdd) return;
+    if (categories.includes(catToAdd)) {
+       alert('Category already exists!');
+       return;
+    }
+    setSavingCat(true);
+    try {
+      const updatedCats = [...categories, catToAdd];
+      await setDoc(doc(db, 'settings', 'service_categories'), { categories: updatedCats });
+      setNewCatName('');
+    } catch (err) {
+      alert('Failed to add category');
+    } finally {
+      setSavingCat(false);
+    }
+  };
+
+  const handleDeleteCategory = async (catToDelete) => {
+    if (categories.length <= 1) {
+       alert('You must keep at least one category.');
+       return;
+    }
+    if (!window.confirm(`Are you sure you want to delete the category "${catToDelete}"? Services with this category will keep it until edited.`)) return;
+    setSavingCat(true);
+    try {
+      const updatedCats = categories.filter(c => c !== catToDelete);
+      await setDoc(doc(db, 'settings', 'service_categories'), { categories: updatedCats });
+    } catch (err) {
+      alert('Failed to delete category');
+    } finally {
+      setSavingCat(false);
+    }
+  };
+
   if (loading) return <div className="p-20 text-center font-bold text-slate-400">Loading Services...</div>;
 
   return (
@@ -174,11 +233,14 @@ export default function AdminServices() {
            </div>
         </div>
         <div className="flex gap-2">
+          <Button onClick={() => setShowCatModal(true)} className="bg-slate-100 hover:bg-slate-200 text-slate-700 h-10 px-4 rounded-xl hidden sm:flex items-center">
+             Manage Categories
+          </Button>
           <Button onClick={handleSeedDefaults} className="bg-slate-100 hover:bg-slate-200 text-slate-700 h-10 px-4 rounded-xl">
-             <Server size={16} className="mr-2" /> Sync
+             <Server size={16} className="sm:mr-2" /> <span className="hidden sm:inline">Sync</span>
           </Button>
           <Button onClick={() => handleEdit()} className="bg-amber-500 hover:bg-amber-600 text-white h-10 px-4 rounded-xl">
-            <Plus size={16} className="mr-2" /> Add
+            <Plus size={16} className="sm:mr-2" /> <span className="hidden sm:inline">Add</span>
           </Button>
         </div>
       </div>
@@ -226,7 +288,11 @@ export default function AdminServices() {
                       </div>
                       <div>
                         <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Category</label>
-                        <input placeholder="e.g. Road, Building, Survey" value={currentSvc.category || ''} onChange={e => setCurrentSvc({...currentSvc, category: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none" />
+                        <select value={currentSvc.category || categories[0] || ''} onChange={e => setCurrentSvc({...currentSvc, category: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none cursor-pointer">
+                           {categories.map(cat => (
+                             <option key={cat} value={cat}>{cat}</option>
+                           ))}
+                        </select>
                       </div>
                       <div className="md:col-span-1">
                         <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Description</label>
@@ -250,6 +316,46 @@ export default function AdminServices() {
                       <Button type="submit" loading={saving} className="flex-1 bg-slate-900 text-white font-bold py-3.5 rounded-xl shadow-lg">Save Service</Button>
                    </div>
                 </form>
+             </div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showCatModal && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+             <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md my-auto relative overflow-hidden animate-slide-up flex flex-col max-h-[90vh]">
+                <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50 shrink-0">
+                   <h3 className="font-bold text-slate-800 uppercase tracking-wider text-sm">Manage Categories</h3>
+                   <button onClick={() => setShowCatModal(false)} className="text-slate-400 hover:text-slate-600"><X size={20}/></button>
+                </div>
+                
+                <div className="p-6 flex-1 flex flex-col min-h-0">
+                  <form onSubmit={handleAddCategory} className="flex gap-2 mb-6 shrink-0">
+                    <input 
+                      required value={newCatName} onChange={e => setNewCatName(e.target.value)}
+                      className="flex-1 p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none"
+                      placeholder="e.g. New Category" disabled={savingCat}
+                    />
+                    <Button type="submit" loading={savingCat} className="bg-amber-500 text-white px-4 rounded-xl font-bold">
+                      Add
+                    </Button>
+                  </form>
+                  
+                  <p className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-2.5">Available Categories</p>
+                  <div className="flex-1 overflow-y-auto no-scrollbar space-y-2 pr-1">
+                    {categories.map(cat => (
+                      <div key={cat} className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200/60 rounded-xl">
+                        <span className="text-sm font-bold text-slate-700">{cat}</span>
+                        <button onClick={() => handleDeleteCategory(cat)} disabled={savingCat} className="text-slate-400 hover:text-red-500 p-1.5"><Trash2 size={14} /></button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="p-4 border-t border-slate-100 bg-slate-50 shrink-0 flex justify-end">
+                  <Button onClick={() => setShowCatModal(false)} className="px-6 bg-white border border-slate-200 text-slate-600 font-bold py-2.5 rounded-xl">Close</Button>
+                </div>
              </div>
           </div>
         )}

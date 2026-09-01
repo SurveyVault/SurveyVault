@@ -7,6 +7,7 @@ export default function Services() {
   const navigate = useNavigate();
   const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [activeCategory, setActiveCategory] = useState('All');
 
   useEffect(() => {
     const q = query(collection(db, 'services'));
@@ -91,28 +92,34 @@ export default function Services() {
         </p>
       </div>
 
-      {/* Premium Dynamic Grid - Grouped by Category */}
-      <div className="space-y-12">
-        {Object.entries(services.reduce((acc, svc) => {
-          const cat = svc.category || 'General Services';
-          if (!acc[cat]) acc[cat] = [];
-          acc[cat].push(svc);
-          return acc;
-        }, {})).map(([category, catServices]) => (
-          <div key={category}>
-            <div className="flex items-center gap-4 mb-6">
-              <h2 className="text-xl md:text-2xl font-black text-slate-800 tracking-tight font-sora">
-                {category}
-              </h2>
-              <div className="h-px bg-slate-200 flex-1"></div>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6">
-              {catServices.map((svc) => {
-                return (
-                  <div key={svc.id}
-                    onClick={() => navigate(svc.isCustomRoute ? svc.route : `/client/services/${svc.id}`)}
-                    className="group relative bg-surface rounded-[24px] border border-border shadow-subtle hover:shadow-md hover:border-primary/30 cursor-pointer overflow-hidden transition-all duration-300 active:scale-[0.98] flex flex-col"
-                  >
+      {/* Filter Tabs */}
+      {(() => {
+        const categories = ['All', ...new Set(services.map(s => s.category || 'General Services'))];
+        return (
+          <div className="flex gap-2 overflow-x-auto pb-4 custom-scrollbar mb-8">
+            {categories.map((cat) => (
+              <button key={cat} onClick={() => setActiveCategory(cat)}
+                className={`px-5 py-2.5 rounded-xl text-sm font-bold whitespace-nowrap transition-all border shadow-sm shrink-0 ${
+                  activeCategory === cat 
+                    ? 'bg-foreground text-background border-foreground' 
+                    : 'bg-surface border-border text-muted-foreground hover:text-foreground hover:bg-muted'
+                }`}>
+                {cat}
+              </button>
+            ))}
+          </div>
+        );
+      })()}
+
+      {/* Premium Dynamic Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6">
+        {services
+          .filter(svc => activeCategory === 'All' || (svc.category || 'General Services') === activeCategory)
+          .map((svc) => (
+            <div key={svc.id}
+              onClick={() => navigate(svc.isCustomRoute ? svc.route : `/client/services/${svc.id}`)}
+              className="group relative bg-surface rounded-[24px] border border-border shadow-subtle hover:shadow-md hover:border-primary/30 cursor-pointer overflow-hidden transition-all duration-300 active:scale-[0.98] flex flex-col"
+            >
                     {/* Card Image Header */}
                     <div className="relative h-40 w-full overflow-hidden bg-muted">
                       <div 
@@ -148,11 +155,7 @@ export default function Services() {
                       </div>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        ))}
+          ))}
       </div>
     </div>
   );
