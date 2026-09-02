@@ -5,6 +5,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { adminCreateClient } from '../../services/authService';
 import { Search, Plus, UserPlus, Phone, MessageSquare, X, Check, ArrowLeft } from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
+import { resolveTimestamp } from '../../utils/helpers';
 const STATUS_COLORS = {
   active: 'bg-emerald-100 text-emerald-700 border-emerald-200',
   'in-progress': 'bg-blue-100 text-blue-700 border-blue-200',
@@ -43,9 +44,11 @@ export default function AdminClients() {
   useEffect(() => {
     let unsub;
     const timer = setTimeout(() => {
-      const q = query(collection(db, 'users'), where('role', '==', 'client'), orderBy('created_at', 'desc'), limit(limitCount));
+      const q = query(collection(db, 'users'), where('role', '==', 'client'));
       unsub = onSnapshot(q, (snap) => {
-        setClients(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        data.sort((a, b) => resolveTimestamp(b) - resolveTimestamp(a));
+        setClients(data);
         setLoading(false);
       });
     }, 50);
@@ -67,7 +70,7 @@ export default function AdminClients() {
       clearTimeout(timer);
       if (unsub) unsub();
     };
-  }, [limitCount]);
+  }, []);
 
   const handleAddClient = async (e) => {
     e.preventDefault();
@@ -117,6 +120,8 @@ export default function AdminClients() {
       c.client_id?.toLowerCase().includes(s);
     return matchFilter && matchSearch;
   });
+
+  const displayedClients = filtered.slice(0, limitCount);
 
   const openMsgModal = (targets) => {
     setMsgTargets(targets);
@@ -172,7 +177,7 @@ export default function AdminClients() {
       {/* Client List - Scroll Free Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {loading ? [...Array(6)].map((_, i) => <div key={i} className="h-40 bg-slate-100 rounded-3xl animate-pulse" />) :
-         filtered.map(c => (
+         displayedClients.map(c => (
            <div key={c.id} className="bg-white border border-slate-200 rounded-3xl p-5 shadow-sm hover:shadow-xl transition-all group flex flex-col justify-between">
               <div>
                 <div className="flex items-start justify-between mb-4">
@@ -192,11 +197,13 @@ export default function AdminClients() {
         }
       </div>
 
-      <div className="flex justify-center mt-8">
-        <button onClick={() => setLimitCount(p => p + 100)} className="px-6 py-2.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-xl font-bold text-sm transition-colors border border-slate-200 shadow-sm">
-          Load Older Clients
-        </button>
-      </div>
+      {limitCount < filtered.length && (
+        <div className="flex justify-center mt-8">
+          <button onClick={() => setLimitCount(p => p + 100)} className="px-6 py-2.5 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-xl font-bold text-sm transition-colors border border-slate-200 shadow-sm">
+            Load Older Clients
+          </button>
+        </div>
+      )}
 
       {/* MODALS - Fixed Centering */}
       <AnimatePresence>

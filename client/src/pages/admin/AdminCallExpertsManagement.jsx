@@ -250,35 +250,6 @@ export default function AdminCallExpertsManagement() {
     }
   };
 
-  // Migrate Function
-  const [migrating, setMigrating] = useState(false);
-  const handleMigrate = async () => {
-    if (!window.confirm("Migrate contacts to call_experts collection?")) return;
-    setMigrating(true);
-    try {
-      const { getDocs } = await import('firebase/firestore');
-      const snap = await getDocs(collection(db, 'contacts'));
-      if (snap.empty) {
-        alert("No legacy contacts found.");
-        setMigrating(false);
-        return;
-      }
-      const batch = writeBatch(db);
-      let count = 0;
-      snap.forEach(document => {
-        batch.set(doc(db, 'call_experts', document.id), document.data());
-        batch.delete(document.ref);
-        count++;
-      });
-      await batch.commit();
-      alert(`Migrated ${count} contacts!`);
-    } catch (e) {
-      console.error(e);
-      alert("Failed to migrate: " + e.message);
-    }
-    setMigrating(false);
-  };
-
 
   // Filtering & Searching logic
   const filtered = contacts.filter(c => {
@@ -326,14 +297,7 @@ export default function AdminCallExpertsManagement() {
           <p className="text-slate-500 text-sm mt-1.5 font-medium">Add and coordinate with on-field engineers, surveyors, graph experts, and workers.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <button 
-            onClick={handleMigrate}
-            disabled={migrating}
-            className="flex items-center gap-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-5 py-2.5 rounded-xl font-bold transition-all shadow-sm active:scale-95 disabled:opacity-50"
-          >
-            {migrating ? <Loader2 size={16} className="animate-spin text-amber-500" /> : <AlertTriangle size={16} className="text-amber-500" />}
-            Migrate Legacy
-          </button>
+
           <input 
             type="file" 
             ref={fileInputRef} 

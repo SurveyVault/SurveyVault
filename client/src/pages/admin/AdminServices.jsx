@@ -69,7 +69,9 @@ export default function AdminServices() {
   const [saving, setSaving] = useState(false);
 
   const [categories, setCategories] = useState(["General Services", "Premium & Support"]);
+  const [activeCategory, setActiveCategory] = useState('All');
   const [showCatModal, setShowCatModal] = useState(false);
+  const [showDefaultModal, setShowDefaultModal] = useState(false);
   const [newCatName, setNewCatName] = useState('');
   const [savingCat, setSavingCat] = useState(false);
 
@@ -161,7 +163,6 @@ export default function AdminServices() {
   };
 
   const handleSeedDefaults = async () => {
-    if (!window.confirm('This will seed the database with default services. Continue?')) return;
     try {
       const defaultData = SERVICES.map((svc, index) => ({
         id: svc.id,
@@ -236,8 +237,8 @@ export default function AdminServices() {
           <Button onClick={() => setShowCatModal(true)} className="bg-slate-100 hover:bg-slate-200 text-slate-700 h-10 px-4 rounded-xl hidden sm:flex items-center">
              Manage Categories
           </Button>
-          <Button onClick={handleSeedDefaults} className="bg-slate-100 hover:bg-slate-200 text-slate-700 h-10 px-4 rounded-xl">
-             <Server size={16} className="sm:mr-2" /> <span className="hidden sm:inline">Sync</span>
+          <Button onClick={() => setShowDefaultModal(true)} className="bg-slate-100 hover:bg-slate-200 text-slate-700 h-10 px-4 rounded-xl">
+             <Server size={16} className="sm:mr-2" /> <span className="hidden sm:inline">Default</span>
           </Button>
           <Button onClick={() => handleEdit()} className="bg-amber-500 hover:bg-amber-600 text-white h-10 px-4 rounded-xl">
             <Plus size={16} className="sm:mr-2" /> <span className="hidden sm:inline">Add</span>
@@ -245,8 +246,24 @@ export default function AdminServices() {
         </div>
       </div>
 
+      {/* Filter Tabs */}
+      <div className="flex gap-2 overflow-x-auto pb-4 no-scrollbar mb-2">
+        {['All', ...categories].map((cat) => (
+          <button key={cat} onClick={() => setActiveCategory(cat)}
+            className={`px-5 py-2.5 rounded-xl text-sm font-bold whitespace-nowrap transition-all border shadow-sm shrink-0 ${
+              activeCategory === cat 
+                ? 'bg-slate-900 text-white border-slate-900' 
+                : 'bg-white border-slate-200 text-slate-500 hover:text-slate-900 hover:bg-slate-50'
+            }`}>
+            {cat}
+          </button>
+        ))}
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {services.map(svc => (
+        {services
+          .filter(svc => activeCategory === 'All' || (svc.category || 'General Services') === activeCategory)
+          .map(svc => (
           <div key={svc.id} className="group bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-xl transition-all relative p-6">
              <div className="flex items-start justify-between mb-4">
                 <div className="w-14 h-14 rounded-2xl bg-amber-50 flex items-center justify-center text-2xl group-hover:scale-110 group-hover:rotate-6 transition-transform">{svc.icon || '🌟'}</div>
@@ -288,7 +305,8 @@ export default function AdminServices() {
                       </div>
                       <div>
                         <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Category</label>
-                        <select value={currentSvc.category || categories[0] || ''} onChange={e => setCurrentSvc({...currentSvc, category: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none cursor-pointer">
+                        <select required value={currentSvc.category || ''} onChange={e => setCurrentSvc({...currentSvc, category: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none cursor-pointer">
+                           <option value="" disabled>Select a Category</option>
                            {categories.map(cat => (
                              <option key={cat} value={cat}>{cat}</option>
                            ))}
@@ -355,6 +373,38 @@ export default function AdminServices() {
 
                 <div className="p-4 border-t border-slate-100 bg-slate-50 shrink-0 flex justify-end">
                   <Button onClick={() => setShowCatModal(false)} className="px-6 bg-white border border-slate-200 text-slate-600 font-bold py-2.5 rounded-xl">Close</Button>
+                </div>
+             </div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showDefaultModal && (
+          <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
+             <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md my-auto relative overflow-hidden animate-slide-up flex flex-col">
+                <div className="p-6 border-b border-slate-100 flex justify-between items-center bg-amber-50 shrink-0">
+                   <h3 className="font-bold text-amber-800 uppercase tracking-wider text-sm flex items-center gap-2">
+                     <Server size={16} className="text-amber-600"/>
+                     Load Default Services
+                   </h3>
+                   <button onClick={() => setShowDefaultModal(false)} className="text-amber-600/50 hover:text-amber-600"><X size={20}/></button>
+                </div>
+                
+                <div className="p-6 flex-1 flex flex-col min-h-0 space-y-4">
+                  <p className="text-sm text-slate-600 leading-relaxed font-medium">
+                    Are you sure you want to load the default service templates?
+                  </p>
+                  <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 text-xs text-slate-500 leading-relaxed">
+                    This action will seed the database with pre-configured survey services (e.g., Topographical Survey, Boundary Survey). This is useful if you are setting up the platform for the first time or want to restore missing standard services.
+                    <br/><br/>
+                    <strong className="text-amber-600">Note:</strong> Existing services will not be deleted, but any default service that you previously modified might be overwritten with its original template.
+                  </div>
+                </div>
+
+                <div className="p-4 border-t border-slate-100 bg-slate-50 shrink-0 flex justify-end gap-3">
+                  <Button onClick={() => setShowDefaultModal(false)} className="px-5 bg-white border border-slate-200 text-slate-600 font-bold py-2.5 rounded-xl">Cancel</Button>
+                  <Button onClick={() => { setShowDefaultModal(false); handleSeedDefaults(); }} className="px-5 bg-amber-500 hover:bg-amber-600 text-white font-bold py-2.5 rounded-xl shadow-md">Confirm</Button>
                 </div>
              </div>
           </div>

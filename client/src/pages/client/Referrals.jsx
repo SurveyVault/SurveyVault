@@ -216,7 +216,7 @@ export default function Referrals() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         
         {/* Share Link Card */}
-        <div className="lg:col-span-2 bg-white border border-slate-100 rounded-3xl p-6 lg:p-8 shadow-sm flex flex-col justify-center">
+        <div className={`${user?.role === 'admin' ? 'lg:col-span-3' : 'lg:col-span-2'} bg-white border border-slate-100 rounded-3xl p-6 lg:p-8 shadow-sm flex flex-col justify-center`}>
           <div className="mb-6">
             <h2 className="text-xl font-bold font-sora text-slate-900 mb-2 flex items-center gap-2">
               Share Your Link <Share2 size={20} className="text-amber-500" />
@@ -224,8 +224,8 @@ export default function Referrals() {
             <p className="text-sm text-slate-500">Send this link to your friends. They just need to sign up and book a service.</p>
           </div>
           
-          <div className="flex flex-col sm:flex-row gap-3">
-            <div className="flex-1 min-w-[200px] bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-center overflow-hidden">
+          <div className="flex flex-wrap sm:flex-nowrap gap-3">
+            <div className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-center overflow-hidden">
               <span className="text-slate-700 font-mono text-sm truncate w-full block select-all">{referralLink}</span>
             </div>
             {/* Buttons won't stretch awkwardly. They shrink-wrap on desktop and flex comfortably on mobile */}
@@ -248,8 +248,9 @@ export default function Referrals() {
         </div>
 
         {/* Convert to Cash Card */}
-        <div className="bg-slate-900 rounded-3xl p-6 lg:p-8 shadow-xl relative overflow-hidden flex flex-col justify-center">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/20 rounded-full blur-3xl" />
+        {user?.role !== 'admin' && (
+          <div className="bg-slate-900 rounded-3xl p-6 lg:p-8 shadow-xl relative overflow-hidden flex flex-col justify-center">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/20 rounded-full blur-3xl" />
           
           <h2 className="text-xl font-bold font-sora text-white mb-2 relative z-10">Convert to Cash</h2>
           <p className="text-xs text-slate-400 mb-6 relative z-10">
@@ -280,11 +281,13 @@ export default function Referrals() {
              </p>
           )}
         </div>
+        )}
       </div>
 
       {/* Gifts Section */}
-      <div className="bg-white border border-slate-100 rounded-3xl p-6 lg:p-8 shadow-sm">
-        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-6">
+      {user?.role !== 'admin' && (
+        <div className="bg-white border border-slate-100 rounded-3xl p-6 lg:p-8 shadow-sm">
+          <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4 mb-6">
           <h2 className="text-xl font-bold font-sora text-slate-900 flex items-center gap-2">
             <Gift className="text-amber-500" /> Exclusive Gifts
           </h2>
@@ -328,6 +331,7 @@ export default function Referrals() {
           </div>
         )}
       </div>
+      )}
 
       {/* History */}
       <div className="bg-white border border-slate-100 rounded-3xl p-6 lg:p-8 shadow-sm">
