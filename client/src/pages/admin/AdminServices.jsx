@@ -293,7 +293,7 @@ export default function AdminServices() {
                    <h3 className="font-bold text-slate-800 uppercase tracking-wider text-sm">{currentSvc.id ? 'Edit' : 'New'} Service</h3>
                    <button onClick={() => setIsEditing(false)} className="text-slate-400"><X size={20}/></button>
                 </div>
-                <form onSubmit={handleSave} className="p-6 space-y-6 max-h-[75vh] overflow-y-auto no-scrollbar">
+                <form onSubmit={handleSave} autoComplete="off" className="p-6 space-y-6 max-h-[75vh] overflow-y-auto no-scrollbar">
                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
                       <div>
                         <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Service Name</label>
@@ -349,7 +349,7 @@ export default function AdminServices() {
                 </div>
                 
                 <div className="p-6 flex-1 flex flex-col min-h-0">
-                  <form onSubmit={handleAddCategory} className="flex gap-2 mb-6 shrink-0">
+                  <form onSubmit={handleAddCategory} autoComplete="off" className="flex gap-2 mb-6 shrink-0">
                     <input 
                       required value={newCatName} onChange={e => setNewCatName(e.target.value)}
                       className="flex-1 p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none"

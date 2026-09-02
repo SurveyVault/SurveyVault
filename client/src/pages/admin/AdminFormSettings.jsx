@@ -65,6 +65,7 @@ export default function AdminFormSettings() {
   const [documentRules, setDocumentRules] = useState([]);
   const [requestStatuses, setRequestStatuses] = useState([]);
   const [services, setServices] = useState([]);
+  const [categories, setCategories] = useState([]);
 
   // Editing States
   const [editField, setEditField] = useState(null);
@@ -99,7 +100,8 @@ export default function AdminFormSettings() {
         statusDoc,
         svcSnap,
         rulesSnap,
-        subsDoc
+        subsDoc,
+        catDoc
       ] = await Promise.all([
         getDoc(doc(db, 'settings', 'service_request_form')),
         getDoc(doc(db, 'settings', 'payment')),
@@ -107,7 +109,8 @@ export default function AdminFormSettings() {
         getDoc(doc(db, 'settings', 'request_statuses')),
         getDocs(collection(db, 'services')),
         getDocs(collection(db, 'service_document_rules')),
-        getDoc(doc(db, 'settings', 'subscriptions'))
+        getDoc(doc(db, 'settings', 'subscriptions')),
+        getDoc(doc(db, 'settings', 'service_categories'))
       ]);
 
       if (formDoc.exists()) {
@@ -137,6 +140,11 @@ export default function AdminFormSettings() {
       if (statusDoc.exists()) setRequestStatuses(statusDoc.data().statuses || []);
       if (subsDoc.exists() && subsDoc.data().packages && subsDoc.data().packages.length > 0) {
         setSubscriptionConfig(subsDoc.data());
+      }
+      if (catDoc.exists() && catDoc.data().categories) {
+        setCategories(catDoc.data().categories);
+      } else {
+        setCategories(["General Services", "Premium & Support"]);
       }
 
       setServices(svcSnap.docs.map(d => ({ id: d.id, ...d.data() })));
@@ -408,6 +416,33 @@ export default function AdminFormSettings() {
               }} className="w-full py-2 bg-white border border-amber-200 rounded-xl text-xs font-bold text-amber-700 hover:bg-amber-50 transition-colors uppercase tracking-widest">Modify Global Rules</button>
             </div>
 
+            {/* Category-Level Document Rules */}
+            {categories.map(cat => {
+              const catId = `category_${cat.replace(/\s+/g, '_').toLowerCase()}`;
+              const rule = documentRules.find(r => r.id === catId) || { rules: [] };
+              return (
+                <div key={catId} className="p-5 border border-indigo-200 rounded-2xl bg-indigo-50/50 flex flex-col justify-between">
+                  <div className="mb-4">
+                    <h3 className="font-bold text-indigo-900">Category: {cat}</h3>
+                    <div className="flex flex-wrap gap-1.5 mt-3">
+                      {rule.rules.length > 0 ? rule.rules.map((r, i) => (
+                        <span key={i} className={`text-[9px] font-bold px-2 py-1 rounded border uppercase ${r.required ? 'bg-indigo-100 text-indigo-700 border-indigo-300' : 'bg-white text-slate-500'}`}>{r.label}</span>
+                      )) : <span className="text-[10px] text-indigo-600/70 italic">No category rules.</span>}
+                    </div>
+                  </div>
+                  <button onClick={() => {
+                    let rulesToEdit = rule.rules;
+                    if (!rulesToEdit || rulesToEdit.length === 0) {
+                      const globalRules = documentRules.find(r => r.id === 'global')?.rules;
+                      rulesToEdit = globalRules && globalRules.length > 0 ? [...globalRules] : DOCUMENT_CATEGORIES.map(c => ({ id: c.id, label: c.label, accepts: c.accepts, required: false }));
+                    }
+                    setEditDocRule({ id: catId, serviceName: `Category: ${cat}`, rules: rulesToEdit });
+                  }} className="w-full py-2 bg-white border border-indigo-200 rounded-xl text-xs font-bold text-indigo-700 hover:bg-indigo-50 transition-colors uppercase tracking-widest">Modify Category Rules</button>
+                </div>
+              );
+            })}
+
+            {/* Service-Specific Rules */}
             {services.map(svc => {
               const rule = documentRules.find(r => r.id === svc.id) || { rules: [] };
               return (
@@ -420,7 +455,25 @@ export default function AdminFormSettings() {
                       )) : <span className="text-[10px] text-slate-400 italic">No custom rules.</span>}
                     </div>
                   </div>
-                  <button onClick={() => setEditDocRule({ id: svc.id, serviceName: svc.label, rules: rule.rules || [] })} className="w-full py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors uppercase tracking-widest">Modify Rules</button>
+                  <button onClick={() => {
+                    let rulesToEdit = rule.rules;
+                    if (!rulesToEdit || rulesToEdit.length === 0) {
+                      if (svc.category) {
+                        const catId = `category_${svc.category.replace(/\s+/g, '_').toLowerCase()}`;
+                        const catRules = documentRules.find(r => r.id === catId)?.rules;
+                        if (catRules && catRules.length > 0) {
+                          rulesToEdit = [...catRules];
+                        } else {
+                          const globalRules = documentRules.find(r => r.id === 'global')?.rules;
+                          rulesToEdit = globalRules && globalRules.length > 0 ? [...globalRules] : DOCUMENT_CATEGORIES.map(c => ({ id: c.id, label: c.label, accepts: c.accepts, required: false }));
+                        }
+                      } else {
+                        const globalRules = documentRules.find(r => r.id === 'global')?.rules;
+                        rulesToEdit = globalRules && globalRules.length > 0 ? [...globalRules] : DOCUMENT_CATEGORIES.map(c => ({ id: c.id, label: c.label, accepts: c.accepts, required: false }));
+                      }
+                    }
+                    setEditDocRule({ id: svc.id, serviceName: svc.label, rules: rulesToEdit });
+                  }} className="w-full py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors uppercase tracking-widest">Modify Rules</button>
                 </div>
               );
             })}

@@ -178,11 +178,11 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
   const activeService = service || services.find(s => s.id === serviceType);
   const [message, setMessage] = useState(draft?.message || '');
   
-  // Dynamic App & Loc details based on fields
   const [app, setAppRaw] = useState(draft?.app || user?.applicationDetails || {});
   const setApp = (k, v) => setAppRaw(p => ({ ...p, [k]: v }));
 
-  const [loc, setLocRaw] = useState(draft?.loc || user?.locationDetails || {});
+  // Start Land Details fresh every time, do not pre-fill previous data
+  const [loc, setLocRaw] = useState({});
   const setLoc = (k, v) => setLocRaw(p => ({ ...p, [k]: v }));
 
   const [isDirty, setIsDirty] = useState(false);
@@ -239,6 +239,33 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     else onClose();
   };
 
+  const getActiveDocumentRules = () => {
+    // 1. Check Service-Specific Rules
+    const specificRuleDoc = documentRules.find(r => r.id === serviceType);
+    if (specificRuleDoc && specificRuleDoc.rules && specificRuleDoc.rules.length > 0) {
+      return specificRuleDoc.rules;
+    }
+
+    // 2. Check Category Rules
+    const activeSvc = services.find(s => s.id === serviceType);
+    if (activeSvc && activeSvc.category) {
+      const catId = `category_${activeSvc.category.replace(/\s+/g, '_').toLowerCase()}`;
+      const catRuleDoc = documentRules.find(r => r.id === catId);
+      if (catRuleDoc && catRuleDoc.rules && catRuleDoc.rules.length > 0) {
+        return catRuleDoc.rules;
+      }
+    }
+
+    // 3. Fallback to Global Rules
+    const globalRuleDoc = documentRules.find(r => r.id === 'global');
+    if (globalRuleDoc && globalRuleDoc.rules && globalRuleDoc.rules.length > 0) {
+      return globalRuleDoc.rules;
+    }
+
+    // 4. Default
+    return DOCUMENT_CATEGORIES || [];
+  };
+
   // Focus trap & Escape key
   const modalRef = useRef(null);
   useEffect(() => {
@@ -292,19 +319,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
       }
     } else if (currentStep === 3) {
       // Validate dynamic Document Rules
-      let serviceRules = [];
-      const specificRuleDoc = documentRules.find(r => r.id === serviceType);
-      
-      if (specificRuleDoc) {
-        serviceRules = specificRuleDoc.rules || [];
-      } else {
-        const globalRuleDoc = documentRules.find(r => r.id === 'global');
-        if (globalRuleDoc) {
-          serviceRules = globalRuleDoc.rules || [];
-        } else {
-          serviceRules = DOCUMENT_CATEGORIES;
-        }
-      }
+      let serviceRules = getActiveDocumentRules();
 
       for (let i = 0; i < serviceRules.length; i++) {
         const rule = serviceRules[i];
@@ -836,7 +851,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
             </div>
 
             <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
-              <form id="svc-req-form" onSubmit={handleSubmit} className="space-y-7">
+              <form id="svc-req-form" onSubmit={handleSubmit} autoComplete="off" className="space-y-7">
 
                 {/* STEP 1: SERVICE */}
                 <div className={currentStep === 1 ? 'block space-y-7' : 'hidden'}>
@@ -974,15 +989,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                     
                     <div className="space-y-3">
                       {(() => {
-                          const rulesToUse = (() => {
-                            const specificRuleDoc = documentRules.find(r => r.id === serviceType);
-                            if (specificRuleDoc && specificRuleDoc.rules && specificRuleDoc.rules.length > 0) return specificRuleDoc.rules;
-                            
-                            const globalRuleDoc = documentRules.find(r => r.id === 'global');
-                            if (globalRuleDoc && globalRuleDoc.rules && globalRuleDoc.rules.length > 0) return globalRuleDoc.rules;
-
-                            return DOCUMENT_CATEGORIES || [];
-                          })();
+                          const rulesToUse = getActiveDocumentRules();
 
                           if (!rulesToUse || rulesToUse.length === 0) {
                             return <div className="text-sm text-muted-foreground italic p-4 bg-muted rounded-xl text-center">No specific documents required for this service.</div>;

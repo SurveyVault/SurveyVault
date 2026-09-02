@@ -29,11 +29,15 @@ function OfferModal({ offer, onClose }) {
         </button>
 
         {/* Scrollable image container */}
-        <div className="overflow-auto flex-1 bg-slate-100 flex justify-center items-start">
+        <div className="overflow-auto flex-1 bg-slate-100 flex justify-center items-start relative">
+          <div
+            className="absolute inset-0 bg-cover bg-center blur-2xl scale-110 opacity-50 pointer-events-none"
+            style={{ backgroundImage: `url(${offer.image_url})` }}
+          />
           <img
             src={offer.image_url}
             alt={offer.title || 'Offer'}
-            className="w-full h-auto object-contain"
+            className="w-full h-auto object-contain relative z-10"
             loading="lazy"
             style={{ maxWidth: '100%' }}
           />
@@ -71,11 +75,11 @@ let hasShownPopupThisSession = false;
 
 /* ── Main Component ──────────────────────────────────────────────────────── */
 export default function OfferSlider() {
-  const [offers, setOffers]       = useState([]);
-  const [loading, setLoading]     = useState(true);
-  const [paused, setPaused]       = useState(false);
+  const [offers, setOffers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [paused, setPaused] = useState(false);
   const [selectedOffer, setSelectedOffer] = useState(null);
-  const scrollRef                 = useRef(null);
+  const scrollRef = useRef(null);
 
   // Real-time active offers with localStorage cache for instant loading
   useEffect(() => {
@@ -84,7 +88,7 @@ export default function OfferSlider() {
       try {
         setOffers(JSON.parse(cached));
         setLoading(false);
-      } catch (e) {}
+      } catch (e) { }
     }
 
     const q = query(
@@ -121,11 +125,11 @@ export default function OfferSlider() {
       const el = scrollRef.current;
       const children = Array.from(el.children);
       if (!children.length) return;
-      
+
       const containerCenter = el.scrollLeft + el.clientWidth / 2;
       let currentIndex = 0;
       let minDistance = Infinity;
-      
+
       children.forEach((child, index) => {
         const childCenter = child.offsetLeft + child.offsetWidth / 2;
         const distance = Math.abs(childCenter - containerCenter);
@@ -134,14 +138,14 @@ export default function OfferSlider() {
           currentIndex = index;
         }
       });
-      
+
       let nextIndex = currentIndex + 1;
-      
+
       // Reset to start if we reach the end of our duplicated array
       if (nextIndex >= displayOffers.length) {
         nextIndex = 0;
       }
-      
+
       const nextChild = children[nextIndex];
       if (nextChild) {
         const targetLeft = nextChild.offsetLeft - el.clientWidth / 2 + nextChild.offsetWidth / 2;
@@ -158,7 +162,7 @@ export default function OfferSlider() {
 
   return (
     <>
-      <div 
+      <div
         className="w-full select-none"
         onMouseEnter={() => setPaused(true)}
         onMouseLeave={() => setPaused(false)}
@@ -168,7 +172,7 @@ export default function OfferSlider() {
         {/* Track */}
         <div className="relative w-full">
           {/* Slides */}
-          <div 
+          <div
             ref={scrollRef}
             className="flex overflow-x-auto snap-x snap-mandatory hide-scrollbar gap-4 pb-2 pt-1 px-1"
           >
@@ -178,12 +182,19 @@ export default function OfferSlider() {
                 className="flex-shrink-0 snap-center relative h-52 sm:h-64 rounded-2xl overflow-hidden shadow-sm border border-slate-200 cursor-pointer transition-transform hover:scale-[1.01] bg-slate-100 w-[85vw] sm:w-[60vw] md:w-[45vw] lg:w-[350px] flex items-stretch justify-center"
                 onClick={() => handleBannerClick(offer)}
               >
+                {/* Background blurred image for perfectly filling gaps */}
+                <div
+                  className="absolute inset-0 bg-cover bg-center blur-xl scale-110 opacity-70"
+                  style={{ backgroundImage: `url(${offer.image_url})` }}
+                />
+                <div className="absolute inset-0 bg-black/20" /> {/* Slight dark overlay */}
+
                 <img
                   src={offer.image_url}
                   alt={offer.title || 'Special Offer'}
                   draggable={false}
                   loading="lazy"
-                  className="w-full h-full object-contain"
+                  className="w-full h-full object-contain relative z-10"
                   onError={(e) => {
                     e.target.style.display = 'none';
                     if (e.target.nextSibling) e.target.nextSibling.style.display = 'flex';

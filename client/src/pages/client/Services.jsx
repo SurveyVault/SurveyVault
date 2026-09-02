@@ -1,13 +1,24 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, query, onSnapshot } from 'firebase/firestore';
+import { collection, query, onSnapshot, doc } from 'firebase/firestore';
 import { db } from '../../services/firebase';
 
 export default function Services() {
   const navigate = useNavigate();
   const [services, setServices] = useState([]);
+  const [categories, setCategories] = useState(["General Services", "Premium & Support"]);
   const [loading, setLoading] = useState(true);
   const [activeCategory, setActiveCategory] = useState('All');
+
+  // Fetch admin-defined categories
+  useEffect(() => {
+    const unsub = onSnapshot(doc(db, 'settings', 'service_categories'), (docSnap) => {
+      if (docSnap.exists() && docSnap.data().categories) {
+        setCategories(docSnap.data().categories);
+      }
+    });
+    return () => unsub();
+  }, []);
 
   useEffect(() => {
     const q = query(collection(db, 'services'));
@@ -21,12 +32,12 @@ export default function Services() {
             if (!service.image) {
               service.image = 'https://images.unsplash.com/photo-1598257006458-087169a1f08d?auto=format&fit=crop&w=800&q=80'; // Customer service/expert image
             }
-            service.category = 'Premium & Support';
+            // We no longer override the category here. It respects whatever the Admin set in Firestore!
           }
           return service;
         });
 
-      // Inject Subscriptions as a virtual service card
+      // Inject Subscriptions as a virtual service card (category will be assigned during render to ensure it matches admin categories)
       data.push({
         id: 'subscriptions_virtual',
         label: 'Subscriptions',
@@ -34,7 +45,6 @@ export default function Services() {
         image: 'https://images.unsplash.com/photo-1554224155-6726b3ff858f?auto=format&fit=crop&w=800&q=80',
         icon: '📦',
         order: 999,
-        category: 'Premium & Support',
         isCustomRoute: true,
         route: '/client/subscriptions'
       });
@@ -93,27 +103,29 @@ export default function Services() {
       </div>
 
       {/* Filter Tabs */}
-      {(() => {
-        const categories = ['All', ...new Set(services.map(s => s.category || 'General Services'))];
-        return (
-          <div className="flex gap-2 overflow-x-auto pb-4 custom-scrollbar mb-8">
-            {categories.map((cat) => (
-              <button key={cat} onClick={() => setActiveCategory(cat)}
-                className={`px-5 py-2.5 rounded-xl text-sm font-bold whitespace-nowrap transition-all border shadow-sm shrink-0 ${
-                  activeCategory === cat 
-                    ? 'bg-foreground text-background border-foreground' 
-                    : 'bg-surface border-border text-muted-foreground hover:text-foreground hover:bg-muted'
-                }`}>
-                {cat}
-              </button>
-            ))}
-          </div>
-        );
-      })()}
+      <div className="flex gap-2 overflow-x-auto pb-4 custom-scrollbar mb-8">
+        {['All', ...categories].map((cat) => (
+          <button key={cat} onClick={() => setActiveCategory(cat)}
+            className={`px-5 py-2.5 rounded-xl text-sm font-bold whitespace-nowrap transition-all border shadow-sm shrink-0 ${
+              activeCategory === cat 
+                ? 'bg-foreground text-background border-foreground' 
+                : 'bg-surface border-border text-muted-foreground hover:text-foreground hover:bg-muted'
+            }`}>
+            {cat}
+          </button>
+        ))}
+      </div>
 
       {/* Premium Dynamic Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6">
         {services
+          .map(svc => {
+            // Subscriptions only appears in "All" tab
+            if (svc.id === 'subscriptions_virtual') {
+              return { ...svc, category: 'ALL_ONLY' };
+            }
+            return svc;
+          })
           .filter(svc => activeCategory === 'All' || (svc.category || 'General Services') === activeCategory)
           .map((svc) => (
             <div key={svc.id}
@@ -138,9 +150,14 @@ export default function Services() {
                         <h3 className="text-foreground font-bold text-lg md:text-xl mb-1 tracking-wide font-sora">
                           {svc.label}
                         </h3>
-                        <p className="text-muted-foreground text-[10px] font-bold uppercase tracking-widest mb-3">
-                          {svc.label_te}
-                        </p>
+                        <div className="flex items-center gap-2 mb-3 flex-wrap">
+                          <p className="text-muted-foreground text-[10px] font-bold uppercase tracking-widest">
+                            {svc.label_te}
+                          </p>
+                          <span className="inline-block bg-slate-100 text-slate-600 text-[9px] font-bold uppercase tracking-widest px-2 py-0.5 rounded border border-slate-200">
+                            {svc.category === 'ALL_ONLY' ? 'Subscription' : (svc.category || 'General')}
+                          </span>
+                        </div>
                         
                         <p className="text-slate-600 text-xs leading-relaxed mb-4 font-medium line-clamp-2">
                           {svc.desc}

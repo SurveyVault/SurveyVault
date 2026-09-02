@@ -6,16 +6,60 @@ import {
 } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
 
+// Only downscales large images to keep upload size sane.
+// Does NOT pad, crop, or change aspect ratio — object-cover in the UI
+// handles the "fill the box perfectly" behavior instead.
+const downscaleImage = (file, maxWidth = 1600, maxHeight = 1067) => {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.src = URL.createObjectURL(file);
+    img.onload = () => {
+      let { width, height } = img;
+
+      if (width <= maxWidth && height <= maxHeight) {
+        URL.revokeObjectURL(img.src);
+        resolve(file); // already small enough, no need to touch it
+        return;
+      }
+
+      const ratio = Math.min(maxWidth / width, maxHeight / height);
+      const targetWidth = Math.round(width * ratio);
+      const targetHeight = Math.round(height * ratio);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = targetWidth;
+      canvas.height = targetHeight;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+
+      canvas.toBlob((blob) => {
+        URL.revokeObjectURL(img.src);
+        if (blob) {
+          const newFile = new File(
+            [blob],
+            file.name.replace(/\.[^/.]+$/, "") + ".jpeg",
+            { type: "image/jpeg" }
+          );
+          resolve(newFile);
+        } else {
+          reject(new Error("Canvas to Blob failed"));
+        }
+      }, 'image/jpeg', 0.9);
+    };
+    img.onerror = (err) => reject(err);
+  });
+};
+
 export default function AdminOffers() {
-  const [offers, setOffers]     = useState([]);
-  const [loading, setLoading]   = useState(true);
+  const [offers, setOffers] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
-  const [form, setForm]         = useState({ title: '', description: '' });
+  const [form, setForm] = useState({ title: '', description: '' });
   const [imageFile, setImageFile] = useState(null);
-  const [preview, setPreview]   = useState(null);
+  const [preview, setPreview] = useState(null);
   const [showForm, setShowForm] = useState(false);
-  const [error, setError]       = useState('');
+  const [error, setError] = useState('');
 
   useEffect(() => {
     const q = query(collection(db, 'offers'), orderBy('created_at', 'desc'));
@@ -26,13 +70,22 @@ export default function AdminOffers() {
     return () => unsub();
   }, []);
 
-  const handleImageChange = (e) => {
+  const handleImageChange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
     if (file.size > 10 * 1024 * 1024) { setError('Image must be under 10 MB.'); return; }
-    setImageFile(file);
-    setPreview(URL.createObjectURL(file));
-    setError('');
+
+    try {
+      const resizedFile = await downscaleImage(file);
+      setImageFile(resizedFile);
+      setPreview(URL.createObjectURL(resizedFile));
+      setError('');
+    } catch (err) {
+      console.error("Failed to process image:", err);
+      setImageFile(file);
+      setPreview(URL.createObjectURL(file));
+      setError('');
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -42,9 +95,9 @@ export default function AdminOffers() {
     setError('');
 
     try {
-      const safeName   = `${Date.now()}_${imageFile.name}`;
+      const safeName = `${Date.now()}_${imageFile.name}`;
       const storageRef = ref(storage, `offers/${safeName}`);
-      
+
       let uploadData = imageFile;
       try {
         if (imageFile.arrayBuffer) {
@@ -56,7 +109,7 @@ export default function AdminOffers() {
         console.warn('Fallback file conversion failed', e);
       }
 
-      const task       = uploadBytesResumable(storageRef, uploadData, { contentType: imageFile.type || 'application/octet-stream' });
+      const task = uploadBytesResumable(storageRef, uploadData, { contentType: imageFile.type || 'application/octet-stream' });
 
       await new Promise((resolve, reject) => {
         task.on('state_changed',
@@ -69,13 +122,12 @@ export default function AdminOffers() {
       const imageUrl = await getDownloadURL(task.snapshot.ref);
 
       await addDoc(collection(db, 'offers'), {
-        title:       form.title.trim(),
+        title: form.title.trim(),
         description: form.description.trim(),
-        image_url:   imageUrl,
+        image_url: imageUrl,
         storage_path: task.snapshot.ref.fullPath,
-        // ── CRITICAL FIX: use is_active (not active) so OfferSlider query works ──
-        is_active:   true,
-        created_at:  serverTimestamp(),
+        is_active: true,
+        created_at: serverTimestamp(),
       });
 
       setForm({ title: '', description: '' });
@@ -99,13 +151,12 @@ export default function AdminOffers() {
     if (!window.confirm('Delete this offer banner?')) return;
     try {
       await deleteDoc(doc(db, 'offers', offer.id));
-      // Delete from Storage using stored path or fallback URL parse
       const path = offer.storage_path || offer.image_url;
       if (path) {
         const storageRef = offer.storage_path
           ? ref(storage, offer.storage_path)
           : ref(storage, offer.image_url);
-        await deleteObject(storageRef).catch(() => {});
+        await deleteObject(storageRef).catch(() => { });
       }
     } catch (e) {
       console.error(e);
@@ -113,7 +164,6 @@ export default function AdminOffers() {
     }
   };
 
-  // Check if offer is active (handles legacy `active` field too)
   const isActive = (offer) => offer.is_active ?? offer.active ?? false;
 
   return (
@@ -138,14 +188,14 @@ export default function AdminOffers() {
       {/* Add form */}
       {showForm && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm overflow-y-auto">
-          <form onSubmit={handleSubmit} className="bg-white rounded-3xl shadow-2xl w-full max-w-md my-auto p-6 space-y-5 animate-slide-up relative">
+          <form onSubmit={handleSubmit} autoComplete="off" className="bg-white rounded-3xl shadow-2xl w-full max-w-md my-auto p-6 space-y-5 animate-slide-up relative">
             <div className="flex justify-between items-center border-b border-slate-100 pb-3">
               <h2 className="font-bold text-slate-900 text-lg">New Offer Banner</h2>
               <button type="button" onClick={() => setShowForm(false)} className="text-slate-400 hover:text-slate-600 transition-colors">
                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
             </div>
- Broadway,
+
             {/* Title */}
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1.5">
@@ -181,7 +231,9 @@ export default function AdminOffers() {
               </label>
               {preview ? (
                 <div className="relative">
-                  <img src={preview} alt="Preview" className="w-full h-44 object-cover rounded-xl border border-slate-200" />
+                  {/* aspect-[3/2] matches the grid card below, so what you see here
+                      is exactly what you'll get on the live site */}
+                  <img src={preview} alt="Preview" className="w-full aspect-[3/2] object-cover rounded-xl border border-slate-200" />
                   <button
                     type="button"
                     onClick={() => { setPreview(null); setImageFile(null); }}
@@ -204,6 +256,9 @@ export default function AdminOffers() {
                   </svg>
                   <span className="text-sm text-slate-600 font-medium">Click to upload banner image</span>
                   <span className="text-xs text-slate-400 mt-1">JPG, PNG, WebP — max 10 MB</span>
+                  <span className="text-[10px] font-bold text-amber-600 bg-amber-50 border border-amber-100 px-2 py-1 rounded-md mt-2 uppercase tracking-wide">
+                    Best results: landscape images (3:2 ratio)
+                  </span>
                   <input type="file" accept="image/*" onChange={handleImageChange} className="hidden" />
                 </label>
               )}
@@ -247,7 +302,7 @@ export default function AdminOffers() {
       {/* Offers grid */}
       {loading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[...Array(4)].map((_, i) => <div key={i} className="h-52 bg-slate-100 rounded-2xl animate-pulse" />)}
+          {[...Array(4)].map((_, i) => <div key={i} className="aspect-[3/2] bg-slate-100 rounded-2xl animate-pulse" />)}
         </div>
       ) : offers.length === 0 ? (
         <div className="flex flex-col items-center py-16 text-center bg-white border border-slate-200 rounded-2xl">
@@ -259,8 +314,8 @@ export default function AdminOffers() {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {offers.map(offer => (
             <div key={offer.id} className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-shadow">
-              {/* Image */}
-              <div className="relative h-44">
+              {/* Image — fixed aspect ratio box, object-cover fills it perfectly every time */}
+              <div className="relative w-full aspect-[3/2]">
                 <img
                   src={offer.image_url}
                   alt={offer.title || 'Offer'}
@@ -280,11 +335,10 @@ export default function AdminOffers() {
                 </div>
                 <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
                 {/* Active badge */}
-                <div className={`absolute top-3 left-3 px-2 py-1 rounded-full text-[10px] font-bold border ${
-                  isActive(offer)
+                <div className={`absolute top-3 left-3 px-2 py-1 rounded-full text-[10px] font-bold border ${isActive(offer)
                     ? 'bg-emerald-100 text-emerald-700 border-emerald-200'
                     : 'bg-slate-100 text-slate-500 border-slate-200'
-                }`}>
+                  }`}>
                   {isActive(offer) ? '● LIVE' : '○ INACTIVE'}
                 </div>
               </div>
@@ -305,11 +359,10 @@ export default function AdminOffers() {
                 <div className="flex items-center justify-between">
                   <button
                     onClick={() => toggleActive(offer.id, isActive(offer))}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                      isActive(offer)
+                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${isActive(offer)
                         ? 'bg-slate-100 text-slate-600 hover:bg-red-50 hover:text-red-600'
                         : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                    }`}>
+                      }`}>
                     <span className={`w-2 h-2 rounded-full ${isActive(offer) ? 'bg-emerald-400' : 'bg-slate-400'}`} />
                     {isActive(offer) ? 'Deactivate' : 'Activate'}
                   </button>
