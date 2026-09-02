@@ -91,7 +91,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
   const [formConfig, setFormConfig] = useState({ token_amount: 500, applicant_fields: [], land_fields: [] });
   const [documentRules, setDocumentRules] = useState([]);
   const [paymentConfig, setPaymentConfig] = useState({ use_global_token_amount: true, global_token_amount: 500 });
-  
+
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -166,7 +166,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     try {
       const saved = localStorage.getItem(draftKey);
       if (saved) return JSON.parse(saved);
-    } catch (e) {}
+    } catch (e) { }
     return null;
   };
   const draft = loadDraft();
@@ -174,13 +174,14 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
   const [requestType, setRequestType] = useState('token');
   const [serviceType, setServiceType] = useState(service ? service.id : (draft?.serviceType || ''));
   const [subserviceType, setSubserviceType] = useState(draft?.subserviceType || '');
-  
+
   const activeService = service || services.find(s => s.id === serviceType);
   const isDrawingCategory = activeService?.category?.replace(/[^a-z0-9]/gi, '').toLowerCase().includes('drawing');
   const isRealEstateCategory = activeService?.category?.replace(/[^a-z0-9]/gi, '').toLowerCase().includes('realestate');
+  const isRealEstateBuy = isRealEstateCategory && subserviceType?.toLowerCase().includes('buy');
   // Start Message fresh every time, do not pre-fill previous data
   const [message, setMessage] = useState('');
-  
+
   const [app, setAppRaw] = useState(draft?.app || user?.applicationDetails || {});
   const setApp = (k, v) => setAppRaw(p => ({ ...p, [k]: (typeof v === 'string' ? v.toUpperCase() : v) }));
 
@@ -232,11 +233,10 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
   const [showMap, setShowMap] = useState(false);
   const [showConfirmClose, setShowConfirmClose] = useState(false);
   const [showConfirmClear, setShowConfirmClear] = useState(false);
-  
+
   const currentStepRef = useRef(1);
   const [currentStep, setCurrentStep] = useState(1);
-  // Real Estate is 2 steps, Drawing is 3 (skips 2), others 4
-  const totalSteps = activeService?.category?.replace(/[^a-z0-9]/gi, '').toLowerCase().includes('realestate') ? 2 : 4;
+  const totalSteps = isRealEstateBuy ? 1 : 4;
 
   const handleAttemptClose = () => {
     if (isDirty) setShowConfirmClose(true);
@@ -274,11 +274,11 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
   const modalRef = useRef(null);
   useEffect(() => {
     if (!modalRef.current) return;
-    
+
     const focusable = modalRef.current.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
-    
+
     const handleKey = (e) => {
       if (e.key === 'Escape') {
         handleAttemptClose();
@@ -298,7 +298,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         }
       }
     };
-    
+
     document.addEventListener('keydown', handleKey);
     modalRef.current.focus();
     return () => document.removeEventListener('keydown', handleKey);
@@ -306,7 +306,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
 
   const handleNext = () => {
     setError('');
-    
+
     // Validation
     if (currentStep === 1) {
       if (!serviceType) {
@@ -314,11 +314,8 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         return setError('Please select a service type.');
       }
     } else if (currentStep === 2) {
-      if (isDrawingCategory) {
+      if (isDrawingCategory || isRealEstateCategory) {
         // Skip validation entirely
-      } else if (isRealEstateCategory) {
-        if (!loc['want_to_buy']) return setError('Please specify if you want to buy the land.');
-        if (loc['want_to_buy'] === 'YES' && (!loc['location_to_buy'] || loc['location_to_buy'].trim() === '')) return setError('Please specify the location.');
       } else {
         // Validate dynamic Land fields
         for (const field of formConfig.land_fields.filter(f => f.enabled)) {
@@ -340,8 +337,8 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         }
       }
     }
-    
-    if (currentStep === 1 && isDrawingCategory) {
+
+    if (currentStep === 1 && (isDrawingCategory || isRealEstateCategory)) {
       setCurrentStep(3);
     } else {
       setCurrentStep(p => Math.min(p + 1, totalSteps));
@@ -350,7 +347,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
 
   const handleBack = () => {
     setError('');
-    if (currentStep === 3 && isDrawingCategory) {
+    if (currentStep === 3 && (isDrawingCategory || isRealEstateCategory)) {
       setCurrentStep(1);
     } else {
       setCurrentStep(p => Math.max(p - 1, 1));
@@ -386,12 +383,14 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
       const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
       const data = await res.json();
       const addr = data.address || {};
-      
+
       const state = addr.state || '';
       const district = addr.state_district || addr.county || '';
       const mandal = addr.county || addr.suburb || addr.city_district || '';
       const village = addr.village || addr.suburb || addr.town || addr.city || '';
 
+      setLoc('latitude', latitude);
+      setLoc('longitude', longitude);
       if (state) { setLoc('state', state); setLoc('land_state', state); }
       if (district) { setLoc('district', district); setLoc('land_district', district); }
       if (mandal) { setLoc('mandal', mandal); setLoc('land_mandal', mandal); }
@@ -426,7 +425,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     // Token from global settings or service fallback
     const selectedSvcObj = services.find(s => s.id === serviceType);
     let tokenAmountToPay = 500;
-    
+
     if (paymentConfig.use_global_token_amount) {
       tokenAmountToPay = paymentConfig.global_token_amount || formConfig.token_amount || 500;
     } else {
@@ -448,7 +447,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
             } catch (error) { console.error('Image compression failed:', error); }
           }
           const fileRef = ref(storage, `service_requests/${actualUser.uid}/${Date.now()}_${file.name}`);
-          
+
           // Fix for Capacitor Android WebView where raw File object might fail Firebase upload
           let uploadData = file;
           try {
@@ -539,30 +538,30 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
 
     // 3. Initiate payment
     const invoiceData = {
-       id: resultData.invoice_id,
-       invoice_type: 'advance',
-       payment_stage: 'token',
-       balance_due: tokenAmountToPay,
-       token_amount: tokenAmountToPay,
-       advance_paid: 0
+      id: resultData.invoice_id,
+      invoice_type: 'advance',
+      payment_stage: 'token',
+      balance_due: tokenAmountToPay,
+      token_amount: tokenAmountToPay,
+      advance_paid: 0
     };
 
     await initializePayment(
       invoiceData,
       { uid: actualUser.uid, name: clientName, phone: clientPhone.replace(/\D/g, '') },
       async () => {
-         // Payment successful
-         await updateDoc(doc(db, 'users', actualUser.uid), {
-           name: clientName,
-           applicationDetails: app,
-           locationDetails: loc
-         });
-         await updateDoc(doc(db, 'service_requests', resultData.req_doc_id), {
-           status: 'pending'
-         });
-         setSuccess(true);
-         localStorage.removeItem(draftKey);
-         setTimeout(() => { setSuccess(false); onClose(); }, 2500);
+        // Payment successful
+        await updateDoc(doc(db, 'users', actualUser.uid), {
+          name: clientName,
+          applicationDetails: app,
+          locationDetails: loc
+        });
+        await updateDoc(doc(db, 'service_requests', resultData.req_doc_id), {
+          status: 'pending'
+        });
+        setSuccess(true);
+        localStorage.removeItem(draftKey);
+        setTimeout(() => { setSuccess(false); onClose(); }, 2500);
       },
       (errorMsg) => {
         setError(errorMsg);
@@ -610,7 +609,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
             } catch (error) { console.error('Image compression failed:', error); }
           }
           const fileRef = ref(storage, `service_requests/${actualUser.uid}/${Date.now()}_${file.name}`);
-          
+
           // Fix for Capacitor Android WebView where raw File object might fail Firebase upload
           let uploadData = file;
           try {
@@ -669,13 +668,13 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         applicationDetails: app,
         locationDetails: loc
       };
-      
+
       if (serviceType === 'call_experts') {
         updateData.expert_access_granted = true;
       }
-      
+
       await updateDoc(doc(db, 'users', actualUser.uid), updateData);
-      
+
       setSuccess(true);
       localStorage.removeItem(draftKey);
       setTimeout(() => { setSuccess(false); onClose(); }, 3500);
@@ -693,9 +692,9 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
       setState(field.id, e.target.value);
       setIsDirty(true);
     };
-    
+
     const isInvalid = field.required && !val;
-    
+
     if (field.id === 'extent') {
       const valStr = state[field.id] || '';
       const match = valStr.match(/^([\d.]+)\s*(.*)$/);
@@ -706,17 +705,17 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
 
       return (
         <div className="flex gap-2">
-          <input 
-            type="text" 
+          <input
+            type="text"
             inputMode="numeric"
-            value={amount} 
+            value={amount}
             onChange={(e) => {
               const newVal = e.target.value.replace(/[^0-9.]/g, '');
               setState(field.id, newVal ? `${newVal} ${unit}` : '');
               setIsDirty(true);
-            }} 
-            className={`${inputCls} flex-1`} 
-            placeholder={field.label} 
+            }}
+            className={`${inputCls} flex-1`}
+            placeholder={field.label}
           />
           <select
             value={unit}
@@ -732,17 +731,17 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         </div>
       );
     }
-    
+
     if (field.type === 'textarea') {
       return <textarea id={field.id} aria-invalid={isInvalid} aria-required={field.required} value={val} onChange={onChange} className={`${inputCls} resize-none`} rows={2} placeholder={field.label} />;
     } else if (field.type === 'select' || field.id === 'gender' || field.id === 'relationship' || field.label?.toLowerCase().includes('relationship')) {
       let options = field.options || [];
       if (options.length === 0) {
-         if (field.id === 'gender') {
-            options = ['Male', 'Female', 'Others'];
-         } else if (field.id === 'relationship' || field.label?.toLowerCase().includes('relationship')) {
-            options = ['Son of', 'Care of', 'Daughter of', 'Wife of', 'Husband of'];
-         }
+        if (field.id === 'gender') {
+          options = ['Male', 'Female', 'Others'];
+        } else if (field.id === 'relationship' || field.label?.toLowerCase().includes('relationship')) {
+          options = ['Son of', 'Care of', 'Daughter of', 'Wife of', 'Husband of'];
+        }
       }
       return (
         <select id={field.id} aria-invalid={isInvalid} aria-required={field.required} value={val} onChange={onChange} className={inputCls}>
@@ -754,20 +753,20 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
       );
     } else if (field.type === 'number') {
       return (
-        <input 
-          id={field.id} 
-          aria-invalid={isInvalid} 
-          aria-required={field.required} 
-          type="text" 
+        <input
+          id={field.id}
+          aria-invalid={isInvalid}
+          aria-required={field.required}
+          type="text"
           inputMode="numeric"
-          value={val} 
+          value={val}
           onChange={(e) => {
             const newVal = e.target.value.replace(/[^0-9.]/g, '');
             setState(field.id, newVal);
             setIsDirty(true);
-          }} 
-          className={inputCls} 
-          placeholder={field.label} 
+          }}
+          className={inputCls}
+          placeholder={field.label}
         />
       );
     }
@@ -809,13 +808,13 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
 
   return (
     <div className="fixed inset-0 z-[60] flex flex-col items-center justify-start p-4 pt-[5vh] bg-black/60 backdrop-blur-sm overflow-y-auto" onClick={handleAttemptClose}>
-      <div 
-        ref={modalRef} 
-        role="dialog" 
-        aria-modal="true" 
-        tabIndex="-1" 
+      <div
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        tabIndex="-1"
         aria-labelledby="service-modal-title"
-        className="w-full max-w-3xl bg-surface border border-border rounded-2xl shadow-2xl flex flex-col max-h-[90vh] my-auto" 
+        className="w-full max-w-3xl bg-surface border border-border rounded-2xl shadow-2xl flex flex-col max-h-[90vh] my-auto"
         onClick={e => e.stopPropagation()}
       >
 
@@ -827,7 +826,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
           </div>
           <div className="flex items-center gap-3">
             {!success && (
-              <button 
+              <button
                 type="button"
                 onClick={() => setShowConfirmClear(true)}
                 className="text-[10px] font-bold text-red-600 uppercase tracking-wider bg-red-50 hover:bg-red-100 px-3 py-2 rounded-lg transition-colors border border-red-100"
@@ -848,39 +847,49 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
             </div>
             <div className="text-center">
               <p className="text-slate-900 font-bold text-lg">Request Submitted!</p>
-              {isRealEstateCategory ? (
-                loc['want_to_buy'] === 'YES' ? (
-                  <p className="text-emerald-700 font-medium mt-2">మీ అభ్యర్థన పంపబడింది · Our team will contact you soon.</p>
-                ) : (
-                  <p className="text-blue-700 font-medium mt-2">మీ అభ్యర్థన పంపబడింది · If you want a land, please contact us.</p>
-                )
-              ) : (
-                <p className="text-muted-foreground text-sm mt-1">మీ అభ్యర్థన పంపబడింది · Our team will contact you soon.</p>
-              )}
+              <p className="text-muted-foreground text-sm mt-1">మీ అభ్యర్థన పంపబడింది · Our team will contact you soon.</p>
             </div>
           </div>
         ) : (
           <>
-            <div className="px-6 py-4 bg-muted border-b border-border/50 flex-shrink-0 hidden sm:block">
-              <div className="flex items-center justify-between relative">
-                <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-1 bg-slate-200 rounded-full"></div>
-                <div className="absolute left-0 top-1/2 -translate-y-1/2 h-1 bg-inactive rounded-full transition-all duration-300" 
-                     style={{ width: isDrawingCategory 
-                        ? (currentStep === 1 ? '0%' : currentStep === 3 ? '50%' : '100%') 
-                        : `${((currentStep - 1) / (totalSteps - 1)) * 100}%` }}></div>
-                {(isRealEstateCategory ? [1, 2] : isDrawingCategory ? [1, 3, 4] : [1, 2, 3, 4]).map((step, idx) => (
-                  <div key={step} className={`relative z-10 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${currentStep >= step ? 'bg-inactive text-white shadow-md' : 'bg-white border-2 border-border text-muted-foreground/80'}`}>
-                    {idx + 1}
-                  </div>
-                ))}
+            {/* PROGRESS BAR */}
+            {!isRealEstateBuy && (
+              <div className="px-6 py-5 bg-white border-b border-border hidden sm:block">
+                <div className="flex items-center justify-between relative">
+                  <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-1 bg-slate-200 rounded-full"></div>
+                  <div className="absolute left-0 top-1/2 -translate-y-1/2 h-1 bg-inactive rounded-full transition-all duration-300"
+                    style={{
+                      width: (isDrawingCategory || isRealEstateCategory)
+                        ? (currentStep === 1 ? '0%' : currentStep === 3 ? '50%' : '100%')
+                        : `${((currentStep - 1) / (totalSteps - 1)) * 100}%`
+                    }}></div>
+                  {((isDrawingCategory || isRealEstateCategory) ? [1, 3, 4] : [1, 2, 3, 4]).map((step, idx) => (
+                    <div key={step} className={`relative z-10 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${currentStep >= step ? 'bg-inactive text-white shadow-md' : 'bg-white border-2 border-border text-muted-foreground/80'}`}>
+                      {idx + 1}
+                    </div>
+                  ))}
+                </div>
+                <div className="flex justify-between mt-2 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+                  <span className={currentStep >= 1 ? 'text-inactive' : ''}>Service</span>
+                  {!(isDrawingCategory || isRealEstateCategory) && <span className={currentStep >= 2 ? 'text-inactive' : ''}>Land</span>}
+                  <span className={currentStep >= 3 ? 'text-inactive' : ''}>Files</span>
+                  <span className={currentStep >= 4 ? 'text-inactive' : ''}>Preview</span>
+                </div>
               </div>
-              <div className="flex justify-between mt-2 text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-                <span className={currentStep >= 1 ? 'text-inactive' : ''}>Service</span>
-                {!isDrawingCategory && <span className={currentStep >= 2 ? 'text-inactive' : ''}>{isRealEstateCategory ? 'Details' : 'Land'}</span>}
-                {!isRealEstateCategory && <span className={currentStep >= 3 ? 'text-inactive' : ''}>Files</span>}
-                {!isRealEstateCategory && <span className={currentStep >= 4 ? 'text-inactive' : ''}>Preview</span>}
+            )}
+
+            {/* Mobile Progress Text */}
+            {!isRealEstateBuy && (
+              <div className="sm:hidden px-4 py-3 bg-white border-b border-border flex justify-between items-center text-xs font-bold text-slate-600">
+                <span>Step {currentStep} of {totalSteps === 4 && (isDrawingCategory || isRealEstateCategory) ? 3 : totalSteps}</span>
+                <span className="text-inactive">
+                  {currentStep === 1 ? 'Service Details'
+                    : currentStep === 2 ? ((isDrawingCategory || isRealEstateCategory) ? 'Files' : 'Land Details')
+                      : currentStep === 3 ? ((isDrawingCategory || isRealEstateCategory) ? 'Preview' : 'Files')
+                        : 'Preview'}
+                </span>
               </div>
-            </div>
+            )}
 
             <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
               <form id="svc-req-form" onSubmit={handleSubmit} autoComplete="off" className="space-y-7">
@@ -901,7 +910,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                         </select>
                       </Field>
                     )}
-                    
+
                     {activeService?.subservices?.length > 0 && (
                       <Field label={<>Sub Service / ఉప సేవ <span className="text-red-500">*</span></>}>
                         <select value={subserviceType} onChange={e => { setSubserviceType(e.target.value); setIsDirty(true); }} className={inputCls} required>
@@ -926,61 +935,23 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                     <div className="flex items-center justify-between mb-1">
                       <div className="flex items-center gap-2">
                         <span className="w-6 h-6 rounded-full bg-inactive text-white text-xs font-bold flex items-center justify-center">2</span>
-                        <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider">{isRealEstateCategory ? 'Requirement Details' : 'Land Details'}</h4>
+                        <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider">Land Details</h4>
                       </div>
-                      {!isRealEstateCategory && (
-                        <div className="flex gap-2">
-                          <button type="button" onClick={handleFetchGPS} className="flex items-center gap-1.5 text-xs font-bold text-slate-600 bg-muted px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg hover:bg-slate-200 transition-colors">
-                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-                            <span className="hidden sm:inline">My Location</span>
-                          </button>
-                          <button type="button" onClick={() => setShowMap(true)} className="flex items-center gap-1.5 text-xs font-bold text-blue-600 bg-blue-50 px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg hover:bg-blue-100 transition-colors">
-                            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" /></svg>
-                            <span className="hidden sm:inline">Map</span>
-                          </button>
-                        </div>
-                      )}
+                      <div className="flex gap-2">
+                        <button type="button" onClick={handleFetchGPS} className="flex items-center gap-1.5 text-xs font-bold text-slate-600 bg-muted px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg hover:bg-slate-200 transition-colors">
+                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                          <span className="hidden sm:inline">My Location</span>
+                        </button>
+                        {/* <button type="button" onClick={() => setShowMap(true)} className="flex items-center gap-1.5 text-xs font-bold text-blue-600 bg-blue-50 px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg hover:bg-blue-100 transition-colors">
+                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" /></svg>
+                          <span className="hidden sm:inline">Map</span>
+                        </button> */}
+                      </div>
                     </div>
-                    {isDrawingCategory ? (
+                    {(isDrawingCategory || isRealEstateCategory) ? (
                       <div className="p-8 text-center bg-slate-50 border border-slate-200 rounded-2xl">
-                        <p className="text-slate-600 font-bold">Land details are not required for Drawing Services.</p>
+                        <p className="text-slate-600 font-bold">Land details are not required for {isDrawingCategory ? 'Drawing' : 'Real Estate'} Services.</p>
                         <p className="text-sm text-slate-400 mt-2">Please click Next to proceed to Documents.</p>
-                      </div>
-                    ) : isRealEstateCategory ? (
-                      <div className="space-y-6">
-                        <div>
-                          <label className="block text-sm font-bold text-slate-700 mb-3">Do you want to buy the land? <span className="text-red-500">*</span></label>
-                          <div className="flex gap-4">
-                            <button
-                              type="button"
-                              onClick={() => setLoc('want_to_buy', 'Yes')}
-                              className={`flex-1 py-4 px-4 rounded-xl font-bold transition-all border-2 text-center ${
-                                loc['want_to_buy'] === 'YES' 
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-500 shadow-sm'
-                                  : 'bg-white text-slate-500 border-slate-200 hover:border-emerald-200 hover:bg-emerald-50/50'
-                              }`}
-                            >
-                              Yes
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setLoc('want_to_buy', 'No')}
-                              className={`flex-1 py-4 px-4 rounded-xl font-bold transition-all border-2 text-center ${
-                                loc['want_to_buy'] === 'NO' 
-                                  ? 'bg-blue-50 text-blue-700 border-blue-500 shadow-sm'
-                                  : 'bg-white text-slate-500 border-slate-200 hover:border-blue-200 hover:bg-blue-50/50'
-                              }`}
-                            >
-                              No
-                            </button>
-                          </div>
-                        </div>
-                        {loc['want_to_buy'] === 'YES' && (
-                          <div>
-                            <label className="block text-sm font-bold text-slate-700 mb-2">Location to buy <span className="text-red-500">*</span></label>
-                            <input type="text" value={loc['location_to_buy'] || ''} onChange={e => setLoc('location_to_buy', e.target.value)} className="w-full p-4 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none uppercase" placeholder="ENTER LOCATION DETAILS..." />
-                          </div>
-                        )}
                       </div>
                     ) : (
                       <>
@@ -993,67 +964,67 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                         </div>
 
                         {/* Boundaries */}
-                    {formConfig.enable_land_boundaries !== false && (
-                      <div className="pt-4 border-t border-border/50">
-                        <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider mb-3 px-1">Land Boundaries / భూమి హద్దులు (Optional)</h4>
+                        {formConfig.enable_land_boundaries !== false && (
+                          <div className="pt-4 border-t border-border/50">
+                            <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider mb-3 px-1">Land Boundaries / భూమి హద్దులు (Optional)</h4>
 
-                        {/* Desktop Table View */}
-                        <div className="hidden md:block overflow-x-auto border border-border rounded-xl">
-                        <table className="w-full text-sm min-w-[540px]">
-                          <thead className="bg-muted border-b border-border">
-                            <tr>
-                              <th className="p-3 text-left text-[10px] font-bold text-muted-foreground uppercase border-r border-border">Direction / దిశ</th>
-                              {(formConfig.boundary_columns || []).sort((a,b) => a.order - b.order).map(col => (
-                                <th key={col.id} className="p-3 text-left text-[10px] font-bold text-muted-foreground uppercase border-r border-border last:border-0">{col.label}</th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-200">
-                            {(formConfig.boundary_rows || []).sort((a,b) => a.order - b.order).map(row => (
-                              <tr key={row.id} className="hover:bg-inactive/10/30 transition-colors">
-                                <td className="p-3 font-bold text-slate-700 bg-muted border-r border-border whitespace-nowrap text-xs">{row.label}</td>
-                                {(formConfig.boundary_columns || []).sort((a,b) => a.order - b.order).map(col => (
-                                  <td key={col.id} className="p-0 border-r border-border last:border-0">
-                                    <input type={col.type || 'text'}
-                                      value={loc[`boundary_${row.id}_${col.id}`] || ''}
-                                      onChange={e => setLoc(`boundary_${row.id}_${col.id}`, e.target.value.toUpperCase())}
-                                      className="w-full p-2.5 text-sm border-none focus:ring-1 focus:ring-inactive focus:outline-none bg-transparent min-w-[90px]"
-                                    />
-                                  </td>
-                                ))}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
+                            {/* Desktop Table View */}
+                            <div className="hidden md:block overflow-x-auto border border-border rounded-xl">
+                              <table className="w-full text-sm min-w-[540px]">
+                                <thead className="bg-muted border-b border-border">
+                                  <tr>
+                                    <th className="p-3 text-left text-[10px] font-bold text-muted-foreground uppercase border-r border-border">Direction / దిశ</th>
+                                    {(formConfig.boundary_columns || []).sort((a, b) => a.order - b.order).map(col => (
+                                      <th key={col.id} className="p-3 text-left text-[10px] font-bold text-muted-foreground uppercase border-r border-border last:border-0">{col.label}</th>
+                                    ))}
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-200">
+                                  {(formConfig.boundary_rows || []).sort((a, b) => a.order - b.order).map(row => (
+                                    <tr key={row.id} className="hover:bg-inactive/10/30 transition-colors">
+                                      <td className="p-3 font-bold text-slate-700 bg-muted border-r border-border whitespace-nowrap text-xs">{row.label}</td>
+                                      {(formConfig.boundary_columns || []).sort((a, b) => a.order - b.order).map(col => (
+                                        <td key={col.id} className="p-0 border-r border-border last:border-0">
+                                          <input type={col.type || 'text'}
+                                            value={loc[`boundary_${row.id}_${col.id}`] || ''}
+                                            onChange={e => setLoc(`boundary_${row.id}_${col.id}`, e.target.value.toUpperCase())}
+                                            className="w-full p-2.5 text-sm border-none focus:ring-1 focus:ring-inactive focus:outline-none bg-transparent min-w-[90px]"
+                                          />
+                                        </td>
+                                      ))}
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
 
-                      {/* Mobile Card View */}
-                      <div className="md:hidden space-y-4">
-                        {(formConfig.boundary_rows || []).sort((a,b) => a.order - b.order).map(row => (
-                          <div key={row.id} className="bg-muted border border-border rounded-xl p-4">
-                            <p className="font-bold text-slate-700 text-xs uppercase tracking-widest mb-3 pb-2 border-b border-border flex items-center gap-2">
-                              <span className="w-1.5 h-1.5 rounded-full bg-inactive"></span>
-                              {row.label}
-                            </p>
-                            <div className="grid grid-cols-2 gap-3">
-                              {(formConfig.boundary_columns || []).sort((a,b) => a.order - b.order).map(col => (
-                                <div key={col.id} className={col.id === 'address' || col.id === 'measurement' ? 'col-span-2' : ''}>
-                                  <label className="block text-[10px] font-bold text-muted-foreground/80 uppercase mb-1">{col.label}</label>
-                                  <input type={col.type || 'text'}
-                                    value={loc[`boundary_${row.id}_${col.id}`] || ''}
-                                    onChange={e => setLoc(`boundary_${row.id}_${col.id}`, e.target.value)}
-                                    className="w-full bg-white border border-border rounded-lg px-3 py-1.5 text-sm focus:ring-1 focus:ring-inactive outline-none"
-                                    placeholder={col.label}
-                                  />
+                            {/* Mobile Card View */}
+                            <div className="md:hidden space-y-4">
+                              {(formConfig.boundary_rows || []).sort((a, b) => a.order - b.order).map(row => (
+                                <div key={row.id} className="bg-muted border border-border rounded-xl p-4">
+                                  <p className="font-bold text-slate-700 text-xs uppercase tracking-widest mb-3 pb-2 border-b border-border flex items-center gap-2">
+                                    <span className="w-1.5 h-1.5 rounded-full bg-inactive"></span>
+                                    {row.label}
+                                  </p>
+                                  <div className="grid grid-cols-2 gap-3">
+                                    {(formConfig.boundary_columns || []).sort((a, b) => a.order - b.order).map(col => (
+                                      <div key={col.id} className={col.id === 'address' || col.id === 'measurement' ? 'col-span-2' : ''}>
+                                        <label className="block text-[10px] font-bold text-muted-foreground/80 uppercase mb-1">{col.label}</label>
+                                        <input type={col.type || 'text'}
+                                          value={loc[`boundary_${row.id}_${col.id}`] || ''}
+                                          onChange={e => setLoc(`boundary_${row.id}_${col.id}`, e.target.value)}
+                                          className="w-full bg-white border border-border rounded-lg px-3 py-1.5 text-sm focus:ring-1 focus:ring-inactive outline-none"
+                                          placeholder={col.label}
+                                        />
+                                      </div>
+                                    ))}
+                                  </div>
                                 </div>
                               ))}
                             </div>
                           </div>
-                        ))}
-                      </div>
-                      </div>
-                    )}
-                    </>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -1065,59 +1036,79 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                       <span className="w-6 h-6 rounded-full bg-inactive text-white text-xs font-bold flex items-center justify-center">3</span>
                       <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider">Supporting Documents</h4>
                     </div>
-                    
+
                     <div className="space-y-3">
                       {(() => {
-                          const rulesToUse = getActiveDocumentRules();
+                        const rulesToUse = getActiveDocumentRules();
 
-                          if (!rulesToUse || rulesToUse.length === 0) {
-                            return <div className="text-sm text-muted-foreground italic p-4 bg-muted rounded-xl text-center">No specific documents required for this service.</div>;
-                          }
+                        if (!rulesToUse || rulesToUse.length === 0) {
+                          return <div className="text-sm text-muted-foreground italic p-4 bg-muted rounded-xl text-center">No specific documents required for this service.</div>;
+                        }
 
-                          return rulesToUse.map((rule, idx) => {
-                        const ruleId = rule.id || String(idx);
-                        const accept = rule.accepts || rule.accept || '*';
-                        const uploadedFiles = categoryFiles[ruleId] || [];
-                        return (
-                          <div key={ruleId} className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-white border border-border rounded-xl shadow-sm gap-3">
-                            <div className="flex flex-col gap-1 pr-4">
-                              <span className="text-sm font-bold text-slate-800 leading-tight">{rule.label} {rule.required && <span className="text-red-500">*</span>}</span>
-                              <span className="text-[10px] text-muted-foreground/80 font-medium">Accepts: {accept}</span>
-                            </div>
-                            <div className="shrink-0 w-full sm:w-auto">
-                              {uploadedFiles.length > 0 ? (
-                                <div className="flex flex-col gap-2">
-                                  {uploadedFiles.map((f, i) => (
-                                    <div key={i} className="flex items-center justify-between gap-2 bg-muted px-3 py-1.5 rounded-lg border border-border/50">
-                                      <span className="text-xs font-medium text-slate-600 truncate max-w-[150px]">{f.name}</span>
-                                      <button type="button" onClick={() => {
-                                        setCategoryFiles(prev => {
-                                          const updated = { ...prev };
-                                          updated[ruleId] = updated[ruleId].filter((_, index) => index !== i);
-                                          if (updated[ruleId].length === 0) delete updated[ruleId];
-                                          return updated;
-                                        });
-                                      }} className="text-muted-foreground/80 hover:text-red-600 shrink-0"><svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg></button>
-                                    </div>
-                                  ))}
-                                  <button type="button" onClick={() => openFilePicker(ruleId, accept, true)}
-                                    className="text-[11px] font-bold text-blue-600 hover:text-blue-700 text-center mt-1 cursor-pointer">
-                                    + Add another
+                        return rulesToUse.map((rule, idx) => {
+                          const ruleId = rule.id || String(idx);
+                          const accept = rule.accepts || rule.accept || '*';
+                          const uploadedFiles = categoryFiles[ruleId] || [];
+                          return (
+                            <div key={ruleId} className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-white border border-border rounded-xl shadow-sm gap-3">
+                              <div className="flex flex-col gap-1 pr-4">
+                                <span className="text-sm font-bold text-slate-800 leading-tight">{rule.label} {rule.required && <span className="text-red-500">*</span>}</span>
+                                <span className="text-[10px] text-muted-foreground/80 font-medium">Accepts: {accept}</span>
+                              </div>
+                              <div className="shrink-0 w-full sm:w-auto">
+                                {uploadedFiles.length > 0 ? (
+                                  <div className="flex flex-col gap-2">
+                                    {uploadedFiles.map((f, i) => (
+                                      <div key={i} className="flex items-center justify-between gap-2 bg-muted px-3 py-1.5 rounded-lg border border-border/50">
+                                        <span className="text-xs font-medium text-slate-600 truncate max-w-[150px]">{f.name}</span>
+                                        <button type="button" onClick={() => {
+                                          setCategoryFiles(prev => {
+                                            const updated = { ...prev };
+                                            updated[ruleId] = updated[ruleId].filter((_, index) => index !== i);
+                                            if (updated[ruleId].length === 0) delete updated[ruleId];
+                                            return updated;
+                                          });
+                                        }} className="text-muted-foreground/80 hover:text-red-600 shrink-0"><svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg></button>
+                                      </div>
+                                    ))}
+                                    <button type="button" onClick={() => openFilePicker(ruleId, accept, true)}
+                                      className="text-[11px] font-bold text-blue-600 hover:text-blue-700 text-center mt-1 cursor-pointer">
+                                      + Add another
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button type="button" onClick={() => openFilePicker(ruleId, accept, false)}
+                                    className="cursor-pointer px-4 py-2 bg-muted border border-border text-slate-700 hover:bg-muted rounded-lg text-xs font-bold w-full sm:w-auto flex items-center justify-center gap-2 shadow-sm">
+                                    <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
+                                    Upload
                                   </button>
-                                </div>
-                              ) : (
-                                <button type="button" onClick={() => openFilePicker(ruleId, accept, false)}
-                                  className="cursor-pointer px-4 py-2 bg-muted border border-border text-slate-700 hover:bg-muted rounded-lg text-xs font-bold w-full sm:w-auto flex items-center justify-center gap-2 shadow-sm">
-                                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg>
-                                  Upload
-                                </button>
-                              )}
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        );
-                          });
+                          );
+                        });
                       })()}
                     </div>
+
+                    {/* Real Estate specific Location Option inside Step 3 */}
+                    {isRealEstateCategory && (
+                      <div className="mt-8 p-5 bg-blue-50/50 border border-blue-100 rounded-xl">
+                        <div className="flex items-center gap-2 mb-2">
+                          <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider">Property Location</h4>
+                          <span className="text-xs bg-emerald-50 text-emerald-600 border border-emerald-100 px-2 py-0.5 rounded-md font-bold">Optional</span>
+                        </div>
+                        <p className="text-xs text-slate-600 mb-4">Paste a Google Maps link or exact coordinates for the property.</p>
+
+                        <div>
+                          <input type="text"
+                            value={loc['google_maps_link'] || ''}
+                            onChange={e => setLoc('google_maps_link', e.target.value)}
+                            className="w-full bg-white border border-blue-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-blue-300 focus:border-blue-300 outline-none transition-all placeholder-slate-400 shadow-sm"
+                            placeholder="e.g., https://maps.app.goo.gl/... or 17.3850, 78.4867"
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1127,7 +1118,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                     <span className="w-6 h-6 rounded-full bg-active text-white text-xs font-bold flex items-center justify-center">4</span>
                     <h4 className="font-bold text-slate-800 text-sm uppercase tracking-wider">Preview & Confirm</h4>
                   </div>
-                  
+
                   <div className="bg-muted rounded-xl p-4 border border-border space-y-4">
                     {/* Summary Blocks */}
                     <div>
@@ -1167,7 +1158,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                     </div>
                   </div>
 
-                  
+
 
                   {/* Payment Warning Box */}
                   {!isAdmin && !isDrawingCategory ? (
@@ -1223,7 +1214,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                   <p className="text-red-600 text-xs sm:text-sm">{error}</p>
                 </div>
               )}
-              
+
               <div className="flex gap-3 justify-between items-center">
                 <button type="button" onClick={currentStep === 1 ? onClose : handleBack}
                   className="px-4 py-2 sm:px-5 sm:py-2.5 bg-muted text-slate-700 rounded-xl text-sm font-bold hover:bg-slate-200 transition-all active:scale-95">
@@ -1246,7 +1237,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                       <button type="button" disabled={loading} onClick={handlePayment}
                         className="px-6 py-2 sm:px-8 sm:py-2.5 bg-primary text-primary-foreground font-bold rounded-xl text-sm disabled:opacity-50 flex items-center gap-2 hover:bg-primary/90 transition-all shadow-sm active:scale-95">
                         {loading
-                          ? <><svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg><span className="hidden sm:inline">Processing...</span></>
+                          ? <><svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg><span className="hidden sm:inline">Processing...</span></>
                           : (isAdmin || isDrawingCategory || isRealEstateCategory ? <>Submit Request</> : <>Proceed with Payment</>)}
                       </button>
                     </div>
@@ -1265,7 +1256,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
           onChange={handleFilePickerChange}
         />
       </div>
-      
+
       {showMap && <LocationPicker onClose={() => setShowMap(false)} onLocationSelect={addr => {
         const d = addr.state_district || addr.county || '';
         const m = addr.suburb || addr.city_district || addr.town || '';

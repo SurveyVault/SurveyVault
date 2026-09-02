@@ -248,7 +248,7 @@ export default function AdminServices() {
 
       {/* Filter Tabs */}
       <div className="flex gap-2 overflow-x-auto pb-4 no-scrollbar mb-2">
-        {['All', ...categories].map((cat) => (
+        {[...categories, 'All'].map((cat) => (
           <button key={cat} onClick={() => setActiveCategory(cat)}
             className={`px-5 py-2.5 rounded-xl text-sm font-bold whitespace-nowrap transition-all border shadow-sm shrink-0 ${
               activeCategory === cat 

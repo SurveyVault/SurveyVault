@@ -104,7 +104,7 @@ export default function Services() {
 
       {/* Filter Tabs */}
       <div className="flex gap-2 overflow-x-auto pb-4 custom-scrollbar mb-8">
-        {['All', ...categories].map((cat) => (
+        {[...categories, 'All'].map((cat) => (
           <button key={cat} onClick={() => setActiveCategory(cat)}
             className={`px-5 py-2.5 rounded-xl text-sm font-bold whitespace-nowrap transition-all border shadow-sm shrink-0 ${
               activeCategory === cat 
@@ -120,9 +120,9 @@ export default function Services() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 lg:gap-6">
         {services
           .map(svc => {
-            // Subscriptions only appears in "All" tab
             if (svc.id === 'subscriptions_virtual') {
-              return { ...svc, category: 'ALL_ONLY' };
+              const surveyCat = categories.find(c => c.toLowerCase().includes('survey')) || 'Survey Services';
+              return { ...svc, category: surveyCat };
             }
             return svc;
           })
@@ -155,7 +155,7 @@ export default function Services() {
                             {svc.label_te}
                           </p>
                           <span className="inline-block bg-slate-100 text-slate-600 text-[9px] font-bold uppercase tracking-widest px-2 py-0.5 rounded border border-slate-200">
-                            {svc.category === 'ALL_ONLY' ? 'Subscription' : (svc.category || 'General')}
+                            {svc.id === 'subscriptions_virtual' ? 'Subscription' : (svc.category || 'General')}
                           </span>
                         </div>
                         
