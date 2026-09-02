@@ -314,7 +314,7 @@ export default function AdminServices() {
                       </div>
                       <div className="md:col-span-1">
                         <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Description</label>
-                        <textarea required value={currentSvc.desc} onChange={e => setCurrentSvc({...currentSvc, desc: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none resize-none" rows="2" />
+                        <textarea value={currentSvc.desc || ''} onChange={e => setCurrentSvc({...currentSvc, desc: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none resize-none" rows="2" />
                       </div>
                       <div>
                         <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Price / Fee</label>

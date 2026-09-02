@@ -11,11 +11,11 @@ export const createServiceRequest = async ({
   serviceType, service_type, message, token_amount,
   applicationDetails, locationDetails, attachments,
   paymentId, orderId, pendingPayment = false, initialStatus,
-  assigned_subadmin_id
+  assigned_subadmin_id, isDrawing, isRealEstate
 }) => {
   const actualClientId = client_id || clientId;
   const actualServiceType = service_type || serviceType;
-  const actualToken = token_amount || 500;
+  const actualToken = token_amount !== undefined ? Number(token_amount) : 500;
 
   // Generate Request ID: REQ-YY-XXX
   const counterRef = doc(db, 'settings', 'counters');
@@ -66,37 +66,42 @@ export const createServiceRequest = async ({
     ...(assigned_subadmin_id ? { assigned_subadmin_id } : {})
   });
 
-  // Generate Invoice ID
-  const invoice_id = await generateInvoiceId();
+  let invRefId = null;
 
-  // 2. Create the Invoice for Token
-  const invRef = await addDoc(collection(db, 'invoices'), {
-    invoice_id,
-    request_id,
-    client_id: actualClientId,
-    client_name: clientName,
-    client_phone: phone,
-    invoice_type: 'advance',
-    payment_stage: 'token',
-    token_amount: Number(actualToken),
-    taxable_amount: Number(actualToken),
-    cgst_percent: 0,
-    sgst_percent: 0,
-    cgst_amount: 0,
-    sgst_amount: 0,
-    round_off: 0,
-    total_amount: Number(actualToken),
-    advance_paid: pendingPayment ? 0 : Number(actualToken),
-    paid_amount: pendingPayment ? 0 : Number(actualToken),
-    balance_due: pendingPayment ? Number(actualToken) : 0,
-    payment_status: pendingPayment ? 'pending' : 'paid',
-    status: pendingPayment ? 'partial' : 'paid',
-    notes: isExpert ? 'Payment for Expert Consultation' : 'Token paid during service request',
-    items: [{ description: isExpert ? 'Expert Consultation Fee' : 'Token Advance for ' + actualServiceType, qty: 1, rate: Number(actualToken) }],
-    created_at: serverTimestamp(),
-    request_date,
-    request_time,
-  });
+  if (actualToken > 0) {
+    // Generate Invoice ID
+    const invoice_id = await generateInvoiceId();
+
+    // 2. Create the Invoice for Token
+    const invRef = await addDoc(collection(db, 'invoices'), {
+      invoice_id,
+      request_id,
+      client_id: actualClientId,
+      client_name: clientName,
+      client_phone: phone,
+      invoice_type: 'advance',
+      payment_stage: 'token',
+      token_amount: actualToken,
+      taxable_amount: actualToken,
+      cgst_percent: 0,
+      sgst_percent: 0,
+      cgst_amount: 0,
+      sgst_amount: 0,
+      round_off: 0,
+      total_amount: actualToken,
+      advance_paid: pendingPayment ? 0 : actualToken,
+      paid_amount: pendingPayment ? 0 : actualToken,
+      balance_due: pendingPayment ? actualToken : 0,
+      payment_status: pendingPayment ? 'pending' : 'paid',
+      status: pendingPayment ? 'partial' : 'paid',
+      notes: isExpert ? 'Payment for Expert Consultation' : 'Token paid during service request',
+      items: [{ description: isExpert ? 'Expert Consultation Fee' : 'Token Advance for ' + actualServiceType, qty: 1, rate: actualToken }],
+      created_at: serverTimestamp(),
+      request_date,
+      request_time,
+    });
+    invRefId = invRef.id;
+  }
 
   // 2.5 Create Document Records in 'files' collection
   if (attachments && attachments.length > 0) {
@@ -133,10 +138,14 @@ export const createServiceRequest = async ({
     const promises = adminSnap.docs.map(adminDoc => 
       addDoc(collection(db, 'notifications'), {
         userId: adminDoc.id,
-        title: isExpert ? 'New Expert Consultation Booking' : 'New Service Request & Payment',
+        title: isExpert ? 'New Expert Consultation Booking' : (isDrawing ? 'New Drawing Request' : isRealEstate ? 'New Real Estate Request' : 'New Service Request & Payment'),
         message: isExpert
           ? `${displayName} booked an Expert Consultation and paid ₹${actualToken}.`
-          : `${displayName} requested ${actualServiceType} (ID: ${request_id}) and paid ₹${actualToken} token.`,
+          : (isDrawing 
+              ? `${displayName} requested a Drawing Service (ID: ${request_id}).`
+              : isRealEstate
+                ? `${displayName} requested a Real Estate Service (ID: ${request_id}).`
+                : `${displayName} requested ${actualServiceType} (ID: ${request_id}) and paid ₹${actualToken} token.`),
         read: false,
         createdAt: serverTimestamp()
       })
@@ -146,7 +155,7 @@ export const createServiceRequest = async ({
     console.error("Failed to notify admins:", err);
   }
 
-  return { request_id, invoice_id: invRef.id, req_doc_id: reqRef.id };
+  return { request_id, invoice_id: invRefId, req_doc_id: reqRef.id };
 };
 
 
