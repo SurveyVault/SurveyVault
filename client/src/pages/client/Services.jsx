@@ -8,13 +8,20 @@ export default function Services() {
   const [services, setServices] = useState([]);
   const [categories, setCategories] = useState(["General Services", "Premium & Support"]);
   const [loading, setLoading] = useState(true);
-  const [activeCategory, setActiveCategory] = useState('All');
+  const [activeCategory, setActiveCategory] = useState(null);
 
   // Fetch admin-defined categories
   useEffect(() => {
     const unsub = onSnapshot(doc(db, 'settings', 'service_categories'), (docSnap) => {
       if (docSnap.exists() && docSnap.data().categories) {
-        setCategories(docSnap.data().categories);
+        const cats = docSnap.data().categories;
+        setCategories(cats);
+        setActiveCategory(prev => {
+          if (!prev) {
+            return cats.find(c => c.toLowerCase().includes('survey')) || 'All';
+          }
+          return prev;
+        });
       }
     });
     return () => unsub();
@@ -121,12 +128,12 @@ export default function Services() {
         {services
           .map(svc => {
             if (svc.id === 'subscriptions_virtual') {
-              const surveyCat = categories.find(c => c.toLowerCase().includes('survey')) || 'Survey Services';
-              return { ...svc, category: surveyCat };
+              const subCat = categories.find(c => c.toLowerCase().includes('subscription')) || 'Subscriptions';
+              return { ...svc, category: subCat };
             }
             return svc;
           })
-          .filter(svc => activeCategory === 'All' || (svc.category || 'General Services') === activeCategory)
+          .filter(svc => activeCategory === 'All' || (svc.category || 'General Services') === activeCategory || (!activeCategory && true))
           .map((svc) => (
             <div key={svc.id}
               onClick={() => navigate(svc.isCustomRoute ? svc.route : `/client/services/${svc.id}`)}

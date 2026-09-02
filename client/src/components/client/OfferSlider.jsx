@@ -22,7 +22,7 @@ function OfferModal({ offer, onClose }) {
         {/* Close button */}
         <button
           onClick={onClose}
-          className="absolute top-3 right-3 z-10 w-10 h-10 bg-black/50 hover:bg-black/80 text-white rounded-full flex items-center justify-center transition-all">
+          className="absolute top-3 right-3 z-[50] w-10 h-10 bg-black/50 hover:bg-black/80 text-white rounded-full flex items-center justify-center transition-all shadow-md">
           <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
           </svg>
@@ -194,7 +194,7 @@ export default function OfferSlider() {
                   alt={offer.title || 'Special Offer'}
                   draggable={false}
                   loading="lazy"
-                  className="w-full h-full object-contain relative z-10"
+                  className="w-full h-full object-cover relative z-10"
                   onError={(e) => {
                     e.target.style.display = 'none';
                     if (e.target.nextSibling) e.target.nextSibling.style.display = 'flex';

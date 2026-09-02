@@ -1,9 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { db } from '../../services/firebase';
-import { collection, query, onSnapshot, doc, addDoc, updateDoc, deleteDoc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
+import { collection, query, onSnapshot, doc, addDoc, updateDoc, deleteDoc, serverTimestamp, setDoc, writeBatch, getDocs, where } from 'firebase/firestore';
 import { Phone, Plus, Search, Trash2, Edit2, Loader2, Contact, X, Mail, FileText, Check, Send, AlertTriangle, Upload } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { sendWhatsApp } from '../../services/whatsappService';
 
 export default function ManageContacts() {
   const [contacts, setContacts] = useState([]);
@@ -161,7 +160,7 @@ export default function ManageContacts() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!form.name || !form.phone) return;
-    
+
     setSubmitting(true);
     try {
       const contactData = {
@@ -265,8 +264,8 @@ export default function ManageContacts() {
     if (!msg) return;
 
     // Get active contacts in the role
-    const targets = contacts.filter(c => 
-      c.status === 'Active' && 
+    const targets = contacts.filter(c =>
+      c.status === 'Active' &&
       (targetRole === 'All' || c.role === targetRole)
     );
 
@@ -301,21 +300,30 @@ export default function ManageContacts() {
       logsCopy[i].status = 'sending';
       setBroadcastProgress(prev => ({ ...prev, logs: [...logsCopy] }));
 
-      let whatsappSuccess = false;
+      let pushSuccess = false;
       let emailSuccess = false;
 
-      // 1. Send WhatsApp
+      // 1. Send Push Notification if User exists
       try {
-        await sendWhatsApp(target.phone, msg);
-        whatsappSuccess = true;
-      } catch (err) {
-        console.warn(`Failed to send WhatsApp to ${target.name} (${target.phone}):`, err);
-        const errStr = String(err.code || '') + String(err.message || '');
-        if (errStr.includes('failed-precondition') || errStr.includes('not configured') || errStr.includes('internal') || errStr.includes('unauthenticated')) {
-          whatsappSuccess = true; // Simulated success
-        } else {
-          logsCopy[i].notes = err.message || 'WhatsApp Error';
+        // Find if this contact has a registered app account via their phone number
+        const userQ = query(collection(db, 'users'), where('phone', '==', target.phone));
+        const userSnap = await getDocs(userQ);
+
+        if (!userSnap.empty) {
+          const matchedUserId = userSnap.docs[0].id;
+          await addDoc(collection(db, 'notifications'), {
+            userId: matchedUserId,
+            title: "Announcment",
+            message: msg,
+            type: "system",
+            read: false,
+            createdAt: serverTimestamp()
+          });
+          pushSuccess = true;
         }
+      } catch (err) {
+        console.warn(`Failed to check/send push to ${target.name}:`, err);
+        logsCopy[i].notes = 'Push Error';
       }
 
       // 2. Queue Email
@@ -338,14 +346,14 @@ export default function ManageContacts() {
       }
 
       // 3. Finalize Status
-      if (whatsappSuccess || emailSuccess) {
+      if (pushSuccess || emailSuccess) {
         logsCopy[i].status = 'success';
-        if (whatsappSuccess && !target.email) logsCopy[i].notes = 'Sent via WhatsApp (No Email)';
-        else if (!whatsappSuccess && emailSuccess) logsCopy[i].notes = 'Sent via Email (WhatsApp Failed)';
-        else if (whatsappSuccess && emailSuccess) logsCopy[i].notes = 'Sent via WhatsApp & Email';
+        if (pushSuccess && !emailSuccess) logsCopy[i].notes = '';
+        else if (!pushSuccess && emailSuccess) logsCopy[i].notes = '';
+        else if (pushSuccess && emailSuccess) logsCopy[i].notes = '';
       } else {
         logsCopy[i].status = 'failed';
-        if (!logsCopy[i].notes) logsCopy[i].notes = 'Failed completely';
+        if (!logsCopy[i].notes) logsCopy[i].notes = 'No App Account & No Email';
       }
 
       currentCount++;
@@ -362,14 +370,14 @@ export default function ManageContacts() {
 
   // Filtering & Searching logic
   const filtered = contacts.filter(c => {
-    const matchesSearch = 
-      c.name?.toLowerCase().includes(searchTerm.toLowerCase()) || 
+    const matchesSearch =
+      c.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       c.phone?.includes(searchTerm) ||
       c.village?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       c.mandal?.toLowerCase().includes(searchTerm.toLowerCase());
-      
+
     const matchesRole = filterRole === 'All' || c.role === filterRole;
-    
+
     return matchesSearch && matchesRole;
   });
 
@@ -396,7 +404,7 @@ export default function ManageContacts() {
 
   return (
     <div className="p-4 md:p-8 max-w-6xl mx-auto space-y-6">
-      
+
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -407,7 +415,7 @@ export default function ManageContacts() {
           <p className="text-slate-500 text-sm mt-1.5 font-medium">Manage your personal contacts and send bulk announcements.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <button 
+          <button
             onClick={() => {
               setBroadcastForm({ role: 'All', message: '' });
               setSendingBroadcast(false);
@@ -419,14 +427,14 @@ export default function ManageContacts() {
             <Send size={16} className="text-amber-500" />
             Broadcast Message
           </button>
-          <input 
-            type="file" 
-            ref={fileInputRef} 
-            onChange={handleFileUpload} 
-            accept=".xlsx, .xls, .csv" 
-            className="hidden" 
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileUpload}
+            accept=".xlsx, .xls, .csv"
+            className="hidden"
           />
-          <button 
+          <button
             onClick={() => fileInputRef.current?.click()}
             disabled={uploading}
             className="flex items-center gap-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300 px-5 py-2.5 rounded-xl font-bold transition-all shadow-sm disabled:opacity-50"
@@ -434,13 +442,13 @@ export default function ManageContacts() {
             {uploading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Upload size={20} />}
             Upload Excel
           </button>
-          <button 
+          <button
             onClick={() => setShowRolesModal(true)}
             className="flex items-center gap-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 px-5 py-2.5 rounded-xl font-bold transition-all shadow-sm active:scale-95"
           >
             Manage Roles
           </button>
-          <button 
+          <button
             onClick={openAddModal}
             className="flex items-center gap-2 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 text-white px-5 py-2.5 rounded-xl font-bold transition-all shadow-lg shadow-amber-500/20 active:scale-95"
           >
@@ -455,7 +463,7 @@ export default function ManageContacts() {
         {/* Search */}
         <div className="relative w-full md:max-w-md">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
-          <input 
+          <input
             type="text"
             placeholder="Search by name, phone, notes..."
             value={searchTerm}
@@ -466,16 +474,16 @@ export default function ManageContacts() {
 
         {/* Filters */}
         <div className="flex flex-wrap gap-1.5 p-1 bg-slate-100 rounded-xl w-full md:w-auto">
-          <button 
-            onClick={() => setFilterRole('All')} 
+          <button
+            onClick={() => setFilterRole('All')}
             className={`px-4 py-2 rounded-lg text-xs font-bold uppercase transition-all ${filterRole === 'All' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
           >
             All
           </button>
           {roles.map(role => (
-            <button 
+            <button
               key={role}
-              onClick={() => setFilterRole(role)} 
+              onClick={() => setFilterRole(role)}
               className={`px-4 py-2 rounded-lg text-xs font-bold uppercase transition-all ${filterRole === role ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-700'}`}
             >
               {role}
@@ -494,24 +502,24 @@ export default function ManageContacts() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filtered.map(contact => (
             <div key={contact.id} className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm hover:shadow-md transition-all relative overflow-hidden flex flex-col justify-between min-h-[220px]">
-              
+
               {/* Header inside Card */}
               <div>
                 <div className="flex justify-between items-start mb-3">
                   <span className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full border ${getRoleBadgeStyle(contact.role)}`}>
                     {contact.role}
                   </span>
-                  
+
                   <div className="flex gap-1">
-                    <button 
-                      onClick={() => openEditModal(contact)} 
+                    <button
+                      onClick={() => openEditModal(contact)}
                       className="text-slate-400 hover:text-amber-500 p-1.5 bg-slate-50 hover:bg-amber-50 rounded-lg border border-slate-100 transition-colors"
                       title="Edit Contact"
                     >
                       <Edit2 size={14} />
                     </button>
-                    <button 
-                      onClick={() => handleDelete(contact)} 
+                    <button
+                      onClick={() => handleDelete(contact)}
                       className="text-slate-400 hover:text-red-500 p-1.5 bg-slate-50 hover:bg-red-50 rounded-lg border border-slate-100 transition-colors"
                       title="Delete Contact"
                     >
@@ -521,11 +529,11 @@ export default function ManageContacts() {
                 </div>
 
                 <h3 className="font-bold text-slate-955 text-lg mb-1">{contact.name}</h3>
-                
+
                 {/* Details */}
                 <div className="space-y-2 mt-4">
-                  <a 
-                    href={`tel:+91${contact.phone}`} 
+                  <a
+                    href={`tel:+91${contact.phone}`}
                     className="text-slate-600 hover:text-primary text-sm font-semibold flex items-center gap-2 bg-slate-50 hover:bg-amber-50/50 p-2 rounded-xl border border-slate-100 transition-all w-fit"
                   >
                     <Phone className="w-4 h-4 text-slate-400" />
@@ -533,15 +541,15 @@ export default function ManageContacts() {
                   </a>
 
                   {contact.email && (
-                    <a 
-                      href={`mailto:${contact.email}`} 
+                    <a
+                      href={`mailto:${contact.email}`}
                       className="text-slate-600 hover:text-primary text-sm font-semibold flex items-center gap-2 bg-slate-50 hover:bg-amber-50/50 p-2 rounded-xl border border-slate-100 transition-all w-fit"
                     >
                       <Mail className="w-4 h-4 text-slate-400" />
                       <span className="truncate max-w-[180px]">{contact.email}</span>
                     </a>
                   )}
-                  
+
                   {contact.village && (
                     <div className="text-slate-500 text-xs font-medium flex items-center gap-2 px-2 py-1">
                       <span className="font-semibold w-12 shrink-0">Village:</span>
@@ -564,14 +572,13 @@ export default function ManageContacts() {
                   <span className={`w-2 h-2 rounded-full ${contact.status === 'Active' ? 'bg-emerald-500' : 'bg-slate-300'}`} />
                   <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">{contact.status || 'Active'}</span>
                 </div>
-                
-                <button 
+
+                <button
                   onClick={() => handleToggleStatus(contact)}
-                  className={`text-[10px] font-black uppercase px-2.5 py-1.5 rounded-lg border transition-all ${
-                    contact.status === 'Active' 
-                      ? 'bg-rose-50 border-rose-100 text-rose-600 hover:bg-rose-100' 
+                  className={`text-[10px] font-black uppercase px-2.5 py-1.5 rounded-lg border transition-all ${contact.status === 'Active'
+                      ? 'bg-rose-50 border-rose-100 text-rose-600 hover:bg-rose-100'
                       : 'bg-emerald-50 border-emerald-100 text-emerald-600 hover:bg-emerald-100'
-                  }`}
+                    }`}
                 >
                   {contact.status === 'Active' ? 'Deactivate' : 'Activate'}
                 </button>
@@ -594,14 +601,14 @@ export default function ManageContacts() {
       {showModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
           <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md animate-fade-in-up relative max-h-[90vh] flex flex-col border border-slate-100">
-            
+
             {/* Header */}
             <div className="px-6 py-5 border-b border-slate-100 bg-slate-50 flex justify-between items-center shrink-0 rounded-t-3xl">
               <h2 className="text-lg font-black uppercase text-slate-800 tracking-wider">
                 {editingContact ? 'Edit Contact' : 'Add Contact'}
               </h2>
-              <button 
-                onClick={() => setShowModal(false)} 
+              <button
+                onClick={() => setShowModal(false)}
                 className="text-slate-400 hover:text-slate-600 p-1.5 hover:bg-slate-100 rounded-lg transition-all"
               >
                 <X size={20} />
@@ -610,22 +617,22 @@ export default function ManageContacts() {
 
             {/* Form */}
             <form onSubmit={handleSubmit} className="p-6 space-y-5 overflow-y-auto no-scrollbar">
-              
+
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Full Name <span className="text-rose-500">*</span></label>
-                  <input 
+                  <input
                     type="text" required
-                    value={form.name} onChange={e => setForm({...form, name: e.target.value})}
+                    value={form.name} onChange={e => setForm({ ...form, name: e.target.value })}
                     className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
                     placeholder="e.g. Ramesh Kumar"
                   />
                 </div>
                 <div>
                   <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Email Address</label>
-                  <input 
+                  <input
                     type="email"
-                    value={form.email || ''} onChange={e => setForm({...form, email: e.target.value})}
+                    value={form.email || ''} onChange={e => setForm({ ...form, email: e.target.value })}
                     className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
                     placeholder="e.g. ramesh@example.com"
                   />
@@ -635,17 +642,17 @@ export default function ManageContacts() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Phone Number <span className="text-rose-500">*</span></label>
-                  <input 
+                  <input
                     type="tel" required pattern="[6-9][0-9]{9}" maxLength={10}
-                    value={form.phone} onChange={e => setForm({...form, phone: e.target.value})}
+                    value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })}
                     className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
                     placeholder="9876543210"
                   />
                 </div>
                 <div>
                   <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Role / Position</label>
-                  <select 
-                    value={form.role || roles[0] || ''} onChange={e => setForm({...form, role: e.target.value})}
+                  <select
+                    value={form.role || roles[0] || ''} onChange={e => setForm({ ...form, role: e.target.value })}
                     className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-bold text-slate-700 cursor-pointer"
                   >
                     {roles.map(role => (
@@ -658,9 +665,9 @@ export default function ManageContacts() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Village</label>
-                  <input 
+                  <input
                     type="text"
-                    value={form.village} onChange={e => setForm({...form, village: e.target.value})}
+                    value={form.village} onChange={e => setForm({ ...form, village: e.target.value })}
                     className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
                     placeholder="e.g. Kondapur"
                   />
@@ -668,9 +675,9 @@ export default function ManageContacts() {
 
                 <div>
                   <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Mandal</label>
-                  <input 
+                  <input
                     type="text"
-                    value={form.mandal} onChange={e => setForm({...form, mandal: e.target.value})}
+                    value={form.mandal} onChange={e => setForm({ ...form, mandal: e.target.value })}
                     className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
                     placeholder="e.g. Serilingampalle"
                   />
@@ -679,8 +686,8 @@ export default function ManageContacts() {
 
               <div>
                 <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Status</label>
-                <select 
-                  value={form.status} onChange={e => setForm({...form, status: e.target.value})}
+                <select
+                  value={form.status} onChange={e => setForm({ ...form, status: e.target.value })}
                   className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-bold text-slate-700 cursor-pointer"
                 >
                   <option value="Active">Active (Visible to Clients)</option>
@@ -690,13 +697,13 @@ export default function ManageContacts() {
 
               {/* Actions */}
               <div className="pt-4 flex gap-3">
-                <button 
+                <button
                   type="button" onClick={() => setShowModal(false)}
                   className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors text-xs uppercase tracking-wider"
                 >
                   Cancel
                 </button>
-                <button 
+                <button
                   type="submit" disabled={submitting}
                   className="flex-1 py-3 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl transition-colors disabled:opacity-50 text-xs uppercase tracking-wider shadow-md shadow-amber-500/10 flex items-center justify-center gap-2"
                 >
@@ -714,14 +721,14 @@ export default function ManageContacts() {
       {showRolesModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
           <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md animate-fade-in-up relative max-h-[90vh] flex flex-col border border-slate-100">
-            
+
             {/* Header */}
             <div className="px-6 py-5 border-b border-slate-100 bg-slate-50 flex justify-between items-center shrink-0 rounded-t-3xl">
               <h2 className="text-lg font-black uppercase text-slate-800 tracking-wider">
                 Manage Roles
               </h2>
-              <button 
-                onClick={() => setShowRolesModal(false)} 
+              <button
+                onClick={() => setShowRolesModal(false)}
                 className="text-slate-400 hover:text-slate-600 p-1.5 hover:bg-slate-100 rounded-lg transition-all"
               >
                 <X size={20} />
@@ -731,14 +738,14 @@ export default function ManageContacts() {
             <div className="p-6 flex-1 flex flex-col min-h-0">
               {/* Add Role Form */}
               <form onSubmit={handleAddRole} className="flex gap-2 mb-6 shrink-0">
-                <input 
+                <input
                   type="text" required
                   value={newRoleName} onChange={e => setNewRoleName(e.target.value)}
                   className="flex-1 px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
                   placeholder="e.g. GIS Specialist"
                   disabled={savingRoles}
                 />
-                <button 
+                <button
                   type="submit" disabled={savingRoles}
                   className="bg-amber-500 hover:bg-amber-600 text-white font-bold px-4 py-2.5 rounded-xl transition-all flex items-center justify-center gap-1 active:scale-95 disabled:opacity-50 text-xs uppercase tracking-wider shadow-md shadow-amber-500/10"
                 >
@@ -752,7 +759,7 @@ export default function ManageContacts() {
                 {roles.map(role => (
                   <div key={role} className="flex items-center justify-between p-3 bg-slate-50 border border-slate-200/60 rounded-xl hover:bg-slate-100/50 transition-colors">
                     <span className="text-sm font-bold text-slate-700">{role}</span>
-                    <button 
+                    <button
                       type="button"
                       onClick={() => handleDeleteRole(role)}
                       disabled={savingRoles}
@@ -768,7 +775,7 @@ export default function ManageContacts() {
 
             {/* Footer */}
             <div className="p-4 border-t border-slate-100 bg-slate-50 shrink-0 rounded-b-3xl flex justify-end">
-              <button 
+              <button
                 type="button" onClick={() => setShowRolesModal(false)}
                 className="px-6 py-2.5 bg-white border border-slate-200 text-slate-600 font-bold rounded-xl hover:bg-slate-100 transition-colors text-xs uppercase tracking-wider shadow-sm"
               >
@@ -784,7 +791,7 @@ export default function ManageContacts() {
       {showBroadcastModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
           <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg animate-fade-in-up relative max-h-[90vh] flex flex-col border border-slate-100">
-            
+
             {/* Header */}
             <div className="px-6 py-5 border-b border-slate-100 bg-slate-50 flex justify-between items-center shrink-0 rounded-t-3xl">
               <div className="flex items-center gap-2">
@@ -793,8 +800,8 @@ export default function ManageContacts() {
                   Broadcast Message
                 </h2>
               </div>
-              <button 
-                onClick={() => !sendingBroadcast && setShowBroadcastModal(false)} 
+              <button
+                onClick={() => !sendingBroadcast && setShowBroadcastModal(false)}
                 className="text-slate-400 hover:text-slate-600 p-1.5 hover:bg-slate-100 rounded-lg transition-all disabled:opacity-50"
                 disabled={sendingBroadcast}
               >
@@ -809,9 +816,9 @@ export default function ManageContacts() {
                 <form onSubmit={handleSendBroadcast} className="space-y-5">
                   <div>
                     <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Target Audience (By Role)</label>
-                    <select 
-                      value={broadcastForm.role} 
-                      onChange={e => setBroadcastForm({...broadcastForm, role: e.target.value})}
+                    <select
+                      value={broadcastForm.role}
+                      onChange={e => setBroadcastForm({ ...broadcastForm, role: e.target.value })}
                       className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-bold text-slate-700 cursor-pointer"
                     >
                       <option value="All">All Active Contacts</option>
@@ -823,10 +830,10 @@ export default function ManageContacts() {
 
                   <div>
                     <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500 mb-1.5">Message Content</label>
-                    <textarea 
+                    <textarea
                       rows={5} required
-                      value={broadcastForm.message} 
-                      onChange={e => setBroadcastForm({...broadcastForm, message: e.target.value})}
+                      value={broadcastForm.message}
+                      onChange={e => setBroadcastForm({ ...broadcastForm, message: e.target.value })}
                       className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all text-sm font-semibold text-slate-800"
                       placeholder="Type the announcement message to send..."
                     />
@@ -844,14 +851,14 @@ export default function ManageContacts() {
                   </div>
 
                   <div className="pt-4 border-t border-slate-100 flex gap-3">
-                    <button 
-                      type="button" 
+                    <button
+                      type="button"
                       onClick={() => setShowBroadcastModal(false)}
                       className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors text-xs uppercase tracking-wider"
                     >
                       Cancel
                     </button>
-                    <button 
+                    <button
                       type="submit"
                       disabled={getActiveCountForBroadcast() === 0}
                       className="flex-1 py-3 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl transition-colors text-xs uppercase tracking-wider shadow-md shadow-amber-500/10 flex items-center justify-center gap-2 disabled:opacity-50"
@@ -872,7 +879,7 @@ export default function ManageContacts() {
                       </span>
                     </div>
                     <div className="h-3 bg-slate-100 border border-slate-200 rounded-full overflow-hidden">
-                      <div 
+                      <div
                         className="h-full bg-amber-500 transition-all duration-300"
                         style={{ width: `${Math.round((broadcastProgress.current / broadcastProgress.total) * 100)}%` }}
                       />
@@ -911,8 +918,8 @@ export default function ManageContacts() {
                   {/* Close button at finish */}
                   {!sendingBroadcast && (
                     <div className="pt-4 border-t border-slate-100 flex">
-                      <button 
-                        type="button" 
+                      <button
+                        type="button"
                         onClick={() => setShowBroadcastModal(false)}
                         className="w-full py-3 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xl transition-all text-xs uppercase tracking-wider shadow-md"
                       >

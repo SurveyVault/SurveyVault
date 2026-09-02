@@ -6,38 +6,48 @@ import {
 } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
 
-// Only downscales large images to keep upload size sane.
-// Does NOT pad, crop, or change aspect ratio — object-cover in the UI
-// handles the "fill the box perfectly" behavior instead.
-const downscaleImage = (file, maxWidth = 1600, maxHeight = 1067) => {
+// Transforms image to exactly 3:2 aspect ratio (1200x800).
+// Creates a premium blurred background and draws the full image centered.
+const downscaleImage = (file) => {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.src = URL.createObjectURL(file);
     img.onload = () => {
-      let { width, height } = img;
-
-      if (width <= maxWidth && height <= maxHeight) {
-        URL.revokeObjectURL(img.src);
-        resolve(file); // already small enough, no need to touch it
-        return;
-      }
-
-      const ratio = Math.min(maxWidth / width, maxHeight / height);
-      const targetWidth = Math.round(width * ratio);
-      const targetHeight = Math.round(height * ratio);
+      const { width, height } = img;
+      
+      const targetW = 1200;
+      const targetH = 800; // 3:2 ratio
 
       const canvas = document.createElement('canvas');
-      canvas.width = targetWidth;
-      canvas.height = targetHeight;
+      canvas.width = targetW;
+      canvas.height = targetH;
       const ctx = canvas.getContext('2d');
-      ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+
+      // 1. Draw blurred background to fill the 3:2 space
+      ctx.filter = 'blur(40px)';
+      // Stretch image to fill canvas
+      ctx.drawImage(img, -40, -40, targetW + 80, targetH + 80);
+      ctx.filter = 'none';
+
+      // Add a slight dark overlay to make the main image pop
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+      ctx.fillRect(0, 0, targetW, targetH);
+
+      // 2. Draw main image contained (no cropping)
+      const ratio = Math.min(targetW / width, targetH / height);
+      const drawW = Math.round(width * ratio);
+      const drawH = Math.round(height * ratio);
+      const x = (targetW - drawW) / 2;
+      const y = (targetH - drawH) / 2;
+
+      ctx.drawImage(img, x, y, drawW, drawH);
 
       canvas.toBlob((blob) => {
         URL.revokeObjectURL(img.src);
         if (blob) {
           const newFile = new File(
             [blob],
-            file.name.replace(/\.[^/.]+$/, "") + ".jpeg",
+            file.name.replace(/\.[^/.]+$/, "") + "_3x2.jpeg",
             { type: "image/jpeg" }
           );
           resolve(newFile);
