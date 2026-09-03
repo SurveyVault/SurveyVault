@@ -157,14 +157,19 @@ export const AuthProvider = ({ children }) => {
     const unsubUser = subscribeToUser(firebaseUser.uid, async (data) => {
       if (data) {
         if (data.status === 'pending' || data.status === 'blocked') {
-          console.warn(`[Auth] User status changed to ${data.status}. Signing out immediately.`);
-          await auth.signOut();
-          setUser(null);
-          sessionStorage.removeItem(SESSION_KEY);
-          if (window.location.pathname !== '/login' && window.location.pathname !== '/signup') {
-            window.location.href = '/login';
+          // If the user is on the signup page, let them finish the signup flow before signing out
+          if (data.status === 'pending' && window.location.pathname === '/signup') {
+            console.log(`[Auth] User status is pending, but ignoring signout because on /signup page.`);
+          } else {
+            console.warn(`[Auth] User status changed to ${data.status}. Signing out immediately.`);
+            await auth.signOut();
+            setUser(null);
+            sessionStorage.removeItem(SESSION_KEY);
+            if (window.location.pathname !== '/login' && window.location.pathname !== '/signup') {
+              window.location.href = '/login';
+            }
+            return;
           }
-          return;
         }
 
         // Normalize Firestore snake_case to camelCase for AppLock compatibility

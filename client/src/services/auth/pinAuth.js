@@ -124,10 +124,6 @@ export async function signInWithPIN(identifier, pin) {
   }
 }
 
-/**
- * Creates the PIN-based email/password Firebase Auth account.
- * Called after OTP verification (signup) or after OTP migration (first login).
- */
 export async function createPINAccount(phone, pin, realEmail = null) {
   const email   = realEmail || phoneToEmail(phone);
   const pinHash = await hashPIN(phone, pin);
@@ -145,6 +141,23 @@ export async function createPINAccount(phone, pin, realEmail = null) {
         return { uid: cred.user.uid, pinHash };
       } catch (signInErr) {
         authError('createPINAccount: existing account sign-in failed:', signInErr.code);
+        
+        if ((signInErr.code === 'auth/wrong-password' || signInErr.code === 'auth/invalid-credential') && auth.currentUser) {
+          authLog('User is authenticated via OTP, attempting to recover existing account PIN');
+          try {
+            const { getFunctions, httpsCallable } = await import('firebase/functions');
+            const functions = getFunctions(auth.app, 'asia-south1');
+            const resetUserPIN = httpsCallable(functions, 'resetUserPIN');
+            await resetUserPIN({ phone, newPinHash: pinHash });
+            
+            const cred = await signInWithEmailAndPassword(auth, email, pinHash);
+            authLog('Successfully recovered existing account and signed in');
+            return { uid: cred.user.uid, pinHash };
+          } catch (recoverErr) {
+            authError('Failed to recover existing account:', recoverErr.message);
+          }
+        }
+        
         throw translatePINError(signInErr);
       }
     }

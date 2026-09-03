@@ -16,7 +16,7 @@
 
 import {
   doc, getDoc, setDoc, deleteDoc, updateDoc,
-  collection, query, where, getDocs, serverTimestamp, runTransaction
+  collection, query, where, getDocs, serverTimestamp, runTransaction, writeBatch
 } from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
 import { auth, db } from '../firebase';
