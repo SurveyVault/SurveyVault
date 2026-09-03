@@ -98,12 +98,16 @@ export const AuthProvider = ({ children }) => {
           if (data) {
             // Block pending or blocked users from maintaining a session
             if (data.status === 'pending' || data.status === 'blocked') {
-              console.warn(`[Auth] User status is ${data.status}. Signing out immediately.`);
-              await auth.signOut();
-              setUser(null);
-              sessionStorage.removeItem(SESSION_KEY);
-              setLoading(false);
-              return;
+              if (data.status === 'pending' && window.location.pathname === '/signup') {
+                console.log(`[Auth] User status is pending, but ignoring onAuthStateChanged signout because on /signup page.`);
+              } else {
+                console.warn(`[Auth] User status is ${data.status}. Signing out immediately.`);
+                await auth.signOut();
+                setUser(null);
+                sessionStorage.removeItem(SESSION_KEY);
+                setLoading(false);
+                return;
+              }
             }
 
             // Enforce 24-hour session limit
