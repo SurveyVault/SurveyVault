@@ -174,7 +174,7 @@ export default function Signup() {
   }, [step, otpMode]);
 
   // Auto-redirect removed because new signups are 'pending' and should stay on step 4
-  const { isAuthenticated, user: authUser } = useAuth();
+  const { isAuthenticated, user: authUser, logout } = useAuth();
   
   const startResendTimer = () => {
     setResendTimer(60);
@@ -351,6 +351,17 @@ export default function Signup() {
         setStep(4);
       } else {
         setStep(4);
+      }
+      
+      // Gracefully log the user out so they don't have an active session
+      // (My previous bypass allowed them to stay logged in on /signup, but we must log them out now)
+      try {
+        const { auth } = await import('../../services/firebase');
+        await auth.signOut();
+        sessionStorage.removeItem('sv_user');
+        sessionStorage.removeItem('sv_last_unlocked');
+      } catch (e) {
+        console.warn('Silent signout failed', e);
       }
     } catch (err) {
       setError(err.message || 'Account creation failed. Please try again.');
