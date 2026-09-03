@@ -176,6 +176,16 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
   const [subserviceType, setSubserviceType] = useState(draft?.subserviceType || '');
 
   const activeService = service || services.find(s => s.id === serviceType);
+  const calculatedTokenAmount = (() => {
+    if (serviceType === 'call_experts' && activeService?.tokenAmount) {
+      return Number(activeService.tokenAmount);
+    }
+    if (paymentConfig.use_global_token_amount) {
+      return Number(paymentConfig.global_token_amount || formConfig.token_amount || 500);
+    }
+    return Number(activeService?.tokenAmount || formConfig.token_amount || 500);
+  })();
+  
   const isDrawingCategory = activeService?.category?.replace(/[^a-z0-9]/gi, '').toLowerCase().includes('drawing');
   const isRealEstateCategory = activeService?.category?.replace(/[^a-z0-9]/gi, '').toLowerCase().includes('realestate');
   const isRealEstateBuy = isRealEstateCategory && subserviceType?.toLowerCase().includes('buy');
@@ -423,14 +433,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     setError('');
 
     // Token from global settings or service fallback
-    const selectedSvcObj = services.find(s => s.id === serviceType);
-    let tokenAmountToPay = 500;
-
-    if (paymentConfig.use_global_token_amount) {
-      tokenAmountToPay = paymentConfig.global_token_amount || formConfig.token_amount || 500;
-    } else {
-      tokenAmountToPay = selectedSvcObj?.tokenAmount || formConfig.token_amount || 500;
-    }
+    const tokenAmountToPay = calculatedTokenAmount;
 
     // Use dynamic name/phone if available, else user default
     const clientName = user?.name || 'Client';
@@ -580,13 +583,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
       return setError('Please provide a valid 10-digit mobile number in your profile.');
     }
 
-    const selectedSvcObj = services.find(s => s.id === serviceType);
-    let tokenAmountToPay = 500;
-    if (paymentConfig.use_global_token_amount) {
-      tokenAmountToPay = paymentConfig.global_token_amount || formConfig.token_amount || 500;
-    } else {
-      tokenAmountToPay = selectedSvcObj?.tokenAmount || formConfig.token_amount || 500;
-    }
+    const tokenAmountToPay = calculatedTokenAmount;
 
     if ((user?.vault_balance || 0) < tokenAmountToPay) {
       return setError('Insufficient wallet balance.');
@@ -1171,12 +1168,12 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                           <h4 className="text-sm font-bold text-emerald-900 flex justify-between items-center border-b border-emerald-200/50 pb-2 mb-2">
                             <span>Token Amount / టోకెన్ మొత్తం</span>
                             <span className="text-lg text-emerald-600 bg-white px-2 py-0.5 rounded-lg border border-emerald-100 shadow-sm">
-                              ₹{paymentConfig.use_global_token_amount ? (paymentConfig.global_token_amount || formConfig.token_amount || 500) : (services.find(s => s.id === serviceType)?.tokenAmount || formConfig.token_amount || 500)}
+                              ₹{calculatedTokenAmount}
                             </span>
                           </h4>
                           <div className="flex justify-between items-center text-sm font-bold text-slate-800 mt-2 mb-2">
                             <span>Final Payable Amount:</span>
-                            <span>₹{paymentConfig.use_global_token_amount ? (paymentConfig.global_token_amount || formConfig.token_amount || 500) : (services.find(s => s.id === serviceType)?.tokenAmount || formConfig.token_amount || 500)}</span>
+                            <span>₹{calculatedTokenAmount}</span>
                           </div>
                           <p className="text-xs text-emerald-800 leading-relaxed font-medium">
                             Slot changing is only available <strong>two times</strong>. If you attempt to change your slot more than two times, your request will be <strong>automatically cancelled</strong> and your token amount <strong>will not be refunded</strong>.
@@ -1228,7 +1225,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                     </button>
                   ) : (
                     <div className="flex gap-2">
-                      {!isAdmin && Number(user?.vault_balance || 0) >= (paymentConfig.use_global_token_amount ? Number(paymentConfig.global_token_amount || formConfig.token_amount || 500) : Number(services.find(s => s.id === serviceType)?.tokenAmount || formConfig.token_amount || 500)) && (
+                      {!isAdmin && Number(user?.vault_balance || 0) >= calculatedTokenAmount && (
                         <button type="button" disabled={loading} onClick={handleWalletPayment}
                           className="px-6 py-2 sm:px-8 sm:py-2.5 bg-slate-900 text-white font-bold rounded-xl text-sm disabled:opacity-50 flex items-center gap-2 hover:bg-slate-800 transition-all shadow-sm active:scale-95">
                           {loading ? 'Processing...' : `Pay with Wallet (₹${Number(user?.vault_balance || 0).toLocaleString('en-IN')})`}
