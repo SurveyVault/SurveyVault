@@ -499,7 +499,13 @@ export default function Signup() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
                     {dynamicFields.map(field => {
                       const val = appDetails[field.id] || '';
-                      const onChange = (e) => setAppDetails(p => ({ ...p, [field.id]: e.target.value }));
+                      const onChange = (e) => {
+                        let textVal = e.target.value;
+                        if (field.type !== 'email' && field.type !== 'date') {
+                          textVal = textVal.toUpperCase();
+                        }
+                        setAppDetails(p => ({ ...p, [field.id]: textVal }));
+                      };
                       const isFullWidth = field.type === 'textarea';
                       
                       return (

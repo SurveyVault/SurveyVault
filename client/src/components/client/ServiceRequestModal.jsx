@@ -35,7 +35,7 @@ function LocationPicker({ onLocationSelect, onClose }) {
   const handleConfirm = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${pos.lat}&lon=${pos.lng}`);
+      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${pos.lat}&lon=${pos.lng}&accept-language=en`);
       const data = await res.json();
       onLocationSelect(data.address || {});
     } catch (err) {
@@ -193,11 +193,19 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
   const [message, setMessage] = useState('');
 
   const [app, setAppRaw] = useState(draft?.app || user?.applicationDetails || {});
-  const setApp = (k, v) => setAppRaw(p => ({ ...p, [k]: (typeof v === 'string' ? v.toUpperCase() : v) }));
+  const setApp = (k, v) => setAppRaw(p => {
+    let finalV = v;
+    if (typeof v === 'string' && k !== 'email' && k !== 'google_maps_link') finalV = v.toUpperCase();
+    return { ...p, [k]: finalV };
+  });
 
   // Start Land Details fresh every time, do not pre-fill previous data
   const [loc, setLocRaw] = useState({});
-  const setLoc = (k, v) => setLocRaw(p => ({ ...p, [k]: (typeof v === 'string' ? v.toUpperCase() : v) }));
+  const setLoc = (k, v) => setLocRaw(p => {
+    let finalV = v;
+    if (typeof v === 'string' && k !== 'email' && k !== 'google_maps_link') finalV = v.toUpperCase();
+    return { ...p, [k]: finalV };
+  });
 
   const [isDirty, setIsDirty] = useState(false);
 
@@ -390,7 +398,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         longitude = position.coords.longitude;
       }
 
-      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
+      const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&accept-language=en`);
       const data = await res.json();
       const addr = data.address || {};
 
