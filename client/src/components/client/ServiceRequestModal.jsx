@@ -1166,7 +1166,7 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
 
 
                   {/* Payment Warning Box */}
-                  {!isAdmin && !isDrawingCategory ? (
+                  {!isAdmin && !isDrawingCategory && !isRealEstateCategory ? (
                     <div className="p-4 bg-active/10 border border-emerald-200 rounded-xl shadow-sm">
                       <div className="flex items-start gap-3">
                         <svg className="w-5 h-5 text-active shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">

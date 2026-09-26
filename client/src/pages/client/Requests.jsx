@@ -36,7 +36,7 @@ export default function Requests() {
         const snap = await getDocs(collection(db, 'services'));
         const map = {};
         snap.forEach(doc => {
-          map[doc.id] = doc.data().label;
+          map[doc.id] = { ...doc.data(), id: doc.id };
         });
         setServicesMap(map);
 
@@ -98,7 +98,7 @@ export default function Requests() {
     return sortOrder === 'desc' ? -cmp : cmp;
   });
 
-  const getServiceLabel = (id) => servicesMap[id] || id;
+  const getServiceLabel = (id) => servicesMap[id]?.label || id;
 
   const handleExportExcel = () => {
     if (filtered.length === 0) return alert("No requests to export");
@@ -257,8 +257,12 @@ export default function Requests() {
                             <span className="flex items-center gap-1 whitespace-nowrap"><Clock className="w-3 sm:w-3.5 h-3 sm:h-3.5" /> {new Date(resolveTimestamp(req)).toLocaleDateString('en-IN')}</span>
                             <span className="opacity-50 hidden sm:inline">•</span>
                             <span className="font-mono bg-muted px-1 sm:px-1.5 py-0.5 rounded whitespace-nowrap">#{req.id.slice(-6).toUpperCase()}</span>
-                            <span className="opacity-50 hidden sm:inline">•</span>
-                            <span className="font-bold text-emerald-600 whitespace-nowrap">₹{req.token_amount || 500} Paid</span>
+                            {!((servicesMap[req.service_type || req.serviceType]?.category || '').replace(/[^a-z0-9]/gi, '').toLowerCase().includes('realestate')) && (
+                              <>
+                                <span className="opacity-50 hidden sm:inline">•</span>
+                                <span className="font-bold text-emerald-600 whitespace-nowrap">₹{req.token_amount || 500} Paid</span>
+                              </>
+                            )}
                           </div>
                         </div>
                       </div>

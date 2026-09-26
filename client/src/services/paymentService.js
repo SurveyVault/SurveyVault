@@ -1,6 +1,7 @@
 import { functions } from './firebase';
 import { httpsCallable } from 'firebase/functions';
 import { App } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 
 // Utility to load Cashfree script dynamically
 export const loadCashfreeScript = () => {
@@ -146,7 +147,7 @@ export const initializePayment = async (invoice, user, onSuccess, onError) => {
       if (onSuccess) onSuccess();
     });
 
-    const isMobile = window.innerWidth <= 768 || /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    const isMobile = Capacitor.isNativePlatform() || window.innerWidth <= 768 || /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
     const cashfree = await getCashfreeInstance(orderData.environment);
     
     const checkoutOptions = {
@@ -209,7 +210,7 @@ export const initializeTokenPayment = async (amount, user, onSuccess, onError) =
       });
     });
 
-    const isMobile = window.innerWidth <= 768 || /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    const isMobile = Capacitor.isNativePlatform() || window.innerWidth <= 768 || /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
     const cashfree = await getCashfreeInstance(orderData.environment);
     
     const checkoutOptions = {
@@ -270,7 +271,7 @@ export const initializeVaultPayment = async (amount, user, onSuccess, onError) =
       if (onSuccess) onSuccess();
     }, 'verifyVaultPayment');
 
-    const isMobile = window.innerWidth <= 768 || /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+    const isMobile = Capacitor.isNativePlatform() || window.innerWidth <= 768 || /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
     const cashfree = await getCashfreeInstance(orderData.environment);
     
     const checkoutOptions = {
