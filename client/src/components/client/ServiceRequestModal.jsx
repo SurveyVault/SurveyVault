@@ -13,6 +13,7 @@ import { DOCUMENT_CATEGORIES } from '../shared/DocumentManager';
 import { ConfirmModal } from '../common/Modal';
 import { Geolocation } from '@capacitor/geolocation';
 import { Capacitor } from '@capacitor/core';
+import { NativeSettings, AndroidSettings, IOSSettings } from 'capacitor-native-settings';
 
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -393,7 +394,26 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
             return;
           }
         }
-        const position = await Geolocation.getCurrentPosition({ enableHighAccuracy: true });
+        let position;
+        try {
+          position = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 10000 });
+        } catch (e) {
+          console.warn("High accuracy GPS failed, falling back to lower accuracy", e);
+          try {
+            position = await Geolocation.getCurrentPosition({ enableHighAccuracy: false, timeout: 10000 });
+          } catch (lowErr) {
+            console.error('GPS fetch error (both high & low accuracy):', lowErr);
+            if (window.confirm("Location services appear to be disabled. Do you want to open settings to enable them?")) {
+              NativeSettings.open({
+                optionAndroid: AndroidSettings.Location,
+                optionIOS: IOSSettings.App
+              }).catch(console.error);
+            }
+            setError('Failed to fetch address from GPS. Make sure location is enabled.');
+            setLoading(false);
+            return;
+          }
+        }
         latitude = position.coords.latitude;
         longitude = position.coords.longitude;
       }
