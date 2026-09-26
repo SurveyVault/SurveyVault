@@ -83,6 +83,9 @@ exports.deleteUserData = async (data, context) => {
       if (userDoc.exists) {
         const userData = userDoc.data();
         if (userData.phone) {
+          const phoneNum = userData.phone.replace(/\D/g, '').slice(-10);
+          await db.collection('auth_users').doc(phoneNum).delete().catch(() => {});
+          await db.collection('auth_users').doc(`+91${phoneNum}`).delete().catch(() => {});
           await db.collection('auth_users').doc(userData.phone).delete().catch(() => {});
         }
         if (userData.email) {
@@ -90,8 +93,15 @@ exports.deleteUserData = async (data, context) => {
         }
       }
 
-      // 5. Delete Firestore user document
+      // 5. Delete Firestore user document and alternate phone docs
       await db.collection('users').doc(uid).delete();
+      if (userDoc.exists && userDoc.data().phone) {
+        const phoneNum = userDoc.data().phone.replace(/\D/g, '').slice(-10);
+        await db.collection('users').doc(phoneNum).delete().catch(() => {});
+        await db.collection('users').doc(`+91${phoneNum}`).delete().catch(() => {});
+        await db.collection('users').doc(`phone_${phoneNum}`).delete().catch(() => {});
+        await db.collection('users').doc(`phone_+91${phoneNum}`).delete().catch(() => {});
+      }
       
       // 6. Delete Firebase Auth user
       try {
