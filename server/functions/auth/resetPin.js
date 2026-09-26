@@ -26,12 +26,27 @@ exports.resetUserPIN = functions.region('asia-south1').https.onCall(async (data,
 
     const db = admin.firestore();
     const authUserDoc = await db.collection('auth_users').doc(phone).get();
+    
+    let emailAuthUid = null;
+    let authUserEmail = null;
 
-    if (!authUserDoc.exists) {
-        throw new functions.https.HttpsError('not-found', 'No account found for this phone number.');
+    if (authUserDoc.exists) {
+        emailAuthUid = authUserDoc.data().uid;
+        authUserEmail = authUserDoc.data().email;
+    } else {
+        // If auth_users is missing but the account exists in Auth, we can try to look it up
+        try {
+            const syntheticEmail = phoneToEmail(phone);
+            const userRecord = await admin.auth().getUserByEmail(syntheticEmail);
+            emailAuthUid = userRecord.uid;
+            authUserEmail = syntheticEmail;
+        } catch (err) {
+            if (err.code === 'auth/user-not-found') {
+                throw new functions.https.HttpsError('not-found', 'No account found for this phone number.');
+            }
+            throw err;
+        }
     }
-
-    const emailAuthUid = authUserDoc.data().uid;
 
     // Verify caller is authorized to reset this phone
     // The caller is signed in via Phone Auth, so their context.auth.token.phone_number should match
@@ -43,7 +58,7 @@ exports.resetUserPIN = functions.region('asia-south1').https.onCall(async (data,
         isAuthorized = true;
     } else if (context.auth.uid === emailAuthUid) {
         isAuthorized = true;
-    } else if (context.auth.token.email && context.auth.token.email === authUserDoc.data().email) {
+    } else if (context.auth.token.email && authUserEmail && context.auth.token.email === authUserEmail) {
         isAuthorized = true;
     }
 
