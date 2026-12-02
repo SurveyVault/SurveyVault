@@ -1,0 +1,34 @@
+{
+  "name": "surveyvault-backend",
+  "version": "1.0.0",
+  "description": "Backend orchestrator — Firebase CLI, admin scripts, and build/deploy commands for SurveyVault",
+  "scripts": {
+    "install-all":        "npm run install-frontend && npm run install-functions",
+    "install-frontend":   "cd ../frontend && npm install",
+    "install-functions":  "cd functions && npm install",
+    "build":              "cd ../frontend && npm run build",
+    "test":               "cd functions && npm test",
+    "test:rules":         "firebase emulators:exec --only firestore,storage --project demo-surveyvault-rules \"node --test test/firestore.rules.test.js test/storage.rules.test.js\"",
+    "test:frontend":      "cd ../frontend && npm test",
+    "lint:frontend":      "cd ../frontend && npm run lint",
+    "build:frontend":     "cd ../frontend && npm run build",
+    "verify":             "npm test && npm run test:rules && npm run test:frontend && npm run lint:frontend && npm run build:frontend",
+    "serve":              "firebase emulators:start",
+    "emulate":            "firebase emulators:start",
+    "deploy":             "npm run verify && firebase deploy",
+    "deploy-functions":   "npm run verify && firebase deploy --only functions",
+    "deploy-hosting":     "npm run verify && firebase deploy --only hosting",
+    "deploy-rules":       "npm run verify && firebase deploy --only firestore:rules",
+    "deploy-storage":     "npm run verify && firebase deploy --only storage",
+    "logs":               "firebase functions:log"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.1",
+    "firebase-tools": "^13.0.0"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.10.0",
+    "md-to-pdf": "^5.2.5"
+  },
+  "private": true
+}

@@ -1,0 +1,16 @@
+User-agent: *
+Allow: /
+Disallow: /client/
+Disallow: /admin/
+Disallow: /subadmin/
+Disallow: /login
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /recover-account
+Disallow: /verify-email-link
+Disallow: /verify-otp
+Disallow: /invoice/
+Disallow: /payment-status
+Disallow: /pay/
+
+Sitemap: https://www.thesurveyvault.com/sitemap.xml

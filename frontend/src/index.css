@@ -1,0 +1,116 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&display=swap');
+@import 'leaflet/dist/leaflet.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: #fafafa;
+    --foreground: #0f172a;
+  }
+
+  html, body, #root {
+    @apply bg-[var(--background)] text-[var(--foreground)] font-sans antialiased;
+    -webkit-tap-highlight-color: transparent;
+    width: 100%;
+    max-width: 100vw;
+    overflow-x: hidden;
+  }
+
+  /* Force all flex and grid children to respect parent bounds (prevents stretching) */
+  .flex > *, .grid > *, .inline-flex > * {
+    min-width: 0;
+  }
+
+
+  /* Force word-break on all text to prevent overflow */
+  p, span, h1, h2, h3, h4, h5, h6, td, th, label, a {
+    overflow-wrap: break-word;
+    word-break: break-word;
+  }
+
+  /* Tables must scroll horizontally, never stretch the page */
+  table {
+    table-layout: auto;
+    word-break: break-word;
+  }
+  
+  /* Additional safety for mobile webviews */
+  #root {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Custom Scrollbar - Subdued for premium feel */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-slate-200 rounded-full;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    @apply bg-slate-300;
+  }
+
+  /* Input base styles to enforce premium form feels */
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+}
+
+@layer utilities {
+  .safe-area-pb {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  
+  .safe-area-pt {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  .glass-panel {
+    @apply bg-white/80 backdrop-blur-md border border-slate-200/55 shadow-[0_8px_30px_rgb(0,0,0,0.02)];
+  }
+
+  /* Premium Outfit-style utility classes */
+  .outfit-card {
+    @apply bg-white border border-slate-100/80 rounded-2xl shadow-card hover:shadow-elevated transition-all duration-300 hover:-translate-y-0.5;
+  }
+
+  .outfit-input {
+    @apply w-full px-4 py-2.5 bg-slate-50/50 border border-slate-200 rounded-xl focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 outline-none transition-all duration-200 text-sm font-semibold text-slate-800;
+  }
+
+  .outfit-btn-primary {
+    @apply bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 text-white px-5 py-2.5 rounded-xl font-bold transition-all duration-200 shadow-md hover:shadow-lg shadow-amber-500/10 active:scale-95 flex items-center justify-center gap-2;
+  }
+
+  .outfit-btn-secondary {
+    @apply px-5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-bold rounded-xl transition-all duration-200 shadow-sm active:scale-95 flex items-center justify-center gap-2;
+  }
+
+  .outfit-badge {
+    @apply text-[10px] font-black uppercase px-2.5 py-1 rounded-full border tracking-wider;
+  }
+
+  .outfit-glow {
+    box-shadow: 0 0 25px rgba(245, 158, 11, 0.15);
+  }
+
+  .outfit-gradient-text {
+    @apply bg-clip-text text-transparent bg-gradient-to-r from-slate-900 via-amber-500 to-slate-900;
+  }
+}
+
+/* Hide the reCAPTCHA badge globally as it covers UI elements */
+.grecaptcha-badge {
+  visibility: hidden !important;
+}

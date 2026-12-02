@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SurveyVault</string>
+    <string name="title_activity_main">SurveyVault</string>
+    <string name="package_name">com.thesurveyvault.app</string>
+    <string name="custom_url_scheme">com.thesurveyvault.app</string>
+    <string name="default_web_client_id">121419487220-kcmetf29uq4tgnrvqi6ra6jdmh69iobi.apps.googleusercontent.com</string>
+    <string name="server_client_id">121419487220-kcmetf29uq4tgnrvqi6ra6jdmh69iobi.apps.googleusercontent.com</string>
+</resources>

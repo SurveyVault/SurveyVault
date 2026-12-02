@@ -1,0 +1,122 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function getUserData(userId) {
+      return firestore.get(/databases/(default)/documents/users/$(userId)).data;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)) &&
+        getUserData(request.auth.uid).get('role', '') == 'admin';
+    }
+
+    function isSubAdmin() {
+      return isAuthenticated() &&
+        firestore.exists(/databases/(default)/documents/users/$(request.auth.uid)) &&
+        getUserData(request.auth.uid).get('role', '') == 'subadmin';
+    }
+
+    function getSubAdminPhone() {
+      return string(getUserData(request.auth.uid).get('phone', ''));
+    }
+
+    function isSubAdminAssignedToClient(clientId) {
+      return isSubAdmin() && clientId != '' &&
+        firestore.exists(/databases/(default)/documents/users/$(clientId)) &&
+        (
+          request.auth.uid in getUserData(clientId).get('assigned_subadmins', []) ||
+          ('phone_' + getSubAdminPhone()) in getUserData(clientId).get('assigned_subadmins', [])
+        );
+    }
+
+    function canManageClientFiles(clientId) {
+      return isAdmin() || isSubAdminAssignedToClient(clientId);
+    }
+
+    function isClientOwner(clientId) {
+      return isAuthenticated() && request.auth.uid == clientId;
+    }
+
+    function isClientUploadRequest() {
+      return request.resource != null &&
+        isClientOwner(request.resource.metadata.get('client_id', '')) &&
+        request.resource.metadata.get('uploaded_by', '') == 'client' &&
+        request.resource.metadata.get('uploaded_by_uid', '') == request.auth.uid;
+    }
+
+    function isClientOwnedObject() {
+      return resource != null &&
+        isClientOwner(resource.metadata.get('client_id', '')) &&
+        resource.metadata.get('uploaded_by', '') == 'client' &&
+        resource.metadata.get('uploaded_by_uid', '') == request.auth.uid;
+    }
+
+    function isSubscriptionClient(subscriptionId) {
+      return isAuthenticated() &&
+        firestore.exists(/databases/(default)/documents/subscriptions/$(subscriptionId)) &&
+        firestore.get(/databases/(default)/documents/subscriptions/$(subscriptionId)).data.get('client_id', '') == request.auth.uid;
+    }
+
+    function isInternalChatParticipant(requestId) {
+      return isAdmin() || (
+        isSubAdmin() &&
+        firestore.exists(/databases/(default)/documents/service_requests/$(requestId)) &&
+        isSubAdminAssignedToClient(string(firestore.get(/databases/(default)/documents/service_requests/$(requestId)).data.get('client_id', '')))
+      );
+    }
+
+    // ── Client project files ──────────────────────────────────────────────────
+    match /clients/{clientId}/{allPaths=**} {
+      allow read: if canManageClientFiles(clientId) || isClientOwner(clientId);
+      allow create: if canManageClientFiles(clientId) || isClientUploadRequest();
+      allow update, delete: if canManageClientFiles(clientId) || isClientOwnedObject();
+    }
+
+    // ── User Profiles ─────────────────────────────────────────────────────────
+    match /profiles/{userId}/{allPaths=**} {
+      allow read:  if isAdmin() || isSubAdmin() || (isAuthenticated() && request.auth.uid == userId);
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // ── Service Requests ──────────────────────────────────────────────────────
+    match /service_requests/{userId}/{allPaths=**} {
+      allow read: if canManageClientFiles(userId) || isClientOwner(userId);
+      allow create: if canManageClientFiles(userId) || isClientUploadRequest();
+      allow update, delete: if canManageClientFiles(userId) || isClientOwnedObject();
+    }
+
+    // ── Offer banners ─────────────────────────────────────────────────────────
+    match /offers/{fileName} {
+      allow read:  if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // ── Internal Chats ────────────────────────────────────────────────────────
+    match /internal_chats/{requestId}/{allPaths=**} {
+      allow read, write: if isInternalChatParticipant(requestId);
+    }
+
+    // ── Subscription Chats ────────────────────────────────────────────────────
+    match /subscription_chats/{subscriptionId}/{allPaths=**} {
+      allow read, write: if isAdmin() || isSubAdmin() || isSubscriptionClient(subscriptionId);
+    }
+
+    // ── Government scheme icons ───────────────────────────────────────────────
+    match /govt_icons/{fileName} {
+      allow read:  if isAuthenticated();
+      allow write: if isAdmin();
+    }
+
+    // ── Public assets (if any) ────────────────────────────────────────────────
+    match /public/{allPaths=**} {
+      allow read:  if true;
+      allow write: if isAdmin();
+    }
+  }
+}
