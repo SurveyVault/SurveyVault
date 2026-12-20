@@ -179,6 +179,17 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
   const [requestType, setRequestType] = useState('token');
   const [serviceType, setServiceType] = useState(service ? service.id : (draft?.serviceType || ''));
   const [subserviceType, setSubserviceType] = useState(draft?.subserviceType || '');
+  const [realEstate, setRealEstate] = useState(draft?.realEstate || {
+    approval: '',
+    estimationCost: '',
+    deal: '',
+    cutoff: '',
+    placeDetails: '',
+  });
+  const setRealEstateField = (key, value) => {
+    setRealEstate((prev) => ({ ...prev, [key]: value }));
+    setIsDirty(true);
+  };
 
   const activeService = service || services.find(s => s.id === serviceType);
   const calculatedTokenAmount = (() => {
@@ -217,10 +228,10 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
   useEffect(() => {
     if (isDirty || message || serviceType || subserviceType || Object.keys(app).length > 0 || Object.keys(loc).length > 0) {
       localStorage.setItem(draftKey, JSON.stringify({
-        requestType, serviceType, subserviceType, message, app, loc
+        requestType, serviceType, subserviceType, realEstate, message, app, loc
       }));
     }
-  }, [requestType, serviceType, subserviceType, message, app, loc, isDirty, draftKey]);
+  }, [requestType, serviceType, subserviceType, realEstate, message, app, loc, isDirty, draftKey]);
 
   const [categoryFiles, setCategoryFiles] = useState({});
   const filePickerRef = useRef(null);
@@ -335,6 +346,21 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
       if (!serviceType) {
         document.getElementById('serviceTypeSelect')?.focus();
         return setError('Please select a service type.');
+      }
+      if (isRealEstateCategory) {
+        if (!realEstate.approval) return setError('Select approval: Unapproved or Approved.');
+        if (realEstate.estimationCost === '' || Number.isNaN(Number(realEstate.estimationCost)) || Number(realEstate.estimationCost) < 0) {
+          return setError('Enter the estimation cost.');
+        }
+        if (!['buy', 'sell', 'lease'].includes(realEstate.deal)) {
+          return setError('Select Buying, Selling, or Lease.');
+        }
+        if (realEstate.deal === 'sell' && !String(realEstate.cutoff || '').trim()) {
+          return setError('Enter the cutoff for a sale.');
+        }
+        if ((realEstate.deal === 'sell' || realEstate.deal === 'lease') && !String(realEstate.placeDetails || '').trim()) {
+          return setError('Enter the place details.');
+        }
       }
     } else if (currentStep === 2) {
       if (isDrawingCategory || isRealEstateCategory) {
@@ -451,6 +477,25 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
     // Guard: do nothing - payment is triggered by the explicit Pay button
   };
 
+  const locationForSubmit = () => {
+    if (!isRealEstateCategory) return loc;
+    return {
+      ...loc,
+      re_approval: realEstate.approval,
+      re_estimation_cost: String(realEstate.estimationCost),
+      re_deal: realEstate.deal,
+      re_cutoff: realEstate.deal === 'sell' ? realEstate.cutoff : '',
+      re_place_details: realEstate.deal === 'sell' || realEstate.deal === 'lease' ? realEstate.placeDetails : '',
+    };
+  };
+  const realEstateForSubmit = isRealEstateCategory ? {
+    approval: realEstate.approval,
+    estimationCost: Number(realEstate.estimationCost) || 0,
+    deal: realEstate.deal,
+    cutoff: realEstate.deal === 'sell' ? realEstate.cutoff.trim() : '',
+    placeDetails: realEstate.deal === 'sell' || realEstate.deal === 'lease' ? realEstate.placeDetails.trim() : '',
+  } : null;
+
   const handlePayment = async () => {
     if (currentStep !== totalSteps) return;
 
@@ -523,7 +568,8 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         message: message.trim(),
         token_amount: isAdmin ? tokenAmountToPay : 0, // No token for drawing bypass
         applicationDetails: app,
-        locationDetails: loc,
+        locationDetails: locationForSubmit(),
+        realEstate: realEstateForSubmit,
         attachments,
         paymentId: isAdmin ? 'ADMIN_BYPASS' : (isRealEstateCategory ? 'REAL_ESTATE_BYPASS' : 'DRAWING_BYPASS'),
         orderId: isAdmin ? 'ADMIN_BYPASS' : (isRealEstateCategory ? 'REAL_ESTATE_BYPASS' : 'DRAWING_BYPASS'),
@@ -564,7 +610,8 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         message: message.trim(),
         token_amount: tokenAmountToPay,
         applicationDetails: app,
-        locationDetails: loc,
+        locationDetails: locationForSubmit(),
+        realEstate: realEstateForSubmit,
         attachments,
         pendingPayment: true
       });
@@ -681,7 +728,8 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
         message: message.trim(),
         token_amount: tokenAmountToPay,
         applicationDetails: app,
-        locationDetails: loc,
+        locationDetails: locationForSubmit(),
+        realEstate: realEstateForSubmit,
         attachments,
         assigned_subadmin_id: isSubAdmin && auth.currentUser ? auth.currentUser.uid : '',
         pendingPayment: true
@@ -960,6 +1008,38 @@ export default function ServiceRequestModal({ user, service, onClose, isAdmin = 
                           ))}
                         </select>
                       </Field>
+                    )}
+                    {isRealEstateCategory && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-4 bg-blue-50/60 border border-blue-100 rounded-2xl">
+                        <Field label={<>Approval / అప్రూవల్ <span className="text-red-500">*</span></>}>
+                          <select value={realEstate.approval} onChange={(e) => setRealEstateField('approval', e.target.value)} className={inputCls} required>
+                            <option value="">Select...</option>
+                            <option value="unapproved">Unapproved</option>
+                            <option value="approved">Approved</option>
+                          </select>
+                        </Field>
+                        <Field label={<>Estimation cost (₹) <span className="text-red-500">*</span></>}>
+                          <input type="number" min="0" value={realEstate.estimationCost} onChange={(e) => setRealEstateField('estimationCost', e.target.value)} className={inputCls} placeholder="0" required />
+                        </Field>
+                        <Field label={<>Buying, selling, or lease <span className="text-red-500">*</span></>} className="sm:col-span-2">
+                          <select value={realEstate.deal} onChange={(e) => setRealEstateField('deal', e.target.value)} className={inputCls} required>
+                            <option value="">Select...</option>
+                            <option value="buy">Buying</option>
+                            <option value="sell">Selling</option>
+                            <option value="lease">Lease for that place</option>
+                          </select>
+                        </Field>
+                        {realEstate.deal === 'sell' && (
+                          <Field label={<>Cutoff <span className="text-red-500">*</span></>} className="sm:col-span-2">
+                            <input value={realEstate.cutoff} onChange={(e) => setRealEstateField('cutoff', e.target.value)} className={inputCls} placeholder="Cutoff price or date" required />
+                          </Field>
+                        )}
+                        {(realEstate.deal === 'sell' || realEstate.deal === 'lease') && (
+                          <Field label={<>Place details <span className="text-red-500">*</span></>} className="sm:col-span-2">
+                            <textarea value={realEstate.placeDetails} onChange={(e) => setRealEstateField('placeDetails', e.target.value)} rows={3} className={`${inputCls} resize-none`} placeholder="Village, survey number, landmarks" required />
+                          </Field>
+                        )}
+                      </div>
                     )}
                     <Field label="Message / సందేశం (optional)">
                       <textarea value={message} onChange={e => setMessage(e.target.value.toUpperCase())}

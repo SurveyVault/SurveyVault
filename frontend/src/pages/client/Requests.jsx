@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useOutletContext, useNavigate } from 'react-router-dom';
 import { subscribeToClientRequests } from '../../services/requestService';
-import { resolveTimestamp } from '../../utils/helpers';
+import { formatDate, resolveTimestamp } from '../../utils/helpers';
 import { exportToExcel } from '../../utils/exportExcel';
 import { collection, getDocs, doc, getDoc } from 'firebase/firestore';
 import { db } from '../../services/firebase';
@@ -160,86 +160,43 @@ export default function Requests() {
         </div>
       )}
 
-      {/* Filters & toolbar */}
-      <div className="mb-6 space-y-3">
-        {/* Status filters — scrolls only on small screens, evenly spaced on desktop */}
-        <div className="flex items-center gap-2 overflow-x-auto -mx-4 px-4 pb-1 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {FILTERS.map((f) => {
-            const label = f === 'all'
-              ? 'All'
-              : requestStatuses.find(s => s.id === f)?.label || f;
-            const isActive = filter === f;
-            return (
-              <button
-                key={f}
-                onClick={() => setFilter(f)}
-                aria-pressed={isActive}
-                className={`inline-flex h-9 min-w-[88px] shrink-0 items-center justify-center truncate whitespace-nowrap rounded-xl border px-4 text-xs font-bold capitalize shadow-sm transition-all sm:min-w-0 sm:flex-1 ${
-                  isActive
-                    ? 'border-foreground bg-foreground text-background'
-                    : 'border-border bg-surface text-muted-foreground hover:bg-muted hover:text-foreground'
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
+      {/* Filter tabs */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mb-6">
+        <div className="flex gap-2 overflow-x-auto pb-2 custom-scrollbar w-full xl:w-auto">
+          {FILTERS.map((f) => (
+            <button key={f} onClick={() => setFilter(f)}
+              className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all border capitalize shadow-sm shrink-0 ${
+                filter === f 
+                  ? 'bg-foreground text-background border-foreground' 
+                  : 'bg-surface border-border text-muted-foreground hover:text-foreground hover:bg-muted'
+              }`}>
+              {f === 'all' ? 'All' : requestStatuses.find(s => s.id === f)?.label || f}
+            </button>
+          ))}
         </div>
-
-        {/* Date range, sort and export */}
-        <div className="rounded-2xl border border-border bg-surface p-3 shadow-subtle">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
-              <span className="hidden shrink-0 text-[10px] font-bold uppercase tracking-wider text-muted-foreground lg:inline">
-                Date range
-              </span>
-              <div className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-xl border border-border bg-background px-3">
-                <input
-                  type="date"
-                  value={fromDate}
-                  onChange={e => setFromDate(e.target.value)}
-                  aria-label="From date"
-                  className="min-w-0 flex-1 bg-transparent text-xs font-medium text-foreground outline-none"
-                />
-                <span className="shrink-0 text-[10px] font-semibold uppercase text-muted-foreground">to</span>
-                <input
-                  type="date"
-                  value={toDate}
-                  onChange={e => setToDate(e.target.value)}
-                  aria-label="To date"
-                  className="min-w-0 flex-1 bg-transparent text-xs font-medium text-foreground outline-none"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 md:shrink-0">
-              <select
-                value={sortBy}
-                onChange={e => setSortBy(e.target.value)}
-                aria-label="Sort requests by"
-                className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-background px-3 text-xs font-semibold text-foreground outline-none transition-colors hover:bg-muted focus:border-primary/30 md:flex-none"
-              >
-                <option value="date">Sort by Date</option>
-                <option value="time">Sort by Time</option>
-                <option value="name">Sort by Name</option>
-                <option value="id">Sort by ID</option>
-              </select>
-              <button
-                onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
-                title={sortOrder === 'desc' ? 'Sort descending' : 'Sort ascending'}
-                aria-label={sortOrder === 'desc' ? 'Sort descending' : 'Sort ascending'}
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              >
-                <ArrowUpDown size={16} />
-              </button>
-              <button
-                onClick={handleExportExcel}
-                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 text-xs font-bold text-emerald-700 transition-colors hover:bg-emerald-100"
-              >
-                <Download size={14} /> Export
-              </button>
-            </div>
+        
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full xl:w-auto">
+          <div className="flex items-center justify-between gap-1 bg-surface border border-border rounded-xl px-2 flex-1 sm:flex-none">
+            <input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} className="text-xs px-1 py-2 bg-transparent outline-none w-full min-w-0" />
+            <span className="text-muted-foreground text-xs shrink-0">to</span>
+            <input type="date" value={toDate} onChange={e => setToDate(e.target.value)} className="text-xs px-1 py-2 bg-transparent outline-none w-full min-w-0" />
           </div>
+          <select
+            value={sortBy}
+            onChange={e => setSortBy(e.target.value)}
+            className="p-2 bg-surface border border-border rounded-xl text-xs font-medium text-muted-foreground outline-none shrink-0"
+          >
+            <option value="date">Sort by Date</option>
+            <option value="time">Sort by Time</option>
+            <option value="name">Sort by Name</option>
+            <option value="id">Sort by ID</option>
+          </select>
+          <button onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')} className="p-2 border border-border rounded-xl bg-surface hover:bg-muted text-muted-foreground transition-colors shrink-0">
+            <ArrowUpDown size={16} />
+          </button>
+          <button onClick={handleExportExcel} className="flex items-center gap-1.5 px-3 py-2 bg-active/10 text-emerald-700 hover:bg-active/20 border border-emerald-200 text-xs font-bold rounded-xl transition-colors shrink-0">
+            <Download size={14} /> <span className="hidden sm:inline">Export</span>
+          </button>
         </div>
       </div>
 

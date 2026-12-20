@@ -187,6 +187,8 @@ async function _handler(data, context, deps = {}) {
         await updateServiceRequests(db, result.invoice, { fileAccess: true, complete: true });
         await activateSubscription(db, result.invoice);
       }
+    } else {
+      await updateServiceRequests(db, result.invoice, {});
     }
 
     const cashbackText = result.cashbackAmount > 0

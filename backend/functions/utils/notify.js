@@ -7,13 +7,13 @@ async function notify(db, params) {
 }
 
 async function notifyAdmins(db, params = {}, deps = {}) {
-  const adminsSnap = await db.collection('users')
-    .where('role', '==', 'admin')
-    .get();
-
-  const adminIds = (adminsSnap.docs || [])
+  const [adminsSnap, mastersSnap] = await Promise.all([
+    db.collection('users').where('role', '==', 'admin').get(),
+    db.collection('users').where('role', '==', 'master_admin').get(),
+  ]);
+  const adminIds = [...adminsSnap.docs, ...mastersSnap.docs]
     .map((doc) => doc.id)
-    .filter(Boolean);
+    .filter((id, index, all) => id && all.indexOf(id) === index);
 
   let written = 0;
   let skipped = 0;

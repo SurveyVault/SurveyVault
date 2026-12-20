@@ -8,6 +8,12 @@ import { AnimatePresence } from 'framer-motion';
 import { adminCreateClient } from '../../services/authService';
 import SubscriptionChat from '../../components/shared/SubscriptionChat';
 
+function fieldLooksLikeName(field) {
+  const label = String(field && field.label ? field.label : '').toLowerCase();
+  const id = String(field && field.id ? field.id : '').toLowerCase();
+  return label.includes('name') || id.includes('name');
+}
+
 export default function SubAdminDashboard() {
   const [requests, setRequests] = useState([]);
   const [subscriptions, setSubscriptions] = useState([]);
@@ -119,7 +125,7 @@ export default function SubAdminDashboard() {
       return setAddError('Please enter a valid 10-digit mobile number.');
     }
     
-    const nameField = dynamicFields.find(f => f.label.toLowerCase().includes('name') || f.id.toLowerCase().includes('name'));
+    const nameField = dynamicFields.find(f => fieldLooksLikeName(f));
     const applicantName = nameField ? appDetails[nameField.id] : addForm.name;
     
     if (!applicantName || !applicantName.trim()) {
@@ -134,6 +140,10 @@ export default function SubAdminDashboard() {
       if (field.required && !appDetails[field.id]) {
         return setAddError(`Please fill the required field: ${field.label}`);
       }
+    }
+
+    if (!auth.currentUser) {
+      return setAddError('Please sign in again, then add the client.');
     }
 
     setAddLoading(true);
@@ -352,7 +362,7 @@ export default function SubAdminDashboard() {
                    )}
                    <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-2 no-scrollbar">
                       {/* Name - only show if there's no dynamic name field */}
-                      {!dynamicFields.some(f => f.label.toLowerCase().includes('name') || f.id.toLowerCase().includes('name')) && (
+                      {!dynamicFields.some(f => fieldLooksLikeName(f)) && (
                         <div>
                           <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Applicant Name</label>
                           <input required value={addForm.name} onChange={e => setAddForm({...addForm, name: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none" />

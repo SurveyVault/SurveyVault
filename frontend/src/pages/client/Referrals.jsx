@@ -35,8 +35,18 @@ export default function Referrals() {
       txData.sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0));
       setTransactions(txData);
 
-      const refQ = query(collection(db, 'referrals'), where('referrerId', '==', user.uid));
-      const refSnap = await getDocs(refQ);
+      const isOffice = user.role === 'admin' || user.role === 'master_admin';
+      let refSnap;
+      if (isOffice) {
+        try {
+          refSnap = await getDocs(collection(db, 'referrals'));
+        } catch (err) {
+          console.error('Office referral list denied, showing own referrals.', err);
+          refSnap = await getDocs(query(collection(db, 'referrals'), where('referrerId', '==', user.uid)));
+        }
+      } else {
+        refSnap = await getDocs(query(collection(db, 'referrals'), where('referrerId', '==', user.uid)));
+      }
       const refData = refSnap.docs.map(d => ({ id: d.id, ...d.data() }));
       refData.sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0));
       setReferrals(refData);
@@ -137,8 +147,11 @@ export default function Referrals() {
     );
   }
 
+  const didBusiness = (row) => row.status === 'completed' || Number(row.pointsGranted) > 0;
   const totalSignups = referrals.length;
-  const completedReferrals = referrals.filter(r => r.status === 'completed').length;
+  const completedReferrals = referrals.filter(didBusiness).length;
+  const waitingReferrals = totalSignups - completedReferrals;
+  const isOffice = user?.role === 'admin' || user?.role === 'master_admin';
   const totalEarned = transactions.filter(tx => tx.type === 'earned').reduce((sum, tx) => sum + (tx.amount || 0), 0);
 
   return (
@@ -178,8 +191,9 @@ export default function Referrals() {
             <div className="w-10 h-10 bg-blue-100 text-blue-600 rounded-xl flex items-center justify-center mb-3">
               <Users size={20} strokeWidth={2.5} />
             </div>
-            <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-0.5">Total Signups</p>
+            <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-0.5">People referred</p>
             <p className="text-2xl font-black font-sora text-slate-900">{totalSignups}</p>
+            <p className="text-[10px] text-slate-400 mt-1">రిఫర్ చేసిన వారు</p>
           </div>
         </div>
 
@@ -189,8 +203,9 @@ export default function Referrals() {
             <div className="w-10 h-10 bg-emerald-100 text-emerald-600 rounded-xl flex items-center justify-center mb-3">
               <CheckCircle2 size={20} strokeWidth={2.5} />
             </div>
-            <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-0.5">Completed</p>
+            <p className="text-slate-500 text-[10px] font-bold uppercase tracking-widest mb-0.5">Did business</p>
             <p className="text-2xl font-black font-sora text-slate-900">{completedReferrals}</p>
+            <p className="text-[10px] text-slate-400 mt-1">{waitingReferrals} signed up, no payment yet</p>
           </div>
         </div>
 
@@ -332,6 +347,46 @@ export default function Referrals() {
         )}
       </div>
       )}
+
+      {/* Referrals Breakdown */}
+      <div className="bg-white border border-slate-100 rounded-3xl p-6 lg:p-8 shadow-sm">
+        <h2 className="text-xl font-bold font-sora text-slate-900 mb-2">
+          {isOffice ? 'All referrals' : 'People you referred'}
+        </h2>
+        <p className="text-sm text-slate-500 mb-6">
+          {totalSignups} referred. {completedReferrals} did business. {waitingReferrals} have only signed up.
+        </p>
+        {referrals.length === 0 ? (
+          <div className="py-8 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200">
+            <p className="text-sm font-medium text-slate-400">No referrals yet.</p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {referrals.map((row) => {
+              const business = didBusiness(row);
+              return (
+                <div key={row.id} className="flex items-center justify-between gap-3 p-4 border border-slate-100 rounded-2xl bg-slate-50">
+                  <div className="min-w-0">
+                    <p className="font-bold text-slate-900 truncate">{row.refereeName || 'New signup'}</p>
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1">
+                      {isOffice ? `Referrer ${String(row.referrerId || '').slice(-6)}` : 'Your referral'}
+                      {row.invoiceId ? ` · Invoice ${row.invoiceId}` : ''}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className={`inline-block text-[10px] font-black uppercase px-2 py-1 rounded border ${business ? 'bg-emerald-50 text-emerald-700 border-emerald-100' : 'bg-amber-50 text-amber-700 border-amber-100'}`}>
+                      {business ? 'Did business' : 'Signed up only'}
+                    </span>
+                    {business && (
+                      <p className="text-xs font-bold text-slate-700 mt-1">{Number(row.pointsGranted) || 0} pts</p>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       {/* History */}
       <div className="bg-white border border-slate-100 rounded-3xl p-6 lg:p-8 shadow-sm">

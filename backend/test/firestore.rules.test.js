@@ -1,4 +1,4 @@
-'use strict';
+﻿'use strict';
 const { test, before, after } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -325,6 +325,7 @@ test('owner may create their own client profile without WhatsApp consent fields'
   const db = clientDbFor('new-client', '5555555556');
   await assertSucceeds(setDoc(doc(db, 'users', 'new-client'), {
     name: 'New Client',
+    uid: 'new-client',
     phone: '5555555556',
     role: 'client',
     status: 'pending',
@@ -466,6 +467,7 @@ test('owner may migrate an admin-created profile while preserving balances', asy
   const db = clientDbFor('migrated-uid', '5555555599');
   await assertSucceeds(setDoc(doc(db, 'users', 'migrated-uid'), {
     name: 'Temp Client',
+    uid: 'migrated-uid',
     phone: '5555555599',
     role: 'client',
     status: 'new',
@@ -501,7 +503,7 @@ test('owner cannot escalate role or status while migrating an admin-created prof
   }));
 });
 
-// ── Financial / entitlement fields ─────────────────────────────────────────
+// â”€â”€ Financial / entitlement fields â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 test('owner cannot self-inflate points, savings, referral fields or expert access', async () => {
   const db = clientDb();
@@ -518,7 +520,7 @@ test('admin may adjust points and grant expert access', async () => {
   await assertSucceeds(updateDoc(doc(db, 'users', OTHER_CLIENT_ID), { expert_access_granted: true }));
 });
 
-// ── PIN hash location ──────────────────────────────────────────────────────
+// â”€â”€ PIN hash location â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 test('owner cannot overwrite pin_hash on the broadly readable user document', async () => {
   const db = clientDb();
@@ -540,7 +542,7 @@ test('other clients and subadmins cannot read another user credential document',
   await assertFails(getDoc(doc(subAdminDb(), 'users', CLIENT_ID, 'private', 'credentials')));
 });
 
-// ── Referral claim path ────────────────────────────────────────────────────
+// â”€â”€ Referral claim path â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 test('owner of an admin-created profile may claim a referral once', async () => {
   const db = clientDbFor('claim-uid', '5555555563');
@@ -558,7 +560,7 @@ test('owner of a normal profile may not set referredBy', async () => {
   await assertFails(updateDoc(doc(db, 'users', CLIENT_ID), { referredBy: 'FRIEND' }));
 });
 
-// ── auth_users self-write ──────────────────────────────────────────────────
+// â”€â”€ auth_users self-write â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 test('owner may create their own auth_users lookup with matching role/status', async () => {
   const db = clientDbFor('auth-new-uid', '5555555566');
@@ -617,7 +619,7 @@ test('owner cannot change auth_users email or phone through client rules', async
   await assertFails(updateDoc(doc(db, 'auth_users', CLIENT_PHONE), { phone: '5555555599' }));
 });
 
-// ── Wallet ledger ──────────────────────────────────────────────────────────
+// â”€â”€ Wallet ledger â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 test('client cannot forge a wallet transaction', async () => {
   const db = clientDb();
@@ -1149,3 +1151,4 @@ test('subadmin retains createdBy access for staff recipients', async () => {
     read: true,
   }));
 });
+

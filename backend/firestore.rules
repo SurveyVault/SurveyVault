@@ -2,7 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ── Helper functions ──────────────────────────────────────────────────────
+    // ── Core identity helpers ─────────────────────────────────────────────────
 
     function isAuthenticated() {
       return request.auth != null;
@@ -13,33 +13,32 @@ service cloud.firestore {
              (('phone_number' in request.auth.token) && request.auth.token.get('phone_number', '') == '+91' + phoneStr);
     }
 
+    function getUserData(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data;
+    }
+
     function isAdmin() {
       return isAuthenticated() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin';
+        getUserData(request.auth.uid).get('role', '') == 'admin';
     }
 
     function isSubAdmin() {
       return isAuthenticated() &&
         exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'subadmin';
+        getUserData(request.auth.uid).get('role', '') == 'subadmin';
     }
 
     function getSubAdminPhone() {
-      return string(get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('phone', ''));
+      return string(getUserData(request.auth.uid).get('phone', ''));
     }
 
     function isSubAdminAssignedToClient(clientId) {
       return isSubAdmin() && clientId != '' &&
         exists(/databases/$(database)/documents/users/$(clientId)) && (
-        request.auth.uid in getUserData(clientId).get('assigned_subadmins', []) ||
-        ('phone_' + getSubAdminPhone()) in getUserData(clientId).get('assigned_subadmins', [])
-      );
-    }
-
-    function isAssignedSubAdmin(resourceData) {
-      return isSubAdminAssignedToClient(resourceData.get('client_id', '')) ||
-        isSubAdminAssignedToClient(resourceData.get('clientId', ''));
+          request.auth.uid in getUserData(clientId).get('assigned_subadmins', []) ||
+          ('phone_' + getSubAdminPhone()) in getUserData(clientId).get('assigned_subadmins', [])
+        );
     }
 
     function isOwner(userId) {
@@ -65,17 +64,365 @@ service cloud.firestore {
       );
     }
 
+    // ── Profile creation / update helpers ─────────────────────────────────────
+
+    function whatsappConsentFields() {
+      return [
+        'whatsapp_consent',
+        'whatsapp_opted_out',
+        'whatsapp_consent_at',
+        'whatsapp_consent_source',
+        'whatsapp_opt_out_at',
+        'whatsapp_opt_out_source',
+        'whatsapp_opt_out_keyword',
+        'whatsapp_opt_out_message_id',
+        'whatsapp_opt_in_requested_at',
+        'whatsapp_opt_in_request_source',
+        'whatsapp_opt_in_request_keyword',
+        'whatsapp_opt_in_request_message_id',
+        'whatsapp_opt_in_confirmed_at'
+      ];
+    }
+
+    function dataHasNoWhatsappConsentFields(data) {
+      return !data.keys().hasAny(whatsappConsentFields());
+    }
+
+    function hasNoWhatsAppConsentChanges() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(whatsappConsentFields());
+    }
+
+    function ownerProfileCreateFields() {
+      return [
+        'uid','id','client_id','name','name_telugu','phone','email','role','status',
+        'vault_balance','land_details','profile_completed','blocked_at','created_at',
+        'updated_at','applicationDetails','locationDetails','referredBy','referralCode',
+        'hasTriggeredReferralReward','totalPointsBalance','photo_url','onboarding_step',
+        'phone_verified'
+      ];
+    }
+
+    function migrationProfileCreateFields() {
+      return [
+        'uid','id','client_id','name','name_telugu','phone','email','role','status',
+        'vault_balance','wallet_balance','land_details','profile_completed','blocked_at',
+        'deleted_at','created_at','updated_at','applicationDetails','locationDetails',
+        'referredBy','referralCode','hasTriggeredReferralReward','totalPointsBalance',
+        'total_wallet_savings','expert_access_granted','assigned_subadmins',
+        'assigned_experts','file_access_granted','created_by','pending_auth_claim',
+        'phone_verified','onboarding_step','photo_url','dob','dob_mmdd',
+        'whatsapp_consent','whatsapp_opted_out','whatsapp_consent_at',
+        'whatsapp_consent_source','whatsapp_opt_out_at','whatsapp_opt_out_source',
+        'whatsapp_opt_out_keyword','whatsapp_opt_out_message_id',
+        'whatsapp_opt_in_requested_at','whatsapp_opt_in_request_source',
+        'whatsapp_opt_in_request_keyword','whatsapp_opt_in_request_message_id',
+        'whatsapp_opt_in_confirmed_at'
+      ];
+    }
+
+    function isSelfReferral(data) {
+      let referredBy = data.get('referredBy', '');
+      return referredBy != '' && (
+        referredBy == request.auth.uid ||
+        referredBy == data.get('phone', '') ||
+        referredBy == data.get('referralCode', '')
+      );
+    }
+
+    function isOwnerProfileCreate(data) {
+      return data.keys().hasOnly(ownerProfileCreateFields())
+        && data.get('phone', '') != ''
+        && isEmailPhoneMatch(data.get('phone', ''))
+        && data.get('uid', '') == request.auth.uid
+        && (!('id' in data) || data.get('id', '') == request.auth.uid)
+        && data.get('role', '') == 'client'
+        && data.get('status', '') == 'pending'
+        && data.get('vault_balance', 0) == 0
+        && data.get('totalPointsBalance', 0) == 0
+        && data.get('profile_completed', false) == false
+        && data.get('blocked_at', null) == null
+        && data.get('hasTriggeredReferralReward', false) == false
+        && !('wallet_balance' in data)
+        && !('total_wallet_savings' in data)
+        && !('expert_access_granted' in data)
+        && !('assigned_subadmins' in data)
+        && !('created_by' in data)
+        && !('pin_hash' in data)
+        && !('password_hash' in data)
+        && !('auth_uid' in data)
+        && dataHasNoWhatsappConsentFields(data)
+        && !isSelfReferral(data);
+    }
+
+    function migrationTemplatePath(phone) {
+      return /databases/$(database)/documents/users/$( 'phone_' + phone );
+    }
+
+    function migrationTemplateExists(phone) {
+      return exists(migrationTemplatePath(phone));
+    }
+
+    function migrationTemplate(phone) {
+      return get(migrationTemplatePath(phone)).data;
+    }
+
+    function matchesTemplate(data, template, field, fallback) {
+      return data.get(field, fallback) == template.get(field, fallback);
+    }
+
+    function isMigrationProfileCreate(data) {
+      let phone = data.get('phone', '');
+      return phone != ''
+        && isEmailPhoneMatch(phone)
+        && migrationTemplateExists(phone)
+        && isMigrationProfileCreateWithTemplate(data, migrationTemplate(phone));
+    }
+
+    function isMigrationProfileCreateWithTemplate(data, template) {
+      return data.keys().hasOnly(migrationProfileCreateFields())
+        && data.get('uid', '') == request.auth.uid
+        && (!('id' in data) || data.get('id', '') == request.auth.uid)
+        && !('pin_hash' in data)
+        && !('password_hash' in data)
+        && !('auth_uid' in data)
+        && template.get('role', '') in ['client', 'subadmin']
+        && matchesTemplate(data, template, 'role', '')
+        && matchesTemplate(data, template, 'status', '')
+        && matchesTemplate(data, template, 'phone', '')
+        && matchesTemplate(data, template, 'name', '')
+        && matchesTemplate(data, template, 'name_telugu', '')
+        && matchesTemplate(data, template, 'email', '')
+        && matchesTemplate(data, template, 'client_id', '')
+        && matchesTemplate(data, template, 'land_details', {})
+        && matchesTemplate(data, template, 'profile_completed', false)
+        && matchesTemplate(data, template, 'blocked_at', null)
+        && matchesTemplate(data, template, 'deleted_at', null)
+        && matchesTemplate(data, template, 'created_at', null)
+        && matchesTemplate(data, template, 'updated_at', null)
+        && matchesTemplate(data, template, 'applicationDetails', {})
+        && matchesTemplate(data, template, 'locationDetails', {})
+        && matchesTemplate(data, template, 'photo_url', null)
+        && matchesTemplate(data, template, 'dob', null)
+        && matchesTemplate(data, template, 'dob_mmdd', null)
+        && matchesTemplate(data, template, 'onboarding_step', null)
+        && matchesTemplate(data, template, 'phone_verified', false)
+        && matchesTemplate(data, template, 'vault_balance', 0)
+        && matchesTemplate(data, template, 'wallet_balance', 0)
+        && matchesTemplate(data, template, 'totalPointsBalance', 0)
+        && matchesTemplate(data, template, 'total_wallet_savings', 0)
+        && matchesTemplate(data, template, 'expert_access_granted', false)
+        && matchesTemplate(data, template, 'file_access_granted', false)
+        && matchesTemplate(data, template, 'assigned_subadmins', [])
+        && matchesTemplate(data, template, 'assigned_experts', [])
+        && matchesTemplate(data, template, 'created_by', '')
+        && matchesTemplate(data, template, 'referredBy', '')
+        && matchesTemplate(data, template, 'referralCode', '')
+        && matchesTemplate(data, template, 'hasTriggeredReferralReward', false)
+        && matchesTemplate(data, template, 'whatsapp_consent', null)
+        && matchesTemplate(data, template, 'whatsapp_opted_out', null)
+        && matchesTemplate(data, template, 'whatsapp_consent_at', null)
+        && matchesTemplate(data, template, 'whatsapp_consent_source', null)
+        && matchesTemplate(data, template, 'whatsapp_opt_out_at', null)
+        && matchesTemplate(data, template, 'whatsapp_opt_out_source', null)
+        && matchesTemplate(data, template, 'whatsapp_opt_out_keyword', null)
+        && matchesTemplate(data, template, 'whatsapp_opt_out_message_id', null)
+        && matchesTemplate(data, template, 'whatsapp_opt_in_requested_at', null)
+        && matchesTemplate(data, template, 'whatsapp_opt_in_request_source', null)
+        && matchesTemplate(data, template, 'whatsapp_opt_in_request_keyword', null)
+        && matchesTemplate(data, template, 'whatsapp_opt_in_request_message_id', null)
+        && matchesTemplate(data, template, 'whatsapp_opt_in_confirmed_at', null)
+        && data.get('pending_auth_claim', false) == false;
+    }
+
+    function ownerProfileUpdateFields() {
+      return [
+        'name','name_telugu','photo_url','applicationDetails','locationDetails',
+        'land_details','profile_completed','phone_verified','onboarding_step',
+        'blocked_at','created_at','updated_at','client_id','referredBy','pin_hash'
+      ];
+    }
+
+    function isOwnerProfileUpdate(userId) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let referralClaim = resource.data.get('created_by', '') == 'admin'
+        && resource.data.get('referredBy', '') == ''
+        && resource.data.get('hasTriggeredReferralReward', false) == false
+        && changed.hasOnly(['referredBy'])
+        && request.resource.data.get('referredBy', '') != ''
+        && request.resource.data.get('referredBy', '') != request.auth.uid
+        && request.resource.data.get('referredBy', '') != resource.data.get('phone', '');
+      return isOwner(userId)
+        && changed.hasOnly(ownerProfileUpdateFields())
+        && request.resource.data.get('role', '') == resource.data.get('role', '')
+        && request.resource.data.get('status', '') == resource.data.get('status', '')
+        && request.resource.data.get('phone', '') == resource.data.get('phone', '')
+        && request.resource.data.get('email', '') == resource.data.get('email', '')
+        && request.resource.data.get('uid', '') == resource.data.get('uid', '')
+        && request.resource.data.get('created_by', '') == resource.data.get('created_by', '')
+        && request.resource.data.get('pending_auth_claim', false) == resource.data.get('pending_auth_claim', false)
+        && request.resource.data.get('vault_balance', 0) == resource.data.get('vault_balance', 0)
+        && request.resource.data.get('wallet_balance', 0) == resource.data.get('wallet_balance', 0)
+        && request.resource.data.get('total_wallet_savings', 0) == resource.data.get('total_wallet_savings', 0)
+        && request.resource.data.get('totalPointsBalance', 0) == resource.data.get('totalPointsBalance', 0)
+        && request.resource.data.get('expert_access_granted', false) == resource.data.get('expert_access_granted', false)
+        && request.resource.data.get('file_access_granted', false) == resource.data.get('file_access_granted', false)
+        && request.resource.data.get('assigned_subadmins', []) == resource.data.get('assigned_subadmins', [])
+        && request.resource.data.get('assigned_experts', []) == resource.data.get('assigned_experts', [])
+        && request.resource.data.get('referralCode', '') == resource.data.get('referralCode', '')
+        && request.resource.data.get('hasTriggeredReferralReward', false) == resource.data.get('hasTriggeredReferralReward', false)
+        && (!('client_id' in changed) || resource.data.get('client_id', '') == '' ||
+            request.resource.data.get('client_id', '') == resource.data.get('client_id', ''))
+        && (!('pin_hash' in changed) || !('pin_hash' in request.resource.data))
+        && hasNoWhatsAppConsentChanges()
+        && (referralClaim || !('referredBy' in changed));
+    }
+
+    function isAdminUserUpdate(userId) {
+      let allowed = [
+        'name','name_telugu','photo_url','profile_completed','applicationDetails',
+        'locationDetails','land_details','dob','dob_mmdd','phone_verified',
+        'onboarding_step','created_at','updated_at',
+        'status','blocked_at','deleted_at','role','assigned_subadmins','assigned_experts',
+        'whatsapp_consent','whatsapp_opted_out','whatsapp_consent_at','whatsapp_consent_source',
+        'whatsapp_opt_out_at','whatsapp_opt_out_source','whatsapp_opt_out_keyword',
+        'whatsapp_opt_out_message_id','whatsapp_opt_in_requested_at',
+        'whatsapp_opt_in_request_source','whatsapp_opt_in_request_keyword',
+        'whatsapp_opt_in_request_message_id','whatsapp_opt_in_confirmed_at',
+        'totalPointsBalance','total_wallet_savings','expert_access_granted',
+        'file_access_granted','vault_balance','wallet_balance',
+        'referralCode','referredBy','hasTriggeredReferralReward'
+      ];
+      return isAdmin()
+        && request.auth.uid != userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(allowed)
+        && (!('role' in request.resource.data) ||
+            request.resource.data.get('role', '') in ['client', 'subadmin', 'admin']);
+    }
+
+    // ── Login lookup helpers ───────────────────────────────────────────────────
+
+    function isOwnAuthUserCreate(phone) {
+      let d = request.resource.data;
+      return isAuthenticated()
+        && isEmailPhoneMatch(phone)
+        && d.keys().hasOnly(['phone', 'email', 'uid', 'has_pin', 'role', 'status'])
+        && d.get('phone', '') == phone
+        && d.get('uid', '') == request.auth.uid
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && d.get('role', '') == getUserData(request.auth.uid).get('role', '')
+        && d.get('status', '') == getUserData(request.auth.uid).get('status', '');
+    }
+
+    function isOwnAuthUserUpdate(phone) {
+      return isAuthenticated()
+        && isEmailPhoneMatch(phone)
+        && resource.data.get('uid', '') == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['has_pin', 'uid'])
+        && request.resource.data.get('uid', '') == request.auth.uid;
+    }
+
+    // ── File helpers ──────────────────────────────────────────────────────────
+
+    function fileCreateFields() {
+      return [
+        'client_id','request_id','category','url','file_name','file_type','mime_type',
+        'size','timestamp','storage_path','uploaded_by','uploadedBy','uploaded_by_uid',
+        'uploaded_by_name','version_number','visibility','status','created_at',
+        'updated_at','approved_at','approved_by','rejected_at','rejected_by',
+        'rejection_reason'
+      ];
+    }
+
+    function isValidFileCreate(data) {
+      return data.keys().hasOnly(fileCreateFields())
+        && data.get('client_id', '') != ''
+        && data.get('category', '') is string
+        && data.get('url', '') is string;
+    }
+
+    function isClientFileCreate(data) {
+      return !isAdmin() && !isSubAdmin()
+        && (data.get('client_id', '') == request.auth.uid || isMigrationIdMatch(data.get('client_id', '')))
+        && data.get('uploaded_by', '') == 'client'
+        && (!('uploadedBy' in data) || data.get('uploadedBy', '') == 'client')
+        && data.get('uploaded_by_uid', '') == request.auth.uid
+        && data.get('status', 'approved') == 'approved';
+    }
+
+    function isSubAdminFileCreate(data) {
+      return isSubAdminAssignedToClient(data.get('client_id', ''))
+        && data.get('uploaded_by', '') == 'subadmin'
+        && (!('uploadedBy' in data) || data.get('uploadedBy', '') == 'subadmin')
+        && data.get('uploaded_by_uid', '') == request.auth.uid
+        && data.get('status', '') == 'pending_approval';
+    }
+
+    function isAdminFileCreate(data) {
+      return isAdmin()
+        && data.get('uploaded_by', '') == 'admin'
+        && data.get('uploadedBy', '') == 'admin'
+        && data.get('uploaded_by_uid', '') == request.auth.uid
+        && data.get('status', '') == 'approved';
+    }
+
+    function isSubAdminFileUpdate() {
+      return isSubAdminAssignedToClient(resource.data.get('client_id', ''))
+        && request.resource.data.get('client_id', '') == resource.data.get('client_id', '')
+        && (!('status' in request.resource.data) || request.resource.data.get('status', '') in ['rejected', 'approved'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status','rejection_reason','rejected_reason','rejection_note',
+          'reviewed_at','reviewed_by','updated_at'
+        ]);
+    }
+
+    function canClientDeleteFile(data) {
+      return isDataOwner(data) && (
+        data.get('uploaded_by', '') == 'client' || data.get('uploadedBy', '') == 'client'
+      );
+    }
+
+    function canAssignedSubAdminDeleteFile(data) {
+      return isSubAdminAssignedToClient(data.get('client_id', ''));
+    }
+
+    // ── Service request / notification helpers ────────────────────────────────
+
+    function isCustomerRequestFieldUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'client_name','clientName','phone','service_type','serviceType','subservice',
+        'message','applicationDetails','locationDetails','attachments','updated_at'
+      ]);
+    }
+
+    function isSubAdminServiceRequestUpdate() {
+      return isSubAdminAssignedToClient(resource.data.get('client_id', ''))
+        && isSubAdminAssignedToClient(request.resource.data.get('client_id', ''))
+        && request.resource.data.get('client_id', '') == resource.data.get('client_id', '')
+        && request.resource.data.get('clientId', '') == resource.data.get('clientId', '')
+        && request.resource.data.get('assigned_subadmin_id', '') == resource.data.get('assigned_subadmin_id', '')
+        && request.resource.data.get('assigned_to', '') == resource.data.get('assigned_to', '')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status','admin_notes','expected_completion_date','updated_at'
+        ]);
+    }
+
+    function isValidCustomerServiceRequestCreate() {
+      let d = request.resource.data;
+      return isDataOwner(d)
+        && d.get('status', '') in ['pending', 'pending_payment']
+        && d.get('token_paid', false) == false
+        && d.get('file_access_granted', false) == false
+        && d.get('assigned_subadmin_id', '') == ''
+        && d.get('assigned_to', '') == ''
+        && !('admin_notes' in d)
+        && !('expected_completion_date' in d);
+    }
+
     function isNotificationOwner(data) {
       return isAuthenticated() && (
         request.auth.uid == data.get('userId', '') ||
         request.auth.uid == data.get('user_id', '')
       );
-    }
-
-    function canAccessNotification(data) {
-      return isAdmin() || isNotificationOwner(data) ||
-        (isSubAdmin() && request.auth.uid == data.get('createdBy', '') &&
-          canSubAdminAccessNotificationRecipient(data));
     }
 
     function isStaffUser(userId) {
@@ -98,8 +445,24 @@ service cloud.firestore {
       return isStaffNotificationRecipient(data) || isAssignedNotificationRecipientClient(data);
     }
 
+    function canAccessNotification(data) {
+      return isAdmin() || isNotificationOwner(data) ||
+        (isSubAdmin() && request.auth.uid == data.get('createdBy', '') &&
+          canSubAdminAccessNotificationRecipient(data));
+    }
+
     function isNotificationRecipientUnchanged() {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['userId', 'user_id']);
+    }
+
+    function isNotificationContentUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'title','message','type','link','read','is_read','updated_at'
+      ]);
+    }
+
+    function isNotificationReadUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'is_read']);
     }
 
     function canDeleteNotification(data) {
@@ -108,69 +471,37 @@ service cloud.firestore {
           canSubAdminAccessNotificationRecipient(data));
     }
 
-    function isNotificationContentUpdate() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-        'title', 'message', 'type', 'link', 'read', 'is_read', 'updated_at'
-      ]);
+    // ── Entitlement / settings / audit helpers ────────────────────────────────
+
+    function hasCallExpertAccess() {
+      return isAdmin() || isSubAdmin() || (isAuthenticated() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getUserData(request.auth.uid).get('expert_access_granted', false) == true);
     }
 
-    function isNotificationReadUpdate() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read', 'is_read']);
+    function isSubscriptionOwner() {
+      return isAuthenticated() && resource.data.get('client_id', '') == request.auth.uid;
     }
 
-    function getUserData(userId) {
-      return get(/databases/$(database)/documents/users/$(userId)).data;
+    function canClientUpdateSubscription() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return isSubscriptionOwner()
+        && request.resource.data.get('client_id', '') == resource.data.get('client_id', '')
+        && request.resource.data.get('amount', 0) == resource.data.get('amount', 0)
+        && request.resource.data.get('package_id', '') == resource.data.get('package_id', '')
+        && request.resource.data.get('billing_cycle', '') == resource.data.get('billing_cycle', '')
+        && (request.resource.data.get('status', '') == resource.data.get('status', '') ||
+            request.resource.data.get('status', '') == 'cancelled');
     }
 
-    // ID of the temporary profile an admin creates for a phone number before the
-    // user's real Firebase Auth account exists (e.g. "phone_9876543210").
-    function tempProfileId() {
-      return 'phone_' + request.resource.data.get('phone', '');
-    }
-
-    function tempProfileExists() {
-      return exists(/databases/$(database)/documents/users/$(tempProfileId()));
-    }
-
-    function tempProfile() {
-      return get(/databases/$(database)/documents/users/$(tempProfileId())).data;
-    }
-
-    function whatsappConsentFields() {
-      return [
-        'whatsapp_consent',
-        'whatsapp_opted_out',
-        'whatsapp_consent_at',
-        'whatsapp_consent_source',
-        'whatsapp_opt_out_at',
-        'whatsapp_opt_out_source',
-        'whatsapp_opt_out_keyword',
-        'whatsapp_opt_out_message_id',
-        'whatsapp_opt_in_requested_at',
-        'whatsapp_opt_in_request_source',
-        'whatsapp_opt_in_request_keyword',
-        'whatsapp_opt_in_request_message_id',
-        'whatsapp_opt_in_confirmed_at'
-      ];
-    }
-
-    function hasNoWhatsAppConsentFields() {
-      return !request.resource.data.keys().hasAny(whatsappConsentFields());
-    }
-
-    function hasNoWhatsAppConsentChanges() {
-      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(whatsappConsentFields());
+    function canClientDeleteSubscription() {
+      return isSubscriptionOwner() && resource.data.get('status', '') == 'pending_payment';
     }
 
     function isPublicSetting(settingId) {
       return settingId in [
-        'subscriptions',
-        'service_request_form',
-        'service_categories',
-        'payment',
-        'request_statuses',
-        'referrals',
-        'globalUpdates'
+        'subscriptions','service_request_form','service_categories','payment',
+        'request_statuses','referrals','globalUpdates'
       ];
     }
 
@@ -178,134 +509,49 @@ service cloud.firestore {
       return settingId == 'wallet';
     }
 
-    function isCustomerRequestFieldUpdate() {
-      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-        'client_name',
-        'clientName',
-        'phone',
-        'service_type',
-        'serviceType',
-        'subservice',
-        'message',
-        'applicationDetails',
-        'locationDetails',
-        'attachments',
-        'updated_at'
-      ]);
-    }
-
-    function fileCreateFields() {
+    function activityLogFields() {
       return [
-        'client_id',
-        'request_id',
-        'category',
-        'url',
-        'file_name',
-        'file_type',
-        'mime_type',
-        'size',
-        'timestamp',
-        'storage_path',
-        'uploaded_by',
-        'uploadedBy',
-        'uploaded_by_uid',
-        'uploaded_by_name',
-        'version_number',
-        'visibility',
-        'status'
+        'user_id','client_id','clientId','userId','uid','action','details',
+        'description','metadata','created_at','updated_at','timestamp','admin_uid'
       ];
     }
 
-    function isValidFileCreate(data) {
-      return data.keys().hasOnly(fileCreateFields()) &&
-        data.get('client_id', '') != '' &&
-        data.get('category', '') is string;
+    function hasActivityLogOwner(data) {
+      return data.get('user_id', '') != '' || data.get('client_id', '') != '' ||
+        data.get('clientId', '') != '' || data.get('userId', '') != '' ||
+        data.get('uid', '') != '';
     }
 
-    function isClientFileCreate(data) {
-      return !isAdmin() && !isSubAdmin() &&
-        (data.get('client_id', '') == request.auth.uid || isMigrationIdMatch(data.get('client_id', ''))) &&
-        data.get('uploaded_by', '') == 'client' &&
-        (!('uploadedBy' in data) || data.get('uploadedBy', '') == 'client') &&
-        data.get('status', '') in ['approved'] &&
-        data.get('uploaded_by_uid', '') == request.auth.uid;
+    function isActivityLogOwner(data) {
+      return isAuthenticated() && (
+        request.auth.uid == data.get('user_id', '') ||
+        request.auth.uid == data.get('client_id', '') ||
+        request.auth.uid == data.get('clientId', '') ||
+        request.auth.uid == data.get('userId', '') ||
+        request.auth.uid == data.get('uid', '') ||
+        isMigrationIdMatch(data.get('user_id', '')) ||
+        isMigrationIdMatch(data.get('client_id', '')) ||
+        isMigrationIdMatch(data.get('clientId', '')) ||
+        isMigrationIdMatch(data.get('userId', '')) ||
+        isMigrationIdMatch(data.get('uid', ''))
+      );
     }
 
-    function isSubAdminFileCreate(data) {
-      return isSubAdminAssignedToClient(data.get('client_id', '')) &&
-        data.get('uploaded_by', '') == 'subadmin' &&
-        (!('uploadedBy' in data) || data.get('uploadedBy', '') == 'subadmin') &&
-        data.get('status', '') in ['pending_approval'] &&
-        data.get('uploaded_by_uid', '') == request.auth.uid;
+    function isValidActivityLogCreate() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(activityLogFields())
+        && d.get('action', '') is string
+        && hasActivityLogOwner(d)
+        && (isAdmin() || isActivityLogOwner(d));
     }
 
-    function isAdminFileCreate(data) {
-      return isAdmin() &&
-        data.get('uploaded_by', '') == 'admin' &&
-        data.get('uploadedBy', '') == 'admin' &&
-        data.get('status', '') in ['approved'];
-    }
-
-    function isSubAdminFileUpdate() {
-      return isSubAdmin() &&
-        isSubAdminAssignedToClient(resource.data.get('client_id', '')) &&
-        request.resource.data.get('client_id', '') == resource.data.get('client_id', '') &&
-        (!('status' in request.resource.data) || request.resource.data.get('status', '') in ['rejected', 'approved']) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status',
-          'updated_at',
-          'rejection_reason',
-          'rejected_reason',
-          'rejection_note',
-          'reviewed_at',
-          'reviewed_by'
-        ]);
-    }
-
-    function isSubAdminServiceRequestUpdate() {
-      return isSubAdmin() &&
-        isSubAdminAssignedToClient(resource.data.get('client_id', '')) &&
-        isSubAdminAssignedToClient(request.resource.data.get('client_id', '')) &&
-        request.resource.data.get('client_id', '') == resource.data.get('client_id', '') &&
-        request.resource.data.get('clientId', '') == resource.data.get('clientId', '') &&
-        request.resource.data.get('assigned_subadmin_id', '') == resource.data.get('assigned_subadmin_id', '') &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'status',
-          'admin_notes',
-          'expected_completion_date',
-          'updated_at'
-        ]);
-    }
-
-    // ── Auth Users (Login Lookup) ─────────────────────────────────────────────
-    // This collection is a pre-authentication lookup table (resolve email → phone,
-    // check account status) so it must remain readable before login. It therefore
-    // intentionally stores NO credential material: the PIN hash lives only in the
-    // owner-only /users/{uid}/private subcollection. Only a boolean `has_pin` flag
-    // is kept here so the client can tell whether PIN setup is still required.
-    //
-    // Clients may create/update only their own lookup row and may never change
-    // authorization fields (role/status). On create the role/status must exactly
-    // match the authoritative /users profile, which stops self-approval and
-    // self-promotion through the pre-login status gate.
+    // ── Auth Users (pre-login lookup) ─────────────────────────────────────────
+    // Publicly readable by design so users can resolve identifier → phone before
+    // login. It must contain no credential material, only a `has_pin` boolean.
     match /auth_users/{phone} {
       allow read: if true;
-      allow create: if isAdmin() || (
-        isAuthenticated() &&
-        isEmailPhoneMatch(phone) &&
-        request.resource.data.get('phone', '') == phone &&
-        request.resource.data.get('uid', '') == request.auth.uid &&
-        request.resource.data.keys().hasOnly(['phone', 'email', 'uid', 'has_pin', 'role', 'status']) &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        request.resource.data.get('role', '') == getUserData(request.auth.uid).get('role', '') &&
-        request.resource.data.get('status', '') == getUserData(request.auth.uid).get('status', '')
-      );
-      allow update: if isAdmin() || (
-        isAuthenticated() &&
-        isEmailPhoneMatch(phone) &&
-        request.resource.data.get('uid', '') == request.auth.uid &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['has_pin', 'uid'])
-      );
+      allow create: if isAdmin() || isOwnAuthUserCreate(phone);
+      allow update: if isAdmin() || isOwnAuthUserUpdate(phone);
       allow delete: if isAdmin() || (isAuthenticated() && isEmailPhoneMatch(phone));
     }
 
@@ -314,84 +560,26 @@ service cloud.firestore {
       allow read: if isOwner(userId) || isAdmin() || isSubAdmin() ||
                     (resource != null && resource.data.get('role', '') == 'admin') ||
                     (isAuthenticated() && resource != null && isEmailPhoneMatch(resource.data.get('phone', ''))) ||
-                    (isAuthenticated() && (
+                    (isAuthenticated() && resource != null && (
                        request.auth.uid in resource.data.get('assigned_subadmins', []) ||
-                       (('phone_number' in request.auth.token) && ('phone_' + request.auth.token.get('phone_number', '').replace('+91', '')) in resource.data.get('assigned_subadmins', []))
+                       (('phone_number' in request.auth.token) &&
+                        ('phone_' + request.auth.token.get('phone_number', '').replace('+91', '')) in resource.data.get('assigned_subadmins', []))
                     ));
 
       allow create: if isAdmin() || (
-                      isOwner(userId) && 
-                      isEmailPhoneMatch(request.resource.data.get('phone', '')) &&
-                      request.resource.data.keys().hasAll(['phone', 'name']) &&
-                      request.resource.data.get('phone', '') != '' &&
-                      request.resource.data.get('role', '') == 'client' &&
-                      !request.resource.data.get('expert_access_granted', false) &&
-                      !request.resource.data.get('hasTriggeredReferralReward', false) &&
-                      request.resource.data.get('created_by', '') != 'admin' &&
-                      hasNoWhatsAppConsentFields() &&
-                      (
-                        // Case 1: Fresh signup
-                        (
-                          request.resource.data.get('status', '') == 'pending' &&
-                          request.resource.data.get('vault_balance', 0) == 0 &&
-                          request.resource.data.get('totalPointsBalance', 0) == 0
-                        ) ||
-                        // Case 2: Migration / recovery of an admin-created profile.
-                        // Only permitted when the matching temporary profile exists
-                        // for this phone, and the carried-over role, status and
-                        // balances must exactly match that source profile (prevents
-                        // balance inflation and role/status escalation).
-                        (
-                          tempProfileExists() &&
-                          request.resource.data.get('role', '') == tempProfile().get('role', '') &&
-                          request.resource.data.get('status', '') == tempProfile().get('status', '') &&
-                          request.resource.data.get('vault_balance', 0) == tempProfile().get('vault_balance', 0) &&
-                          request.resource.data.get('wallet_balance', 0) == tempProfile().get('wallet_balance', 0) &&
-                          request.resource.data.get('totalPointsBalance', 0) == tempProfile().get('totalPointsBalance', 0)
-                        )
+                      isOwner(userId) && (
+                        isOwnerProfileCreate(request.resource.data) ||
+                        isMigrationProfileCreate(request.resource.data)
                       )
                     );
 
-      allow update: if isAdmin() ||
-                      (isOwner(userId) && 
-                        request.resource.data.get('role', '') == resource.data.get('role', '') && 
-                        request.resource.data.get('status', '') == resource.data.get('status', '') && 
-                         request.resource.data.get('phone', '') == resource.data.get('phone', '') &&
-                         request.resource.data.get('email', '') == resource.data.get('email', '') &&
+      allow update: if isAdminUserUpdate(userId) || isOwnerProfileUpdate(userId);
 
-                        request.resource.data.get('vault_balance', 0) == resource.data.get('vault_balance', 0) && 
-                        request.resource.data.get('wallet_balance', 0) == resource.data.get('wallet_balance', 0) && 
-                        request.resource.data.get('total_wallet_savings', 0) == resource.data.get('total_wallet_savings', 0) &&
-                        request.resource.data.get('totalPointsBalance', 0) == resource.data.get('totalPointsBalance', 0) &&
-                        request.resource.data.get('expert_access_granted', false) == resource.data.get('expert_access_granted', false) &&
-                        request.resource.data.get('assigned_subadmins', []) == resource.data.get('assigned_subadmins', []) &&
-                        request.resource.data.get('referralCode', '') == resource.data.get('referralCode', '') &&
-                        request.resource.data.get('hasTriggeredReferralReward', false) == resource.data.get('hasTriggeredReferralReward', false) &&
-                        // `referredBy` may only be claimed once, for an admin-created
-                        // profile, and never by referencing the owner's own phone or
-                        // referral code (blocks self-referral).
-                        (
-                          request.resource.data.get('referredBy', '') == resource.data.get('referredBy', '') ||
-                          (
-                            resource.data.get('created_by', '') == 'admin' &&
-                            resource.data.get('referredBy', '') == '' &&
-                            request.resource.data.get('referredBy', '') != '' &&
-                            request.resource.data.get('referredBy', '') != resource.data.get('phone', '') &&
-                            request.resource.data.get('referredBy', '') != resource.data.get('referralCode', '')
-                          )
-                        ) &&
-                        // The legacy PIN hash may be removed during cleanup but must
-                        // never be (re)written by the owner; the credential now lives
-                        // in /users/{uid}/private/credentials.
-                        (!('pin_hash' in request.resource.data) || request.resource.data.get('pin_hash', '') == resource.data.get('pin_hash', '')) &&
-                        hasNoWhatsAppConsentChanges()
-                      );
-                       
-      allow delete: if isAdmin() || (isAuthenticated() && resource != null && isEmailPhoneMatch(resource.data.get('phone', '')));
+      allow delete: if isAdmin() ||
+                    (isAuthenticated() && resource != null && isEmailPhoneMatch(resource.data.get('phone', '')));
 
-      // Owner-only credential store (e.g. the PIN hash). Admins and subadmins
-      // intentionally have no client-side access; trusted Cloud Functions use the
-      // Admin SDK, which bypasses these rules.
+      // Owner-only credential store. Trusted Cloud Functions use the Admin SDK
+      // and bypass these rules.
       match /private/{docId} {
         allow read, write: if isOwner(userId);
       }
@@ -399,40 +587,33 @@ service cloud.firestore {
 
     // ── Files ─────────────────────────────────────────────────────────────────
     match /files/{fileId} {
-      allow read: if isAdmin() || isSubAdmin() || (isAuthenticated() && isDataOwner(resource.data) && resource.data.get('visibility', 'client_visible') != 'admin_only');
+      allow read: if isAdmin() || isSubAdmin() ||
+        (isAuthenticated() && isDataOwner(resource.data) && resource.data.get('visibility', 'client_visible') != 'admin_only');
 
-      allow create: if isAuthenticated() &&
-        isValidFileCreate(request.resource.data) && (
-          isAdminFileCreate(request.resource.data) ||
-          isSubAdminFileCreate(request.resource.data) ||
-          isClientFileCreate(request.resource.data)
-        );
+      allow create: if isAuthenticated()
+        && isValidFileCreate(request.resource.data)
+        && (isAdminFileCreate(request.resource.data) ||
+            isSubAdminFileCreate(request.resource.data) ||
+            isClientFileCreate(request.resource.data));
 
       allow update: if isAdmin() || isSubAdminFileUpdate();
 
-      allow delete: if isAdmin() || 
-        isSubAdmin() ||
-        (isDataOwner(resource.data) && (
-          resource.data.get('uploaded_by', '') == 'client' ||
-          resource.data.get('uploadedBy', '')  == 'client'
-        ));
+      allow delete: if isAdmin() || canAssignedSubAdminDeleteFile(resource.data) || canClientDeleteFile(resource.data);
     }
 
     // ── Invoices ──────────────────────────────────────────────────────────────
+    // Amounts and ownership are authoritative. Clients use server-side callables
+    // for invoice creation; direct client writes are never permitted.
     match /invoices/{invoiceId} {
       allow read:   if isAdmin() || isDataOwner(resource.data);
-      // Invoice amounts and ownership are authoritative. Only admins may create
-      // or edit them from the client; clients use server-side callables for
-      // token/subscription invoices.
       allow create: if isAdmin();
       allow update: if isAdmin();
       allow delete: if isAdmin();
     }
 
-    // ── Wallet Transactions ────────────────────────────────────────────────────
-    // The ledger is authoritative. Only admins (Add Funds via the admin UI) and
-    // trusted Cloud Functions (Admin SDK, which bypasses rules) may append to it;
-    // clients can read their own rows but must never be able to forge a credit.
+    // ── Wallet Transactions ───────────────────────────────────────────────────
+    // The ledger is authoritative. Clients may read their rows but never append
+    // or edit a credit; trusted functions use the Admin SDK.
     match /wallet_transactions/{txId} {
       allow read:   if isAdmin() || isDataOwner(resource.data);
       allow create: if isAdmin();
@@ -441,26 +622,24 @@ service cloud.firestore {
 
     // ── Service Requests ──────────────────────────────────────────────────────
     match /service_requests/{requestId} {
-      allow read:   if isAdmin() || isDataOwner(resource.data) || isAssignedSubAdmin(resource.data);
-      allow create: if isAdmin() || isSubAdminAssignedToClient(request.resource.data.get('client_id', '')) ||
-                      (isDataOwner(request.resource.data) &&
-                        request.resource.data.get('status', '') in ['pending', 'pending_payment'] &&
-                        !request.resource.data.get('token_paid', false) &&
-                        !request.resource.data.get('file_access_granted', false) &&
-                        !('admin_notes' in request.resource.data) &&
-                        !('expected_completion_date' in request.resource.data) &&
-                        !('assigned_subadmin_id' in request.resource.data)
-                      );
-      allow update: if isAdmin() || 
+      allow read:   if isAdmin() ||
+                      isSubAdminAssignedToClient(resource.data.get('client_id', '')) ||
+                      isDataOwner(resource.data);
+
+      allow create: if isAdmin() ||
+                      isSubAdminAssignedToClient(request.resource.data.get('client_id', '')) ||
+                      isValidCustomerServiceRequestCreate();
+
+      allow update: if isAdmin() ||
                       isSubAdminServiceRequestUpdate() ||
-                      (isDataOwner(resource.data) && 
+                      (isDataOwner(resource.data) &&
                         request.resource.data.get('client_id', '') == resource.data.get('client_id', '') &&
                         request.resource.data.get('clientId', '') == resource.data.get('clientId', '') &&
                         request.resource.data.get('assigned_subadmin_id', '') == resource.data.get('assigned_subadmin_id', '') &&
-                        isCustomerRequestFieldUpdate()
-                      );
+                        isCustomerRequestFieldUpdate());
+
       allow delete: if isAdmin() || isSubAdminAssignedToClient(resource.data.get('client_id', ''));
-      
+
       match /internal_messages/{messageId} {
         allow read, write: if isAdmin() || isSubAdmin();
       }
@@ -469,13 +648,11 @@ service cloud.firestore {
     // ── Notifications ─────────────────────────────────────────────────────────
     match /notifications/{notifId} {
       allow read: if canAccessNotification(resource.data);
-
       allow update: if isNotificationRecipientUnchanged() && (
         (isAdmin() && isNotificationContentUpdate()) ||
         (canAccessNotification(resource.data) && isNotificationReadUpdate())
       );
-
-      allow create: if false;
+      allow create: if false; // server-side / Admin SDK only
       allow delete: if canDeleteNotification(resource.data);
     }
 
@@ -491,13 +668,9 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
     match /call_experts/{expertId} {
-      // Expert contact details are an entitlement, granted by the backend after
-      // a trusted call-experts invoice is fully paid.
-      allow read: if isAdmin() || isSubAdmin() || (
-        isAuthenticated() &&
-        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-        getUserData(request.auth.uid).get('expert_access_granted', false) == true
-      );
+      // Expert contact details are an entitlement granted only after a trusted
+      // call-experts invoice is paid. Staff are allowed for management views.
+      allow read: if hasCallExpertAccess();
       allow write: if isAdmin();
     }
 
@@ -509,26 +682,17 @@ service cloud.firestore {
 
     // ── Subscriptions ─────────────────────────────────────────────────────────
     match /subscriptions/{subId} {
-      allow read: if isAdmin() || isSubAdmin() || (isAuthenticated() && resource.data.client_id == request.auth.uid);
-      allow create: if isAdmin() || (isAuthenticated() && request.resource.data.client_id == request.auth.uid);
-      allow update: if isAdmin() || (
-        isAuthenticated() &&
-        resource.data.client_id == request.auth.uid &&
-        request.resource.data.get('client_id', '') == resource.data.get('client_id', '') &&
-        request.resource.data.get('amount', 0) == resource.data.get('amount', 0) &&
-        request.resource.data.get('package_id', '') == resource.data.get('package_id', '') &&
-        request.resource.data.get('billing_cycle', '') == resource.data.get('billing_cycle', '') &&
-        (
-          request.resource.data.get('status', '') == resource.data.get('status', '') ||
-          request.resource.data.get('status', '') == 'cancelled'
-        )
-      );
-      allow delete: if isAdmin() || (isAuthenticated() && resource.data.client_id == request.auth.uid);
-      
+      allow read: if isAdmin() || isSubAdmin() ||
+        (isAuthenticated() && resource.data.get('client_id', '') == request.auth.uid);
+      allow create: if isAdmin() ||
+        (isAuthenticated() && request.resource.data.get('client_id', '') == request.auth.uid);
+      allow update: if isAdmin() || canClientUpdateSubscription();
+      allow delete: if isAdmin() || canClientDeleteSubscription();
+
       match /messages/{messageId} {
         allow read, write: if isAdmin() || isSubAdmin() || (
-          isAuthenticated() && 
-          get(/databases/$(database)/documents/subscriptions/$(subId)).data.client_id == request.auth.uid
+          isAuthenticated() &&
+          get(/databases/$(database)/documents/subscriptions/$(subId)).data.get('client_id', '') == request.auth.uid
         );
       }
     }
@@ -566,8 +730,8 @@ service cloud.firestore {
 
     // ── Activity Logs ─────────────────────────────────────────────────────────
     match /activity_logs/{logId} {
-      allow read:   if isAdmin() || isDataOwner(resource.data);
-      allow create: if isAuthenticated() || isAdmin();
+      allow read:   if isAdmin() || isActivityLogOwner(resource.data);
+      allow create: if isValidActivityLogCreate();
       allow update, delete: if isAdmin();
     }
 
@@ -578,114 +742,82 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // ── Payment Orders ────────────────────────────────────────────────────────
-    // Server-authoritative payment records. No client-side access at all; the
-    // Admin SDK (Cloud Functions) bypasses rules.
+    // ── Server-authoritative payment records ──────────────────────────────────
     match /payment_orders/{orderId} {
       allow read, write: if false;
     }
 
     // ── Referrals ─────────────────────────────────────────────────────────────
     match /referrals/{referralId} {
-      allow read: if isAdmin() || (isAuthenticated() && (resource.data.referrerId == request.auth.uid || resource.data.refereeId == request.auth.uid));
+      allow read: if isAdmin() || (isAuthenticated() &&
+        (resource.data.get('referrerId', '') == request.auth.uid ||
+         resource.data.get('refereeId', '') == request.auth.uid));
       allow write: if isAdmin();
     }
 
-    // ── Referral Rewards ──────────────────────────────────────────────────────
     match /referral_rewards/{rewardId} {
       allow read: if isAdmin();
       allow write: if false;
     }
 
-    // ── Point Transactions ────────────────────────────────────────────────────
+    // ── Point Transactions / Gift Requests / Mail ───────────────────────────
     match /point_transactions/{txId} {
       allow read: if isAdmin() || isDataOwner(resource.data);
       allow write: if isAdmin();
     }
-    
-    // ── Gift Requests ─────────────────────────────────────────────────────────
     match /gift_requests/{reqId} {
       allow read: if isAdmin() || isDataOwner(resource.data);
       allow write: if isAdmin();
     }
-
-    // ── Mail (Emails) ─────────────────────────────────────────────────────────
     match /mail/{mailId} {
       allow read: if isAdmin();
       allow create: if isAdmin();
       allow update, delete: if false;
     }
 
-    // ── WhatsApp Audit Log ────────────────────────────────────────────────────
-    // Written exclusively by the sendWhatsAppMessage Cloud Function (Admin SDK).
-    // Clients must never be able to write or delete these records.
+    // ── WhatsApp server-managed collections ──────────────────────────────────
+    // All writes are performed by Cloud Functions with the Admin SDK, which
+    // bypasses rules. Client and admin-client writes are denied.
     match /whatsapp_send_log/{logId} {
       allow read: if isAdmin();
       allow write: if false;
     }
-
-    // ── WhatsApp Idempotency Store ────────────────────────────────────────────
-    // Managed entirely by Cloud Functions. No client access.
     match /whatsapp_idempotency/{key} {
       allow read, write: if false;
     }
-
-    // ── WhatsApp Templates ────────────────────────────────────────────────────
-    // Created and managed by Cloud Functions (Admin SDK). Admin read only.
     match /wa_templates/{templateId} {
       allow read: if isAdmin();
       allow write: if false;
     }
-
-    // ── WhatsApp Campaigns ────────────────────────────────────────────────────
-    // Created and executed by Cloud Functions (Admin SDK). Admin read only.
     match /wa_campaigns/{campaignId} {
       allow read: if isAdmin();
       allow write: if false;
-
       match /wa_campaign_recipients/{recipientId} {
         allow read: if isAdmin();
         allow write: if false;
       }
     }
-
-    // ── WhatsApp Festival Events ──────────────────────────────────────────────
-    // Created and managed by Cloud Functions (Admin SDK). Admin read only.
     match /wa_festival_events/{eventId} {
       allow read: if isAdmin();
       allow write: if false;
     }
-
-    // ── WhatsApp Conversation Windows ─────────────────────────────────────────
-    // Tracks the last inbound message time for the 24-hour service window.
-    // Written only by the webhook Cloud Function.
     match /whatsapp_conversations/{phone} {
       allow read: if isAdmin();
       allow write: if false;
     }
-
-    // ── WhatsApp Webhook Event Deduplication ──────────────────────────────────
-    // Written only by the webhook Cloud Function.
     match /whatsapp_webhook_events/{eventId} {
       allow read: if isAdmin();
       allow write: if false;
     }
-
-    // ── WhatsApp Consent Audit Events ─────────────────────────────────────────
-    // Append-only audit trail written by Cloud Functions.
     match /whatsapp_consent_events/{eventId} {
       allow read: if isAdmin();
       allow write: if false;
     }
-
     match /identifier_change_proofs/{proofId} {
-      allow read: if false;
-      allow write: if false;
+      allow read, write: if false;
     }
-
     match /otp_rate_limits/{key} {
-      allow read: if false;
-      allow write: if false;
+      allow read, write: if false;
     }
   }
 }

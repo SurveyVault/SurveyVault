@@ -17,9 +17,11 @@ import { createNotification } from '../../services/notificationService';
 import { sendScheduleEmail } from '../../services/emailService';
 import InternalTeamChat from '../../components/shared/InternalTeamChat';
 import useAuth from '../../hooks/useAuth';
+import { isMasterAdmin } from '../../utils/masterAccess';
 
 export default function AdminServiceRequests({ isSubAdmin = false }) {
   const { user } = useAuth();
+  const canEdit = isMasterAdmin(user);
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [limitCount, setLimitCount] = useState(100);
@@ -46,6 +48,7 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
   const [filterStatus, setFilterStatus] = useState('all');
 
   const handleUpdateStatus = async (requestId, newStatus) => {
+    if (!canEdit) return;
     try {
       await updateDoc(doc(db, 'service_requests', requestId), { status: newStatus });
       setSelectedRequest(prev => ({ ...prev, status: newStatus }));
@@ -56,6 +59,7 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
   };
 
   const handleAssignSubadmin = async (requestId, subadminId) => {
+    if (!canEdit) return;
     try {
       await updateDoc(doc(db, 'service_requests', requestId), { assigned_subadmin_id: subadminId });
       
@@ -93,6 +97,7 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
   };
 
   const handleUpdateNotes = async () => {
+    if (!canEdit) return;
     if (!selectedRequest) return;
     try {
       await updateDoc(doc(db, 'service_requests', selectedRequest.id), { admin_notes: adminNotes });
@@ -105,6 +110,7 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
   };
 
   const handleUpdateExpectedDate = async (newDate) => {
+    if (!canEdit) return;
     if (!selectedRequest) return;
     try {
       await updateDoc(doc(db, 'service_requests', selectedRequest.id), { expected_completion_date: newDate });
@@ -137,6 +143,7 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
   };
 
   const handleDeleteRequest = async (requestId) => {
+    if (!canEdit) return;
     if (!window.confirm("Are you sure you want to delete this request? This action cannot be undone.")) return;
     try {
       // 1. Delete associated files in the 'files' collection and their storage objects
@@ -202,13 +209,17 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
     };
     fetchConfig();
 
-    import('firebase/firestore').then(({ where }) => {
-      const sq = query(collection(db, 'users'), where('role', '==', 'subadmin'));
-      onSnapshot(sq, snap => {
-        setSubadmins(snap.docs.map(d => ({ id: d.id, name: d.data().name })));
-      });
-    });
-  }, []);
+    let unsubSubadmins = () => {};
+    if (canEdit) {
+      unsubSubadmins = onSnapshot(
+        query(collection(db, 'users'), where('role', '==', 'subadmin')),
+        snap => {
+          setSubadmins(snap.docs.map(d => ({ id: d.id, name: d.data().name })));
+        }
+      );
+    }
+    return () => unsubSubadmins();
+  }, [canEdit]);
 
   useEffect(() => {
     let unsub;
@@ -231,7 +242,7 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
       clearTimeout(timer);
       if (unsub) unsub();
     };
-  }, [limitCount]);
+  }, [limitCount, isSubAdmin, user?.uid]);
 
   const processedRequests = React.useMemo(() => {
     let res = [...requests].filter(r => r.service_type !== 'call_experts' && r.serviceType !== 'call_experts');
@@ -421,17 +432,23 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
                       </div>
                       <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
                          <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Status</span>
-                         <select 
-                           value={selectedRequest.status || 'pending'} 
-                           onChange={e => handleUpdateStatus(selectedRequest.id, e.target.value)}
-                           className="text-xs font-bold bg-white border border-slate-200 rounded-lg px-2 py-1.5 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
-                         >
-                           {requestStatuses.map(s => (
-                             <option key={s.id} value={s.id}>{s.label}</option>
-                           ))}
-                         </select>
+                         {!canEdit ? (
+                           <span className="text-xs font-bold text-slate-900">
+                             {requestStatuses.find(s => s.id === (selectedRequest.status || 'pending'))?.label || selectedRequest.status || 'Pending'}
+                           </span>
+                         ) : (
+                           <select
+                             value={selectedRequest.status || 'pending'}
+                             onChange={e => handleUpdateStatus(selectedRequest.id, e.target.value)}
+                             className="text-xs font-bold bg-white border border-slate-200 rounded-lg px-2 py-1.5 outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20"
+                           >
+                             {requestStatuses.map(s => (
+                               <option key={s.id} value={s.id}>{s.label}</option>
+                             ))}
+                           </select>
+                         )}
                       </div>
-                      {!isSubAdmin && (
+                      {canEdit && (
                         <div className="flex justify-between items-center border-b border-slate-200 pb-3 gap-4">
                            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Slot Date & Time</span>
                            <input 
@@ -443,7 +460,7 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
                         </div>
                       )}
                        
-                       {!isSubAdmin && (
+                       {canEdit && (
                          <div className="flex justify-between items-center gap-4 relative">
                             <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">Assigned Sub-Admin</span>
                             <div className="relative">
@@ -542,11 +559,11 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
                            <textarea 
                              value={adminNotes}
                              onChange={e => setAdminNotes(e.target.value)}
-                             disabled={isSubAdmin}
+                             disabled={!canEdit}
                              className="w-full bg-white border border-slate-200 rounded-xl p-3 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all resize-none min-h-[80px] disabled:opacity-50 disabled:bg-slate-50"
-                             placeholder={isSubAdmin ? "Notes from admin..." : "Add notes about this request..."}
+                             placeholder={!canEdit ? "Notes from admin..." : "Add notes about this request..."}
                            ></textarea>
-                           {!isSubAdmin && (
+                           {canEdit && (
                              <button 
                                onClick={handleUpdateNotes}
                                disabled={adminNotes === (selectedRequest.admin_notes || '')}
@@ -569,7 +586,9 @@ export default function AdminServiceRequests({ isSubAdmin = false }) {
                 </div>
                 <div className="p-4 border-t border-slate-100 bg-slate-50 flex flex-wrap sm:flex-nowrap gap-3">
                    <a href={`tel:+91${selectedRequest.phone}`} className="flex-1 bg-primary text-white font-black py-3 rounded-xl text-center uppercase text-[10px] tracking-widest shadow-lg">Call Client</a>
-                   <button onClick={() => handleDeleteRequest(selectedRequest.id)} className="px-6 py-3 bg-red-50 text-red-600 hover:bg-red-100 font-bold rounded-xl text-[10px] uppercase tracking-widest transition-colors">Delete</button>
+                   {canEdit && (
+                     <button onClick={() => handleDeleteRequest(selectedRequest.id)} className="px-6 py-3 bg-red-50 text-red-600 hover:bg-red-100 font-bold rounded-xl text-[10px] uppercase tracking-widest transition-colors">Delete</button>
+                   )}
                 </div>
              </div>
           </div>

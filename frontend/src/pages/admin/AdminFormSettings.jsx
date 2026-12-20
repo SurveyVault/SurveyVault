@@ -6,6 +6,8 @@ import Button from '../../components/common/Button';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import { DOCUMENT_CATEGORIES } from '../../components/shared/DocumentManager';
+import useAuth from '../../hooks/useAuth';
+import { isMasterAdmin } from '../../utils/masterAccess';
 
 const DEFAULT_PACKAGES = [
   {
@@ -47,6 +49,8 @@ const DEFAULT_PACKAGES = [
 ];
 
 export default function AdminFormSettings() {
+  const { user } = useAuth();
+  const canEdit = isMasterAdmin(user);
   const [activeTab, setActiveTab] = useState('global'); // global, fields, documents, statuses
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -157,6 +161,10 @@ export default function AdminFormSettings() {
   };
 
   const saveAll = async () => {
+    if (!canEdit) {
+      alert('Only the Master Admin can edit form settings.');
+      return;
+    }
     setSaving(true);
     try {
       await setDoc(doc(db, 'settings', 'service_request_form'), globalConfig);
@@ -174,6 +182,7 @@ export default function AdminFormSettings() {
 
   const handleFieldSave = async (e) => {
     e.preventDefault();
+    if (!canEdit) return alert('Only the Master Admin can edit form settings.');
     const { section, isNew, data } = editField;
     const current = [...globalConfig[section]];
     
@@ -209,6 +218,7 @@ export default function AdminFormSettings() {
 
   const handleStatusSave = async (e) => {
     e.preventDefault();
+    if (!canEdit) return alert('Only the Master Admin can edit form settings.');
     const current = [...requestStatuses];
     let toSave = editStatus;
     if (editStatus.isNew) {
@@ -234,6 +244,7 @@ export default function AdminFormSettings() {
 
   const handleDocRuleSave = async (e) => {
     e.preventDefault();
+    if (!canEdit) return alert('Only the Master Admin can edit form settings.');
     const current = [...documentRules];
     const idx = current.findIndex(x => x.id === editDocRule.id);
     if (idx !== -1) current[idx] = { id: editDocRule.id, rules: editDocRule.rules };
@@ -262,6 +273,7 @@ export default function AdminFormSettings() {
       <div className="flex items-center gap-2">
         <button onClick={() => setEditField({ section, section_label: section === 'applicant_fields' ? 'Applicant' : section === 'land_fields' ? 'Land' : section === 'boundary_rows' ? 'Boundary Row' : 'Boundary Column', isNew: false, data: f })} className="p-2 text-slate-400 hover:text-amber-600 bg-white rounded-lg border border-slate-100 shadow-sm transition-all"><Edit2 size={16} /></button>
         <button onClick={() => {
+           if (!canEdit) return;
            const newArr = globalConfig[section].filter(x => x.id !== f.id);
            const newConfig = {...globalConfig, [section]: newArr};
            setGlobalConfig(newConfig);
@@ -272,6 +284,15 @@ export default function AdminFormSettings() {
   );
 
   if (loading) return <div className="p-20 text-center font-bold text-slate-400">Loading Configuration...</div>;
+
+  if (!canEdit) {
+    return (
+      <div className="p-8 max-w-xl mx-auto">
+        <h1 className="text-2xl font-black text-slate-900">Form Settings</h1>
+        <p className="text-sm text-slate-500 mt-2">Only the Master Admin can change prices, GST, statuses, documents, referrals, and subscriptions.</p>
+      </div>
+    );
+  }
 
   return (
     <div className="p-4 lg:p-8 max-w-5xl mx-auto space-y-6 pb-24">
@@ -330,7 +351,7 @@ export default function AdminFormSettings() {
                 <button onClick={() => setEditField({ section: 'applicant_fields', section_label: 'Applicant', isNew: true, data: { label: '', id: '', type: 'text', required: true, enabled: true, order: globalConfig.applicant_fields.length + 1 } })} className="text-[10px] font-black bg-blue-600 text-white px-3 py-1.5 rounded-lg uppercase tracking-widest">+ Add Field</button>
               </div>
               <div className="space-y-2">
-                {globalConfig.applicant_fields.map((f, i) => <FieldRow key={i} f={f} idx={i} section="applicant_fields" />)}
+                {globalConfig.applicant_fields.map((f, i) => <FieldRow key={f.id || i} f={f} idx={i} section="applicant_fields" />)}
               </div>
             </div>
 
@@ -341,7 +362,7 @@ export default function AdminFormSettings() {
                 <button onClick={() => setEditField({ section: 'land_fields', section_label: 'Land', isNew: true, data: { label: '', id: '', type: 'text', required: true, enabled: true, order: globalConfig.land_fields.length + 1 } })} className="text-[10px] font-black bg-blue-600 text-white px-3 py-1.5 rounded-lg uppercase tracking-widest">+ Add Field</button>
               </div>
               <div className="space-y-2">
-                {globalConfig.land_fields.map((f, i) => <FieldRow key={i} f={f} idx={i} section="land_fields" />)}
+                {globalConfig.land_fields.map((f, i) => <FieldRow key={f.id || i} f={f} idx={i} section="land_fields" />)}
               </div>
             </div>
 
@@ -352,7 +373,7 @@ export default function AdminFormSettings() {
                 <button onClick={() => setEditField({ section: 'boundary_rows', section_label: 'Boundary Row', isNew: true, data: { label: '', id: '', type: 'text', required: false, enabled: true, order: globalConfig.boundary_rows.length + 1 } })} className="text-[10px] font-black bg-blue-600 text-white px-3 py-1.5 rounded-lg uppercase tracking-widest">+ Add Row</button>
               </div>
               <div className="space-y-2">
-                {globalConfig.boundary_rows.map((f, i) => <FieldRow key={i} f={f} idx={i} section="boundary_rows" />)}
+                {globalConfig.boundary_rows.map((f, i) => <FieldRow key={f.id || i} f={f} idx={i} section="boundary_rows" />)}
               </div>
             </div>
 
@@ -363,7 +384,7 @@ export default function AdminFormSettings() {
                 <button onClick={() => setEditField({ section: 'boundary_columns', section_label: 'Boundary Column', isNew: true, data: { label: '', id: '', type: 'text', required: false, enabled: true, order: globalConfig.boundary_columns.length + 1 } })} className="text-[10px] font-black bg-blue-600 text-white px-3 py-1.5 rounded-lg uppercase tracking-widest">+ Add Column</button>
               </div>
               <div className="space-y-2">
-                {globalConfig.boundary_columns.map((f, i) => <FieldRow key={i} f={f} idx={i} section="boundary_columns" />)}
+                {globalConfig.boundary_columns.map((f, i) => <FieldRow key={f.id || i} f={f} idx={i} section="boundary_columns" />)}
               </div>
             </div>
 
@@ -483,7 +504,7 @@ export default function AdminFormSettings() {
         {activeTab === 'statuses' && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 animate-fade-in">
              {requestStatuses.map((s, i) => (
-               <div key={i} className="p-4 border border-slate-200 rounded-2xl bg-white shadow-sm flex items-center justify-between group">
+               <div key={s.id || i} className="p-4 border border-slate-200 rounded-2xl bg-white shadow-sm flex items-center justify-between group">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl flex items-center justify-center font-bold" style={{ backgroundColor: `${s.color}20`, color: s.color }}>{s.label[0]}</div>
                     <div>
@@ -526,30 +547,33 @@ export default function AdminFormSettings() {
                        <p className="text-sm text-slate-500 italic">No gifts added. Users will see "Admin will contact you" when redeeming as gift.</p>
                     )}
                     {referralConfig.gifts && referralConfig.gifts.map((gift, i) => (
-                      <div key={i} className="flex flex-col sm:flex-row gap-4 p-4 border border-slate-200 rounded-xl bg-slate-50 relative">
+                      <div key={gift.id || i} className="flex flex-col sm:flex-row gap-4 p-4 border border-slate-200 rounded-xl bg-slate-50 relative">
                         <button onClick={() => setReferralConfig({...referralConfig, gifts: referralConfig.gifts.filter((_, idx) => idx !== i)})} className="absolute top-2 right-2 text-slate-400 hover:text-red-500"><X size={16}/></button>
                         <div className="flex-1">
                           <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Gift Name</label>
                           <input type="text" value={gift.name} onChange={e => {
-                            const newGifts = [...referralConfig.gifts];
-                            newGifts[i].name = e.target.value;
-                            setReferralConfig({...referralConfig, gifts: newGifts});
+                            const newGifts = referralConfig.gifts.map((g, idx) =>
+                              idx === i ? { ...g, name: e.target.value } : g
+                            );
+                            setReferralConfig({ ...referralConfig, gifts: newGifts });
                           }} className="w-full p-2 border border-slate-200 rounded outline-none text-sm" placeholder="e.g. Amazon Voucher" />
                         </div>
                         <div className="w-32">
                           <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Points Req</label>
                           <input type="number" value={gift.pointsRequired} onChange={e => {
-                            const newGifts = [...referralConfig.gifts];
-                            newGifts[i].pointsRequired = Number(e.target.value);
-                            setReferralConfig({...referralConfig, gifts: newGifts});
+                            const newGifts = referralConfig.gifts.map((g, idx) =>
+                              idx === i ? { ...g, pointsRequired: Number(e.target.value) } : g
+                            );
+                            setReferralConfig({ ...referralConfig, gifts: newGifts });
                           }} className="w-full p-2 border border-slate-200 rounded outline-none text-sm" />
                         </div>
                         <div className="flex-1">
                           <label className="block text-[8px] font-black text-slate-400 uppercase mb-1">Image URL (Optional)</label>
                           <input type="text" value={gift.imageUrl} onChange={e => {
-                            const newGifts = [...referralConfig.gifts];
-                            newGifts[i].imageUrl = e.target.value;
-                            setReferralConfig({...referralConfig, gifts: newGifts});
+                            const newGifts = referralConfig.gifts.map((g, idx) =>
+                              idx === i ? { ...g, imageUrl: e.target.value } : g
+                            );
+                            setReferralConfig({ ...referralConfig, gifts: newGifts });
                           }} className="w-full p-2 border border-slate-200 rounded outline-none text-sm" />
                         </div>
                       </div>
@@ -578,15 +602,14 @@ export default function AdminFormSettings() {
                   <p className="text-sm text-slate-500 italic">No subscription packages found.</p>
                )}
                {subscriptionConfig.packages && subscriptionConfig.packages.map((pkg, i) => (
-                 <div key={i} className="flex flex-col gap-4 p-5 border border-slate-200 rounded-2xl bg-slate-50 relative">
+                 <div key={pkg.id || i} className="flex flex-col gap-4 p-5 border border-slate-200 rounded-2xl bg-slate-50 relative">
                    <button onClick={() => setSubscriptionConfig({...subscriptionConfig, packages: subscriptionConfig.packages.filter((_, idx) => idx !== i)})} className="absolute top-4 right-4 text-slate-400 hover:text-red-500 bg-white p-1 rounded-md border border-slate-200 shadow-sm"><X size={16}/></button>
                    
                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                      <div>
                        <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Package Title</label>
                        <input type="text" value={pkg.title} onChange={e => {
-                         const copy = [...subscriptionConfig.packages];
-                         copy[i].title = e.target.value;
+                         const copy = subscriptionConfig.packages.map((p, idx) => idx === i ? { ...p, title: e.target.value } : p);
                          setSubscriptionConfig({...subscriptionConfig, packages: copy});
                        }} className="w-full p-3 border border-slate-200 rounded-xl outline-none font-bold text-sm bg-white" placeholder="e.g. Monthly Land Monitoring" />
                      </div>
@@ -594,16 +617,14 @@ export default function AdminFormSettings() {
                        <div>
                          <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Price Label</label>
                          <input type="text" value={pkg.price} onChange={e => {
-                           const copy = [...subscriptionConfig.packages];
-                           copy[i].price = e.target.value;
+                           const copy = subscriptionConfig.packages.map((p, idx) => idx === i ? { ...p, price: e.target.value } : p);
                            setSubscriptionConfig({...subscriptionConfig, packages: copy});
                          }} className="w-full p-3 border border-slate-200 rounded-xl outline-none text-sm bg-white" placeholder="e.g. ₹2,500 / month" />
                        </div>
                        <div>
                          <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Monthly Amt (₹)</label>
                          <input type="number" value={pkg.amount} onChange={e => {
-                           const copy = [...subscriptionConfig.packages];
-                           copy[i].amount = Number(e.target.value);
+                           const copy = subscriptionConfig.packages.map((p, idx) => idx === i ? { ...p, amount: Number(e.target.value) } : p);
                            setSubscriptionConfig({...subscriptionConfig, packages: copy});
                          }} className="w-full p-3 border border-slate-200 rounded-xl outline-none font-bold text-sm bg-white" />
                        </div>
@@ -613,16 +634,14 @@ export default function AdminFormSettings() {
                      <div>
                        <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Yearly Price Label</label>
                        <input type="text" value={pkg.yearly_price || ''} onChange={e => {
-                         const copy = [...subscriptionConfig.packages];
-                         copy[i].yearly_price = e.target.value;
+                         const copy = subscriptionConfig.packages.map((p, idx) => idx === i ? { ...p, yearly_price: e.target.value } : p);
                          setSubscriptionConfig({...subscriptionConfig, packages: copy});
                        }} className="w-full p-3 border border-slate-200 rounded-xl outline-none text-sm bg-white" placeholder="e.g. ₹27,000 / year" />
                      </div>
                      <div>
                        <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Yearly Amt (₹)</label>
                        <input type="number" value={pkg.yearly_amount === undefined ? '' : pkg.yearly_amount} onChange={e => {
-                         const copy = [...subscriptionConfig.packages];
-                         copy[i].yearly_amount = Number(e.target.value);
+                         const copy = subscriptionConfig.packages.map((p, idx) => idx === i ? { ...p, yearly_amount: Number(e.target.value) } : p);
                          setSubscriptionConfig({...subscriptionConfig, packages: copy});
                        }} className="w-full p-3 border border-slate-200 rounded-xl outline-none font-bold text-sm bg-white" />
                      </div>
@@ -632,16 +651,14 @@ export default function AdminFormSettings() {
                      <div>
                        <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Description</label>
                        <textarea value={pkg.desc} onChange={e => {
-                         const copy = [...subscriptionConfig.packages];
-                         copy[i].desc = e.target.value;
+                         const copy = subscriptionConfig.packages.map((p, idx) => idx === i ? { ...p, desc: e.target.value } : p);
                          setSubscriptionConfig({...subscriptionConfig, packages: copy});
                        }} className="w-full p-3 border border-slate-200 rounded-xl outline-none text-sm resize-none h-24 bg-white" placeholder="Description of the package..."></textarea>
                      </div>
                      <div>
                        <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Features (Comma Separated)</label>
                        <textarea value={(pkg.features || []).join(', ')} onChange={e => {
-                         const copy = [...subscriptionConfig.packages];
-                         copy[i].features = e.target.value.split(',').map(s => s.trim()).filter(Boolean);
+                         const copy = subscriptionConfig.packages.map((p, idx) => idx === i ? { ...p, features: e.target.value.split(',').map(s => s.trim()).filter(Boolean) } : p);
                          setSubscriptionConfig({...subscriptionConfig, packages: copy});
                        }} className="w-full p-3 border border-slate-200 rounded-xl outline-none text-sm resize-none h-24 bg-white" placeholder="Feature 1, Feature 2, ..."></textarea>
                      </div>
@@ -650,8 +667,7 @@ export default function AdminFormSettings() {
                    <div>
                      <label className="block text-[10px] font-black text-slate-400 uppercase mb-1.5">Icon Selection</label>
                      <select value={pkg.iconName || 'Star'} onChange={e => {
-                         const copy = [...subscriptionConfig.packages];
-                         copy[i].iconName = e.target.value;
+                         const copy = subscriptionConfig.packages.map((p, idx) => idx === i ? { ...p, iconName: e.target.value } : p);
                          setSubscriptionConfig({...subscriptionConfig, packages: copy});
                      }} className="w-full sm:w-1/2 p-3 border border-slate-200 rounded-xl outline-none text-sm font-bold bg-white cursor-pointer">
                         <option value="Star">Star (Default)</option>
@@ -774,14 +790,13 @@ export default function AdminFormSettings() {
               <form onSubmit={handleDocRuleSave} className="p-6 space-y-6">
                 <div className="space-y-3 max-h-[40vh] overflow-y-auto pr-2 no-scrollbar">
                   {editDocRule.rules.map((r, i) => (
-                    <div key={i} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl relative flex flex-col gap-4">
+                    <div key={r.id || i} className="p-4 bg-slate-50 border border-slate-200 rounded-2xl relative flex flex-col gap-4">
                        <button type="button" onClick={() => setEditDocRule({...editDocRule, rules: editDocRule.rules.filter((_, idx)=>idx!==i)})} className="absolute top-3 right-3 p-1 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors"><X size={16}/></button>
                        
                        <div className="pr-8">
                          <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Document Name</label>
                          <input value={r.label} onChange={e => {
-                           const copy = [...editDocRule.rules]; 
-                           copy[i] = { ...copy[i], label: e.target.value }; 
+                           const copy = editDocRule.rules.map((item, idx) => idx === i ? { ...item, label: e.target.value } : item);
                            setEditDocRule({...editDocRule, rules: copy});
                          }} placeholder="e.g. Aadhar Card" className="w-full p-2.5 text-xs font-bold border border-slate-200 rounded-xl outline-none focus:border-amber-400 bg-white" />
                        </div>
@@ -830,8 +845,9 @@ export default function AdminFormSettings() {
                                           newAccepts = [...newAccepts, ...parts];
                                         }
                                       }
-                                      const copy = [...editDocRule.rules];
-                                      copy[i].accepts = Array.from(new Set(newAccepts)).join(',');
+                                      const copy = editDocRule.rules.map((item, idx) =>
+                                        idx === i ? { ...item, accepts: Array.from(new Set(newAccepts)).join(',') } : item
+                                      );
                                       setEditDocRule({...editDocRule, rules: copy});
                                     }}
                                     className={`px-2 py-1 text-[10px] font-bold rounded-lg border transition-colors ${isSelected ? 'bg-amber-100 border-amber-300 text-amber-800' : 'bg-white border-slate-200 text-slate-500 hover:border-amber-200'}`}
@@ -844,8 +860,7 @@ export default function AdminFormSettings() {
                          </div>
                          <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer sm:pb-2.5">
                            <input type="checkbox" checked={r.required} onChange={e => {
-                              const copy = [...editDocRule.rules]; 
-                              copy[i] = { ...copy[i], required: e.target.checked }; 
+                              const copy = editDocRule.rules.map((item, idx) => idx === i ? { ...item, required: e.target.checked } : item);
                               setEditDocRule({...editDocRule, rules: copy});
                            }} className="w-5 h-5 rounded text-amber-500" /> Mandatory
                          </label>

@@ -8,10 +8,10 @@ import { buildAllocationPayload } from './allocationPayload';
 
 export const createServiceRequest = async ({
   clientId, clientName, client_id, phone,
-  serviceType, service_type, message, token_amount,
+  serviceType, service_type, subservice, message, token_amount,
   applicationDetails, locationDetails, attachments,
   paymentId, orderId, pendingPayment = false, initialStatus,
-  assigned_subadmin_id, idempotencyKey
+  assigned_subadmin_id, idempotencyKey, realEstate
 }) => {
   const actualClientId = client_id || clientId;
   const actualServiceType = service_type || serviceType;
@@ -35,6 +35,8 @@ export const createServiceRequest = async ({
     phone,
     service_type: actualServiceType,
     serviceType: actualServiceType,
+    subservice: subservice || '',
+    realEstate: realEstate || null,
     message: message || '',
     token_amount: Number(actualToken),
     applicationDetails: applicationDetails || null,

@@ -1,9 +1,29 @@
 import React, { useState, useEffect } from 'react';
 import { db } from '../../services/firebase';
-import { doc, getDoc, setDoc, collection, getDocs, query, where } from 'firebase/firestore';
+import { doc, setDoc, collection, onSnapshot, query, where } from 'firebase/firestore';
 import { ChevronLeft, ChevronRight, Save, ArrowLeft, Calendar as CalendarIcon, X, Plus, Trash2, Clock, MapPin, User, CheckCircle2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
+
+function requestDayKey(value) {
+  if (!value) return '';
+  if (typeof value === 'string') return value.slice(0, 10);
+  if (typeof value.toDate === 'function') {
+    const date = value.toDate();
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+  return '';
+}
+
+function isPaidBooking(data) {
+  return data.schedule_confirmed === true
+    || data.token_paid === true
+    || data.file_access_granted === true
+    || data.status === 'completed';
+}
 
 export default function AdminSchedule() {
   const navigate = useNavigate();
@@ -26,51 +46,42 @@ export default function AdminSchedule() {
   const [isAddingEvent, setIsAddingEvent] = useState(false);
 
   useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        // Fetch Admin Schedule (available dates & personal events)
-        const scheduleDoc = await getDoc(doc(db, 'settings', 'admin_schedule'));
-        if (scheduleDoc.exists()) {
-          const data = scheduleDoc.data();
-          setUnavailableDates(data.unavailable_dates || []);
-          setPersonalEvents(data.personal_events || []);
+    const unsubs = [];
+    unsubs.push(onSnapshot(doc(db, 'settings', 'admin_schedule'), (scheduleDoc) => {
+      if (scheduleDoc.exists()) {
+        const data = scheduleDoc.data();
+        setUnavailableDates(data.unavailable_dates || []);
+        setPersonalEvents(data.personal_events || []);
+      }
+      setLoading(false);
+    }, () => setLoading(false)));
+    unsubs.push(onSnapshot(collection(db, 'service_requests'), (snap) => {
+      const reqs = [];
+      snap.forEach((docSnap) => {
+        const data = docSnap.data();
+        const day = requestDayKey(data.expected_completion_date);
+        if (day && isPaidBooking(data)) {
+          reqs.push({ id: docSnap.id, ...data, _day: day });
         }
-
-        // Fetch Service Requests with expected completion date
-        // Since we can't easily query where != null without an index, we fetch active requests or all 
-        // For efficiency, we will fetch all requests that have expected_completion_date. 
-        // Using getDocs with a query for expected_completion_date > ''
-        const reqQuery = query(collection(db, 'service_requests'), where('expected_completion_date', '!=', ''));
-        const reqSnap = await getDocs(reqQuery);
-        const reqs = [];
-        reqSnap.forEach(doc => {
-          const data = doc.data();
-          if (data.expected_completion_date) {
-            reqs.push({ id: doc.id, ...data });
-          }
-        });
-        setServiceRequests(reqs);
-
-        // Fetch active subscriptions
-        const subQuery = query(collection(db, 'subscriptions'), where('status', '==', 'active'));
-        const subSnap = await getDocs(subQuery);
+      });
+      setServiceRequests(reqs);
+      setLoading(false);
+    }, (err) => {
+      console.error('Calendar requests listener failed:', err);
+      setLoading(false);
+    }));
+    unsubs.push(onSnapshot(
+      query(collection(db, 'subscriptions'), where('status', '==', 'active')),
+      (snap) => {
         const subs = [];
-        subSnap.forEach(doc => {
-          const data = doc.data();
-          if (data.visit_day) {
-            subs.push({ id: doc.id, ...data });
-          }
+        snap.forEach((docSnap) => {
+          const data = docSnap.data();
+          if (data.visit_day) subs.push({ id: docSnap.id, ...data });
         });
         setSubscriptionsList(subs);
-
-      } catch (err) {
-        console.error("Error fetching schedule data:", err);
-      } finally {
-        setLoading(false);
       }
-    };
-    fetchData();
+    ));
+    return () => unsubs.forEach((stop) => stop());
   }, []);
 
   const handleSave = async () => {
@@ -162,7 +173,7 @@ export default function AdminSchedule() {
       const isToday = dateString === todayStr;
 
       // Get events for this day
-      const dayReqs = serviceRequests.filter(req => req.expected_completion_date && req.expected_completion_date.startsWith(dateString));
+      const dayReqs = serviceRequests.filter(req => (req._day || requestDayKey(req.expected_completion_date)) === dateString);
       const dayPersonal = personalEvents.filter(ev => ev.date === dateString);
       const daySubs = subscriptionsList.filter(sub => sub.visit_day === Number(d));
       const hasEvents = dayReqs.length > 0 || dayPersonal.length > 0 || daySubs.length > 0;
@@ -256,7 +267,7 @@ export default function AdminSchedule() {
     );
   };
 
-  const dayReqs = selectedDay ? serviceRequests.filter(req => req.expected_completion_date && req.expected_completion_date.startsWith(selectedDay)) : [];
+  const dayReqs = selectedDay ? serviceRequests.filter(req => (req._day || requestDayKey(req.expected_completion_date)) === selectedDay) : [];
   const dayPersonal = selectedDay ? personalEvents.filter(ev => ev.date === selectedDay) : [];
   const daySubs = selectedDay ? subscriptionsList.filter(sub => {
     const d = new Date(selectedDay).getDate();

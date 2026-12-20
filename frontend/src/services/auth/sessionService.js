@@ -532,7 +532,7 @@ export async function adminCreateClient(name, phone, email = '', appDetails = {}
     email: email.trim().toLowerCase(),
     clientId,
     overrides: {
-      created_by: 'admin',
+      created_by: assignedSubadmins && assignedSubadmins.length > 0 ? 'subadmin' : 'admin',
       pending_auth_claim: true,   // Will be cleared on first login
       status: 'new',              // Admin created, starts as new instead of active
       applicationDetails: appDetails,

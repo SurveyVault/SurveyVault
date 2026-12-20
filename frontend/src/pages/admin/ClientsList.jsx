@@ -6,6 +6,8 @@ import { adminCreateClient } from '../../services/authService';
 import { Search, Plus, UserPlus, Phone, MessageSquare, X, Check, ArrowLeft } from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
 import { resolveTimestamp } from '../../utils/helpers';
+import useAuth from '../../hooks/useAuth';
+import { isMasterAdmin } from '../../utils/masterAccess';
 const STATUS_COLORS = {
   active: 'bg-emerald-100 text-emerald-700 border-emerald-200',
   'in-progress': 'bg-blue-100 text-blue-700 border-blue-200',
@@ -16,7 +18,15 @@ const STATUS_COLORS = {
   rejected: 'bg-red-100 text-red-700 border-red-200',
 };
 
+function fieldLooksLikeName(field) {
+  const label = String(field && field.label ? field.label : '').toLowerCase();
+  const id = String(field && field.id ? field.id : '').toLowerCase();
+  return label.includes('name') || id.includes('name');
+}
+
 export default function AdminClients() {
+  const { user } = useAuth();
+  const canEdit = isMasterAdmin(user);
   const navigate = useNavigate();
   const [clients, setClients] = useState([]);
   const [filter, setFilter] = useState('all');
@@ -74,13 +84,14 @@ export default function AdminClients() {
 
   const handleAddClient = async (e) => {
     e.preventDefault();
+    if (!canEdit) return;
     setAddError('');
     if (!/^\d{10}$/.test(addForm.phone)) {
       return setAddError('Please enter a valid 10-digit mobile number.');
     }
     
     // Name will come from appDetails if dynamic fields are present, but if not we fallback to addForm.name
-    const nameField = dynamicFields.find(f => f.label.toLowerCase().includes('name') || f.id.toLowerCase().includes('name'));
+    const nameField = dynamicFields.find(f => fieldLooksLikeName(f));
     const applicantName = nameField ? appDetails[nameField.id] : addForm.name;
     
     if (!applicantName || !applicantName.trim()) {
@@ -153,12 +164,11 @@ export default function AdminClients() {
               <p className="text-slate-500 text-xs font-bold uppercase tracking-widest mt-0.5">Directory & CRM</p>
            </div>
         </div>
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="bg-primary text-white px-6 py-3 rounded-2xl font-bold flex items-center justify-center gap-2 transition-all shadow-lg shadow-primary/20"
-        >
-          <UserPlus size={18} /> New Client
-        </button>
+        {canEdit && (
+          <button onClick={() => setShowAddModal(true)} className="bg-primary text-white px-6 py-3 rounded-2xl font-bold flex items-center justify-center gap-2 transition-all shadow-lg shadow-primary/20">
+            <UserPlus size={18} /> New Client
+          </button>
+        )}
       </div>
 
       {/* Filters & Search */}
@@ -222,7 +232,7 @@ export default function AdminClients() {
                    )}
                    <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-2 no-scrollbar">
                       {/* Name - only show if there's no dynamic name field */}
-                      {!dynamicFields.some(f => f.label.toLowerCase().includes('name') || f.id.toLowerCase().includes('name')) && (
+                      {!dynamicFields.some(f => fieldLooksLikeName(f)) && (
                         <div>
                           <label className="block text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1.5">Applicant Name</label>
                           <input required value={addForm.name} onChange={e => setAddForm({...addForm, name: e.target.value})} className="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 focus:bg-white outline-none" />

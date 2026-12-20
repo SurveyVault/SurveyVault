@@ -4,6 +4,7 @@ import { collection, addDoc, query, where, onSnapshot, serverTimestamp, deleteDo
 import { storage, db } from '../../services/firebase';
 import { createNotification } from '../../services/notificationService';
 import { fileMetadata } from '../../services/storageMetadata';
+import { compressImageFile } from '../../utils/compressImage';
 
 export const DOCUMENT_CATEGORIES = [
   { id: 'site_plan_dwg',  label: 'SITE PLAN / TOPO PLAN / LAYOUT PLAN (DWG)',      accepts: '.dwg,.dxf',                                                           badge: 'SITE PLAN',    color: 'blue'   },
@@ -90,29 +91,30 @@ export default function DocumentManager({ clientId, readOnly = false, isAdmin = 
     if (!file || !activeCategory) return;
     e.target.value = null;
 
-    const ext   = file.name.split('.').pop().toLowerCase();
-    const catId = activeCategory;
+    const prepared = await compressImageFile(file);
+    const ext      = (prepared.name || file.name).split('.').pop().toLowerCase();
+    const catId    = activeCategory;
 
-    setUploading(prev => ({ ...prev, [catId]: { progress: 0, file: file.name } }));
+    setUploading(prev => ({ ...prev, [catId]: { progress: 0, file: prepared.name } }));
 
     try {
       // Timestamp-prefixed filename prevents overwrites
-      const safeName   = `${Date.now()}_${file.name}`;
+      const safeName   = `${Date.now()}_${prepared.name}`;
       const storageRef = ref(storage, `clients/${clientId}/${catId}_${safeName}`);
       
-      let uploadData = file;
+      let uploadData = prepared;
       try {
-        if (file.arrayBuffer) {
-          uploadData = await file.arrayBuffer();
+        if (prepared.arrayBuffer) {
+          uploadData = await prepared.arrayBuffer();
         } else {
-          uploadData = new Blob([file], { type: file.type || 'application/octet-stream' });
+          uploadData = new Blob([prepared], { type: prepared.type || 'application/octet-stream' });
         }
       } catch (e) {
         console.warn('Fallback file conversion failed', e);
       }
 
       const task       = uploadBytesResumable(storageRef, uploadData, {
-        contentType: file.type || 'application/octet-stream',
+        contentType: prepared.type || 'application/octet-stream',
         ...fileMetadata(clientId, isAdmin ? 'admin' : 'client', currentUserId || clientId),
       });
 
@@ -138,10 +140,10 @@ export default function DocumentManager({ clientId, readOnly = false, isAdmin = 
               client_id:        clientId,
               category:         catId,
               url,
-              file_name:        file.name,
+              file_name:        prepared.name,
               file_type:        ext,
-              mime_type:        file.type || '',
-              size:             file.size,
+              mime_type:        prepared.type || '',
+              size:             prepared.size,
               timestamp:        serverTimestamp(),
               storage_path:     task.snapshot.ref.fullPath,
               // ── Ownership fields (BUG FIX) ──────────────────────────────

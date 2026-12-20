@@ -15,6 +15,8 @@ import { db, auth } from "../../services/firebase";
 import { CheckCircle, Clock, CreditCard, ChevronRight, PlusCircle, CheckSquare, Square, X } from 'lucide-react';
 import { processVaultTransaction } from '../../services/vaultService';
 import { createNotification } from '../../services/notificationService';
+import useAuth from '../../hooks/useAuth';
+import { isMasterAdmin } from '../../utils/masterAccess';
 
 function formatINR(amount) {
   return new Intl.NumberFormat("en-IN", {
@@ -25,6 +27,8 @@ function formatINR(amount) {
 }
 
 export default function InvoiceGenerator({ clientId, clientName, clientPhone, clientAddress, clientVaultBalance = 0, onCreated, prefillRequestIds = [], editInvoice = null, isConverting = false, onClose }) {
+  const { user: authUser } = useAuth();
+  const canEditInvoice = isMasterAdmin(authUser);
   const navigate = useNavigate();
   const [invoices, setInvoices] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -45,7 +49,8 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
     { id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0, per: '' }
   ]);
 
-  const [gstPercent, setGstPercent] = useState(0); // 0, 5, 12, 18
+  const [cgstPercent, setCgstPercent] = useState(0);
+  const [sgstPercent, setSgstPercent] = useState(0);
   const [tokenAmount, setTokenAmount] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -58,7 +63,14 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
     if (activeEditInvoice) {
       setRequestType(activeIsConverting ? 'partial' : (activeEditInvoice.invoice_type === 'quotation' ? 'quotation' : activeEditInvoice.payment_stage || 'full'));
       setItems(activeEditInvoice.items || [{ id: Date.now(), description: 'Land Survey Services', hsn: '9983', qty: 1, rate: 0, per: '' }]);
-      setGstPercent(activeEditInvoice.cgst_percent ? activeEditInvoice.cgst_percent * 2 : 0);
+      const savedCgst = activeEditInvoice.cgst_percent != null
+        ? Number(activeEditInvoice.cgst_percent)
+        : Number(activeEditInvoice.gst_percentage || 0) / 2;
+      const savedSgst = activeEditInvoice.sgst_percent != null
+        ? Number(activeEditInvoice.sgst_percent)
+        : savedCgst;
+      setCgstPercent(Number.isFinite(savedCgst) ? savedCgst : 0);
+      setSgstPercent(Number.isFinite(savedSgst) ? savedSgst : 0);
       setTokenAmount(activeEditInvoice.token_amount || '');
       setNotes(activeEditInvoice.notes || '');
       setEditName(activeEditInvoice.client_name || '');
@@ -147,8 +159,8 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
 
   // Auto Calculations for the Form
   const numProjectCost = items.reduce((sum, item) => sum + (Number(item.qty) || 0) * (Number(item.rate) || 0), 0);
-  const cgstAmount = numProjectCost * (gstPercent / 100) / 2;
-  const sgstAmount = numProjectCost * (gstPercent / 100) / 2;
+  const cgstAmount = numProjectCost * (Number(cgstPercent) || 0) / 100;
+  const sgstAmount = numProjectCost * (Number(sgstPercent) || 0) / 100;
   const gstAmount = cgstAmount + sgstAmount;
   const finalTotal = Math.round(numProjectCost + gstAmount);
   
@@ -156,6 +168,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
   const payableToken = (requestType === 'token' || requestType === 'partial') ? (Number(tokenAmount) || 0) : 0;
 
   const handleCreate = async () => {
+    if (!canEditInvoice) return alert('Only the Master Admin can create or edit an invoice.');
     if (numProjectCost <= 0) return alert('Enter valid project items with rates.');
     if ((requestType === 'token' || requestType === 'partial') && (payableToken <= 0 || payableToken > finalTotal)) {
       return alert('Enter a valid payment amount.');
@@ -195,8 +208,8 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
         payment_stage: requestType === 'quotation' ? 'quotation' : requestType,
         
         taxable_amount: numProjectCost,
-        cgst_percent: gstPercent / 2,
-        sgst_percent: gstPercent / 2,
+        cgst_percent: Number(cgstPercent) || 0,
+        sgst_percent: Number(sgstPercent) || 0,
         cgst_amount: cgstAmount,
         sgst_amount: sgstAmount,
         round_off: finalTotal - (numProjectCost + gstAmount),
@@ -237,6 +250,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
   };
 
   const handleClearBill = async () => {
+    if (!canEditInvoice) return alert('Only the Master Admin can clear invoices.');
     if (!clearTarget) return;
     setClearingId(clearTarget.id);
     try {
@@ -331,6 +345,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
   };
 
   const handleDeleteInvoice = async (invoiceId) => {
+    if (!canEditInvoice) return alert('Only the Master Admin can delete invoices.');
     if (!window.confirm("Are you sure you want to delete this payment request?")) return;
     try {
       await deleteDoc(doc(db, "invoices", invoiceId));
@@ -654,29 +669,44 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
-                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">GST Percentage</label>
-                    <div className="flex flex-wrap gap-2">
+                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">GST / CGST / SGST</label>
+                    <div className="flex flex-wrap gap-2 mb-3">
                       {[0, 5, 12, 18].map(pct => (
                         <button
                           key={pct}
-                          onClick={() => setGstPercent(pct)}
+                          type="button"
+                          onClick={() => { setCgstPercent(pct / 2); setSgstPercent(pct / 2); }}
                           className={`flex-1 min-w-[50px] py-2 rounded-xl text-sm font-bold transition-all border ${
-                            gstPercent === pct ? 'bg-amber-100 text-amber-800 border-amber-300 shadow-sm' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                            Number(cgstPercent) + Number(sgstPercent) === pct ? 'bg-amber-100 text-amber-800 border-amber-300 shadow-sm' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
                           }`}
                         >
-                          {pct}%
+                          GST {pct}%
                         </button>
                       ))}
-                      <div className="relative flex-1 min-w-[80px]">
-                        <input 
-                          type="number" 
-                          value={gstPercent} 
-                          onChange={e => setGstPercent(Number(e.target.value) || 0)} 
-                          className="w-full py-2 pl-3 pr-6 text-sm font-bold border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 outline-none text-slate-700 bg-white"
-                          placeholder="Custom"
+                    </div>
+                    <div className="grid grid-cols-2 gap-3">
+                      <label className="text-xs font-bold text-slate-500">
+                        CGST %
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={cgstPercent}
+                          onChange={e => setCgstPercent(Number(e.target.value) || 0)}
+                          className="mt-1 w-full py-2 px-3 text-sm font-bold border border-slate-200 rounded-xl outline-none"
                         />
-                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-bold">%</span>
-                      </div>
+                      </label>
+                      <label className="text-xs font-bold text-slate-500">
+                        SGST %
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={sgstPercent}
+                          onChange={e => setSgstPercent(Number(e.target.value) || 0)}
+                          className="mt-1 w-full py-2 px-3 text-sm font-bold border border-slate-200 rounded-xl outline-none"
+                        />
+                      </label>
                     </div>
                   </div>
                 </div>
@@ -694,21 +724,20 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                     <span className="font-bold text-slate-700">{formatINR(numProjectCost)}</span>
                   </div>
                   
-                  {gstPercent > 0 && (
+                  {(Number(cgstPercent) > 0 || Number(sgstPercent) > 0) && (
                     <>
                       <div className="flex justify-between text-xs text-slate-400">
-                        <span>CGST ({gstPercent / 2}%):</span>
+                        <span>CGST ({cgstPercent}%):</span>
                         <span>{formatINR(cgstAmount)}</span>
                       </div>
                       <div className="flex justify-between text-xs text-slate-400">
-                        <span>SGST ({gstPercent / 2}%):</span>
+                        <span>SGST ({sgstPercent}%):</span>
                         <span>{formatINR(sgstAmount)}</span>
                       </div>
                     </>
                   )}
-                  
                   <div className="flex justify-between text-sm">
-                    <span className="text-slate-500 font-medium">Total GST ({gstPercent}%):</span>
+                    <span className="text-slate-500 font-medium">Total GST ({Number(cgstPercent) + Number(sgstPercent)}%):</span>
                     <span className="font-bold text-slate-700">{formatINR(gstAmount)}</span>
                   </div>
                   
@@ -729,9 +758,11 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                     </div>
                   </div>
 
-                  <button onClick={handleCreate} disabled={saving} className="w-full mt-4 py-3.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-sm font-bold rounded-xl transition-all disabled:opacity-60 flex justify-center items-center gap-2 shadow-sm shadow-blue-500/30">
-                    {saving ? "Processing..." : (activeIsConverting ? "Convert to Payment" : (activeEditInvoice ? "Save Changes" : (requestType === 'quotation' ? 'Send Quotation' : 'Send Payment Request')))}
-                  </button>
+                  {canEditInvoice && (
+                    <button onClick={handleCreate} disabled={saving} className="w-full mt-4 py-3.5 bg-blue-600 hover:bg-blue-700 active:scale-95 text-white text-sm font-bold rounded-xl transition-all disabled:opacity-60 flex justify-center items-center gap-2 shadow-sm shadow-blue-500/30">
+                      {saving ? "Processing..." : (activeIsConverting ? "Convert to Payment" : (activeEditInvoice ? "Save Changes" : (requestType === 'quotation' ? 'Send Quotation' : 'Send Payment Request')))}
+                    </button>
+                  )}
                 </div>
               </div>
               
@@ -811,7 +842,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                     >
                       View Invoice
                     </button>
-                    {isQuotation && (
+                    {isQuotation && canEditInvoice && (
                       <>
                         <button
                           onClick={() => { setLocalEditInvoice(inv); setLocalIsConverting(false); }}
@@ -835,20 +866,24 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
                         >
                           Share Link
                         </button>
-                        <button
-                          onClick={() => { setClearTarget(inv); setClearNote(''); setClearAmountType('token'); }}
-                          className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all whitespace-nowrap shadow-sm"
-                        >
-                          Clear Bill (Offline)
-                        </button>
+                        {canEditInvoice && (
+                          <button
+                            onClick={() => { setClearTarget(inv); setClearNote(''); setClearAmountType('token'); }}
+                            className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all whitespace-nowrap shadow-sm"
+                          >
+                            Clear Bill (Offline)
+                          </button>
+                        )}
                       </>
                     )}
-                    <button
-                      onClick={() => handleDeleteInvoice(inv.id)}
-                      className="px-3 py-2 text-red-500 hover:bg-red-50 text-xs font-bold rounded-xl transition-all shadow-sm border border-red-100"
-                    >
-                      Delete
-                    </button>
+                    {canEditInvoice && (
+                      <button
+                        onClick={() => handleDeleteInvoice(inv.id)}
+                        className="px-3 py-2 text-red-500 hover:bg-red-50 text-xs font-bold rounded-xl transition-all shadow-sm border border-red-100"
+                      >
+                        Delete
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -903,7 +938,7 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
               })()}
             </div>
 
-            {clientVaultBalance > 0 && (
+            {canEditInvoice && clientVaultBalance > 0 && (
               <div className="mb-5 bg-amber-50 rounded-xl border border-amber-200 p-4 flex items-start gap-3 cursor-pointer" onClick={() => setUseVault(!useVault)}>
                 <div className="mt-0.5 text-amber-600">
                   {useVault ? <CheckSquare size={18} /> : <Square size={18} />}
@@ -915,17 +950,21 @@ export default function InvoiceGenerator({ clientId, clientName, clientPhone, cl
               </div>
             )}
             
-            <div className="mb-6">
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Payment Note (optional)</label>
-              <input type="text" value={clearNote} onChange={e => setClearNote(e.target.value)} placeholder="e.g. Paid via Cash / UPI"
-                className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none transition-all bg-slate-50 focus:bg-white" />
-            </div>
+            {canEditInvoice && (
+              <div className="mb-6">
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Payment Note (optional)</label>
+                <input type="text" value={clearNote} onChange={e => setClearNote(e.target.value)} placeholder="e.g. Paid via Cash / UPI"
+                  className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none transition-all bg-slate-50 focus:bg-white" />
+              </div>
+            )}
             
             <div className="flex gap-3">
               <button onClick={() => setClearTarget(null)} className="flex-1 py-3 text-slate-500 font-bold rounded-xl text-sm hover:bg-slate-100 transition-colors">Cancel</button>
-              <button onClick={handleClearBill} disabled={!!clearingId} className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm disabled:opacity-60 transition-colors shadow-sm shadow-emerald-500/30">
-                {clearingId ? 'Clearing...' : 'Confirm Clear'}
-              </button>
+              {canEditInvoice && (
+                <button onClick={handleClearBill} disabled={!!clearingId} className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm disabled:opacity-60 transition-colors shadow-sm shadow-emerald-500/30">
+                  {clearingId ? 'Clearing...' : 'Confirm Clear'}
+                </button>
+              )}
             </div>
           </div>
         </div>

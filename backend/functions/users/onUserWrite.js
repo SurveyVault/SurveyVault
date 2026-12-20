@@ -51,20 +51,45 @@ exports.onUserWrite = functions
         }
       }
 
-      // --- Admin Notifications for New Registration ---
-      if (userData.created_by !== 'admin') {
-        const userPhone = userData.phone || 'Unknown Phone';
-
-        try {
-          await notifyAdmins(db, {
-            title: 'New Registration Alert',
-            message: `${userName} (+91 ${userPhone}) has registered and is pending approval.`,
-            type: 'new_registration',
-            link: '/admin/clients'
-          });
-          console.log('Admin notifications (Push + Email) queued via notify helper.');
-        } catch (err) {
-          console.error('Error creating admin notification:', err);
+      if ((userData.role || 'client') === 'client') {
+        const userId = context.params.userId;
+        const phone = String(userData.phone || '').replace(/\D/g, '').slice(-10);
+        let skipDuplicate = false;
+        if (phone && !String(userId).startsWith('phone_')) {
+          const tempSnap = await db.collection('users').doc(`phone_${phone}`).get();
+          if (tempSnap.exists) skipDuplicate = true;
+        }
+        if (!skipDuplicate) {
+          const userPhone = phone || 'Unknown Phone';
+          const source = userData.created_by === 'subadmin'
+            ? 'was added by a sub-admin'
+            : userData.created_by === 'admin'
+              ? 'was added by admin'
+              : 'registered and is pending approval';
+          try {
+            await notifyAdmins(db, {
+              title: 'New Client',
+              message: `${userName} (+91 ${userPhone}) ${source}.`,
+              type: 'new_registration',
+              link: '/admin/clients',
+              idempotencyKey: `client_registered_${userId}`,
+            });
+            const assigned = Array.isArray(userData.assigned_subadmins) ? userData.assigned_subadmins : [];
+            const subIds = assigned.filter((id) => typeof id === 'string' && id && !id.startsWith('phone_'));
+            if (subIds.length) {
+              await notify(db, {
+                userIds: subIds,
+                title: 'New Client Assigned',
+                message: `${userName} (+91 ${userPhone}) was added and assigned to you.`,
+                type: 'new_registration',
+                link: `/subadmin/client/${userId}`,
+                idempotencyKey: `client_assigned_${userId}`,
+              });
+            }
+            console.log('Client registration notification queued.');
+          } catch (err) {
+            console.error('Error creating admin notification:', err);
+          }
         }
       }
     }

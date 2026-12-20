@@ -110,14 +110,9 @@ export default function Landing() {
               </span>
               <span className="text-sm font-bold text-slate-900 leading-tight">DGPS & ETS MACHINES<br/>FOR RENT</span>
             </div>
-            <button
-              type="button"
-              onClick={() => navigate('/contact-us')}
-              aria-label="Explore DGPS and ETS machines for rent"
-              className="ml-2 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-amber-300 text-amber-500 transition-all duration-200 hover:scale-105 hover:bg-amber-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 group-hover:bg-amber-500 group-hover:text-white"
-            >
+            <div className="w-8 h-8 rounded-full border border-amber-300 flex items-center justify-center text-amber-500 ml-2 group-hover:bg-amber-500 group-hover:text-white transition-colors">
               <ArrowRight className="w-4 h-4" />
-            </button>
+            </div>
           </motion.div>
           
           <motion.h1 variants={fadeInUp} className="text-3xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-primary mb-6 font-sora px-2 max-w-3xl">

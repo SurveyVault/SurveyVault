@@ -7,6 +7,8 @@ import { exportToExcel } from '../../utils/exportExcel';
 import { useNavigate } from 'react-router-dom';
 import Button from '../../components/common/Button';
 import InvoiceGenerator from '../../components/admin/InvoiceGenerator';
+import useAuth from '../../hooks/useAuth';
+import { isMasterAdmin } from '../../utils/masterAccess';
 
 const extractAddress = (user) => {
   if (!user) return "";
@@ -51,6 +53,8 @@ const extractAddress = (user) => {
 };
 
 export default function AdminPayments() {
+  const { user } = useAuth();
+  const canEdit = isMasterAdmin(user);
   const [activeTab, setActiveTab] = useState('invoices'); // 'invoices' | 'wallet' | 'custom_requests'
   const navigate = useNavigate();
 
@@ -259,6 +263,7 @@ export default function AdminPayments() {
   };
 
   const handleDeleteInvoice = async (invId) => {
+    if (!canEdit) return alert('Only the Master Admin can change invoices.');
     if (!window.confirm("Are you sure you want to delete this invoice? This cannot be undone.")) return;
     try {
       // Use deleteDoc from firestore (already imported? Wait, let's check imports)
@@ -271,6 +276,7 @@ export default function AdminPayments() {
   };
 
   const handleClearBill = async () => {
+    if (!canEdit) return alert('Only the Master Admin can change invoices.');
     if (!clearTarget) return;
     setClearingId(clearTarget.id);
     try {
@@ -382,12 +388,14 @@ export default function AdminPayments() {
               <button onClick={() => handleShare(inv.id)} className="text-[10px] font-black text-blue-600 uppercase tracking-widest hover:underline bg-blue-50 px-2 py-1 rounded">
                 Share Link
               </button>
-              <button onClick={() => { setClearTarget(inv); setClearNote(''); setClearAmountType('token'); }} className="text-[10px] font-black text-white uppercase tracking-widest hover:bg-slate-800 bg-slate-900 px-2 py-1 rounded">
-                Clear Offline
-              </button>
+              {canEdit && (
+                <button onClick={() => { setClearTarget(inv); setClearNote(''); setClearAmountType('token'); }} className="text-[10px] font-black text-white uppercase tracking-widest hover:bg-slate-800 bg-slate-900 px-2 py-1 rounded">
+                  Clear Offline
+                </button>
+              )}
             </>
           )}
-          {inv.status === 'quotation' && (
+          {inv.status === 'quotation' && canEdit && (
             <>
               <button onClick={() => { setEditQuotation(inv); setIsConverting(false); }} className="text-[10px] font-black text-purple-600 uppercase tracking-widest hover:underline bg-purple-50 px-2 py-1 rounded">
                 Edit Quotation
@@ -402,9 +410,11 @@ export default function AdminPayments() {
               View Client →
             </button>
           )}
-          <button onClick={() => handleDeleteInvoice(inv.id)} className="text-[10px] font-black text-red-500 uppercase tracking-widest hover:bg-red-50 px-2 py-1 rounded border border-red-100">
-            Delete
-          </button>
+          {canEdit && (
+            <button onClick={() => handleDeleteInvoice(inv.id)} className="text-[10px] font-black text-red-500 uppercase tracking-widest hover:bg-red-50 px-2 py-1 rounded border border-red-100">
+              Delete
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -480,9 +490,11 @@ export default function AdminPayments() {
               <ArrowUpDown size={16} />
             </button>
           </div>
-          <Button onClick={() => setShowSettingsModal(true)} className="bg-slate-100 hover:bg-slate-200 text-slate-700 h-10 px-4 rounded-xl flex-1 sm:flex-none">
-            <Settings size={16} className="mr-2" /> Discount
-          </Button>
+          {canEdit && (
+            <Button onClick={() => setShowSettingsModal(true)} className="bg-slate-100 hover:bg-slate-200 text-slate-700 h-10 px-4 rounded-xl flex-1 sm:flex-none">
+              <Settings size={16} className="mr-2" /> Discount
+            </Button>
+          )}
           <Button onClick={handleExport} className="bg-slate-900 text-white h-10 px-4 rounded-xl shadow-lg shadow-slate-900/10 flex-1 sm:flex-none">
             <Download size={16} className="mr-2" /> Export
           </Button>
@@ -640,23 +652,27 @@ export default function AdminPayments() {
               })()}
             </div>
             
-            <div className="mb-6">
-              <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Payment Note (optional)</label>
-              <input type="text" value={clearNote} onChange={e => setClearNote(e.target.value)} placeholder="e.g. Paid via Cash / UPI"
-                className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none transition-all bg-slate-50 focus:bg-white" />
-            </div>
+            {canEdit && (
+              <div className="mb-6">
+                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">Payment Note (optional)</label>
+                <input type="text" value={clearNote} onChange={e => setClearNote(e.target.value)} placeholder="e.g. Paid via Cash / UPI"
+                  className="w-full border border-slate-200 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-emerald-500 outline-none transition-all bg-slate-50 focus:bg-white" />
+              </div>
+            )}
             
             <div className="flex gap-3">
               <button onClick={() => setClearTarget(null)} className="flex-1 py-3 text-slate-500 font-bold rounded-xl text-sm hover:bg-slate-100 transition-colors">Cancel</button>
-              <button onClick={handleClearBill} disabled={!!clearingId} className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm disabled:opacity-60 transition-colors shadow-sm shadow-emerald-500/30">
-                {clearingId ? 'Clearing...' : 'Confirm Clear'}
-              </button>
+              {canEdit && (
+                <button onClick={handleClearBill} disabled={!!clearingId} className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-sm disabled:opacity-60 transition-colors shadow-sm shadow-emerald-500/30">
+                  {clearingId ? 'Clearing...' : 'Confirm Clear'}
+                </button>
+              )}
             </div>
           </div>
         </div>
       )}
       {/* Edit Quotation Modal */}
-      {editQuotation && (
+      {editQuotation && canEdit && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm overflow-y-auto pt-10 pb-20">
           <div className="bg-white rounded-3xl shadow-xl w-full max-w-4xl max-h-[90vh] overflow-y-auto">
             <InvoiceGenerator 

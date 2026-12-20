@@ -72,7 +72,7 @@ async function authorize(kind, uid, db) {
   const role = data.role || '';
 
   if (kind === 'client') {
-    if (role === 'admin') return;
+    if (role === 'admin' || role === 'master_admin' || role === 'subadmin') return;
     if (snap.exists && data.client_id) {
       deny('permission-denied', 'Client id already exists.');
     }

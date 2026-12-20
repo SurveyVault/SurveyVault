@@ -8,7 +8,7 @@ import { storage, db } from '../../services/firebase';
 import ClientDataTabs from '../../components/shared/ClientDataTabs';
 import { updatePIN, updatePinHashInFirestore, sendOTP, verifyOTP, sendEmailOTPApi, verifyEmailOTPApi } from '../../services/authService';
 import BiometricService from '../../services/BiometricService';
-import { Fingerprint, X, Camera, User, BadgeCheck, CheckCircle2, AlertCircle, Pencil, ShieldCheck } from 'lucide-react';
+import { Fingerprint, X } from 'lucide-react';
 import PinInput from '../../components/common/PinInput';
 
 const FIELDS = [
@@ -521,405 +521,352 @@ export default function Profile() {
 
 
   return (
-    <div className="mx-auto max-w-5xl px-4 pb-24 pt-6 lg:px-8">
+    <div className="px-4 lg:px-8 py-6 max-w-3xl mx-auto pb-20">
       {/* Toast notification */}
       {toast && (
-        <div className={`fixed right-4 top-4 z-50 flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-semibold shadow-lg transition-all duration-300 ${toast.type === 'success'
-            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-            : 'border-red-200 bg-red-50 text-red-800'
+        <div className={`fixed top-4 right-4 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border text-sm font-semibold transition-all duration-300 ${toast.type === 'success'
+            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+            : 'bg-red-50 border-red-200 text-red-800'
           }`}>
           {toast.type === 'success'
-            ? <svg className="h-4 w-4 shrink-0 text-emerald-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
-            : <svg className="h-4 w-4 shrink-0 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" /></svg>
+            ? <svg className="w-4 h-4 text-emerald-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
+            : <svg className="w-4 h-4 text-red-500 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" /></svg>
           }
           {toast.msg}
         </div>
       )}
 
-      {/* Page header */}
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-3">
-          <button
-            onClick={() => navigate(-1)}
-            aria-label="Go back"
-            className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-surface text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
-          </button>
-          <div className="min-w-0">
-            <h1 className="font-sora text-xl font-bold text-foreground sm:text-2xl">Profile</h1>
-            <p className="mt-0.5 text-sm text-muted-foreground">
-              ప్రొఫైల్ <span className="mx-1 text-muted-foreground/40">·</span> Manage your account details
-            </p>
-          </div>
+      <button onClick={() => navigate(-1)} className="flex items-center gap-2 text-muted-foreground hover:text-foreground text-sm mb-6 transition-colors">
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+        Back
+      </button>
+      {/* Header */}
+      <div className="flex items-center justify-between mb-8">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground mb-1 font-sora">Profile</h1>
+          <p className="text-muted-foreground text-sm">ప్రొఫైల్ · Your account details</p>
         </div>
         {!editing && (
-          <button
-            onClick={() => setEditing(true)}
-            className="inline-flex h-10 items-center justify-center gap-2 self-start rounded-xl border border-border bg-surface px-4 text-sm font-semibold text-foreground transition-colors hover:bg-muted sm:self-auto"
-          >
-            <Pencil className="h-4 w-4" /> Edit Profile
+          <button onClick={() => setEditing(true)}
+            className="flex items-center gap-2 px-4 py-2 bg-surface border border-border text-foreground rounded-xl text-sm font-medium hover:bg-muted/50 transition-all">
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" /></svg>
+            Edit
           </button>
         )}
       </div>
 
-      {!user.profile_completed && !editing && (
-        <div className="mb-6 flex items-start gap-3 rounded-2xl border border-amber-500/20 bg-amber-500/10 p-4">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-          <div>
-            <p className="text-sm font-bold text-amber-600">Profile incomplete</p>
-            <p className="mt-0.5 text-xs font-medium text-muted-foreground">Please fill in your details to complete your profile.</p>
+      {/* Status Card */}
+      <div className={`flex items-center gap-4 p-4 mb-6 rounded-2xl border ${statusCfg.bg} ${statusCfg.border}`}>
+        <div className={`w-10 h-10 rounded-xl ${statusCfg.bg} border ${statusCfg.border} flex items-center justify-center`}>
+          <span className={`w-3 h-3 rounded-full ${statusCfg.dot} animate-pulse`} />
+        </div>
+        <div>
+          <p className={`font-semibold text-sm ${statusCfg.color}`}>{statusCfg.label} · {statusCfg.labelTe}</p>
+          <p className="text-muted-foreground text-xs">Account status</p>
+        </div>
+        {user.profile_completed ? (
+          <div className="ml-auto flex items-center gap-1.5 text-emerald-600 text-xs font-medium">
+            <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" /></svg>
+            Profile complete
           </div>
+        ) : (
+          <div className="ml-auto text-amber-600 text-xs font-medium">⚠ Incomplete</div>
+        )}
+      </div>
+
+      {!user.profile_completed && !editing && (
+        <div className="mb-6 p-4 bg-amber-500/10 border border-amber-500/20 rounded-2xl">
+          <p className="text-amber-600 text-sm font-bold mb-1">Profile incomplete</p>
+          <p className="text-muted-foreground text-xs font-medium">Please fill in your details to complete your profile.</p>
         </div>
       )}
 
-      <form onSubmit={handleSave} className="space-y-6">
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-          {/* Left column — identity, status, account metadata */}
-          <div className="space-y-6 lg:col-span-1">
-            {/* Avatar card */}
-            <div className="rounded-2xl border border-border bg-surface p-5 shadow-subtle">
-              <div className="flex items-center gap-4 lg:flex-col lg:gap-3 lg:text-center">
-                <div className="relative shrink-0">
-                  <div className="flex h-20 w-20 items-center justify-center overflow-hidden rounded-2xl border border-border bg-muted text-3xl lg:h-24 lg:w-24">
-                    {imagePreview ? (
-                      <img src={imagePreview} alt="Profile" className="h-full w-full object-cover" />
-                    ) : (
-                      <User className="h-10 w-10 text-muted-foreground/40" />
+      <div className="space-y-6">
+        <form onSubmit={handleSave} className="space-y-6">
+          {/* Profile Avatar */}
+          <div className="flex flex-col items-center justify-center bg-surface border border-border rounded-2xl p-5 shadow-subtle">
+            <div className="relative mb-3">
+              <div className="w-20 h-20 rounded-full bg-muted border-4 border-surface shadow-sm overflow-hidden flex items-center justify-center text-3xl">
+                {imagePreview ? (
+                  <img src={imagePreview} alt="Profile" className="w-full h-full object-cover" />
+                ) : (
+                  <span className="text-muted-foreground">👤</span>
+                )}
+              </div>
+              {editing && (
+                <button type="button" onClick={() => fileInputRef.current?.click()}
+                  className="absolute bottom-0 right-0 w-7 h-7 bg-primary text-primary-foreground rounded-full flex items-center justify-center shadow-md hover:bg-primary/90 transition-colors border-2 border-surface z-10">
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                </button>
+              )}
+              {editing && imagePreview && (
+                <button type="button" onClick={() => { setImageFile(null); setImagePreview(null); setDeleteImage(true); }}
+                  className="absolute top-0 right-0 w-6 h-6 bg-red-500 text-white rounded-full flex items-center justify-center shadow-md hover:bg-red-600 transition-colors border-2 border-surface z-10"
+                  title="Remove photo">
+                  <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M6 18L18 6M6 6l12 12" /></svg>
+                </button>
+              )}
+              <input type="file" accept="image/*" ref={fileInputRef} onChange={handleImageChange} className="hidden" />
+            </div>
+            <p className="text-foreground font-bold text-sm">
+              {user.name || 'Your Name'} {user.client_id ? `(${user.client_id})` : ''}
+            </p>
+            <p className="text-muted-foreground text-xs">+91 {user.phone}</p>
+          </div>
+
+          {/* Personal Info */}
+          <div className="bg-surface border border-border rounded-2xl p-5 shadow-subtle">
+            <h3 className="text-foreground font-bold text-sm mb-4 flex items-center gap-2">
+              <span className="w-6 h-6 bg-primary/10 border border-primary/20 rounded-lg flex items-center justify-center text-xs">👤</span>
+              Personal Details / వ్యక్తిగత వివరాలు
+            </h3>
+            <div className="space-y-4">
+              {personalFields.map(({ key, label, labelTe, type, required, readonly }) => (
+                <div key={key}>
+                  <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">
+                    {label} <span className="text-slate-300 font-medium">/ {labelTe}</span>
+                    {required && <span className="text-destructive ml-1">*</span>}
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={type}
+                      value={form[key] || ''}
+                      onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                      disabled={!editing || readonly}
+                      className={`w-full border rounded-xl px-4 py-2.5 text-sm font-medium transition-all focus:outline-none ${!editing || readonly
+                          ? 'bg-muted border-border text-muted-foreground cursor-not-allowed'
+                          : 'bg-background border-border text-foreground focus:ring-2 focus:ring-primary/20 focus:border-primary'
+                        } ${key === 'phone' || key === 'email' ? 'pr-20' : ''}`}
+                    />
+                    {key === 'phone' && editing && (
+                      <button
+                        type="button"
+                        onClick={() => setShowPhoneModal(true)}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 px-3 py-1 bg-primary/10 text-primary text-xs font-bold rounded-lg hover:bg-primary/20 transition-colors"
+                      >
+                        Update
+                      </button>
+                    )}
+                    {key === 'email' && editing && form.email?.trim() && form.email.trim() !== user.email && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!form.name?.trim()) return showToast('error', 'Full name is required.');
+                          setShowEmailModal(true);
+                        }}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 px-3 py-1 bg-primary/10 text-primary text-xs font-bold rounded-lg hover:bg-primary/20 transition-colors"
+                      >
+                        Verify
+                      </button>
                     )}
                   </div>
-                  {editing && (
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      aria-label="Change profile photo"
-                      className="absolute -bottom-1 -right-1 z-10 flex h-8 w-8 items-center justify-center rounded-full border-2 border-surface bg-primary text-primary-foreground shadow-md transition-colors hover:bg-primary/90"
-                    >
-                      <Camera className="h-4 w-4" />
-                    </button>
-                  )}
                 </div>
-
-                <div className="min-w-0 lg:w-full">
-                  <p className="truncate text-base font-bold text-foreground">{user.name || 'Your Name'}</p>
-                  <p className="mt-0.5 text-sm text-muted-foreground">+91 {user.phone}</p>
-                  {user.client_id && (
-                    <span className="mt-2 inline-flex items-center gap-1 rounded-lg border border-primary/15 bg-primary/5 px-2 py-0.5 font-sora text-[11px] font-bold tracking-wide text-primary">
-                      <BadgeCheck className="h-3.5 w-3.5" /> {user.client_id}
-                    </span>
-                  )}
+              ))}
+              {/* Change PIN */}
+              <div className="pt-4 border-t border-border flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-bold text-foreground flex items-center gap-2">
+                    <span className="w-4 h-4 text-primary bg-primary/10 rounded flex items-center justify-center text-[10px]">#</span>
+                    Change PIN
+                  </p>
+                  <p className="text-[10px] font-medium text-muted-foreground mt-0.5 tracking-wider">
+                    Update your 4-digit login PIN
+                  </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setShowPINModal(true)}
+                  className="px-3 py-1.5 bg-primary/10 hover:bg-primary/20 text-primary text-xs font-bold rounded-lg transition-colors border border-primary/20"
+                >
+                  Change
+                </button>
               </div>
 
-              <input type="file" accept="image/*" ref={fileInputRef} onChange={handleImageChange} className="hidden" />
+              {/* AppLock PIN Toggle */}
+              <div className="pt-4 border-t border-border flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-bold text-foreground flex items-center gap-2">
+                    <span className="w-4 h-4 text-primary bg-primary/10 rounded flex items-center justify-center text-[10px]">#</span>
+                    AppLock PIN
+                  </p>
+                  <p className="text-[10px] font-medium text-muted-foreground mt-0.5 tracking-wider">
+                    Require PIN after 5 minutes of inactivity
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const newVal = !appLockEnabled;
+                    setAppLockEnabled(newVal);
+                    localStorage.setItem('applock_enabled', newVal ? 'true' : 'false');
+                    showToast('success', newVal ? 'AppLock PIN enabled.' : 'AppLock PIN disabled.');
+                  }}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${appLockEnabled ? 'bg-primary' : 'bg-muted'}`}
+                >
+                  <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${appLockEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
+                </button>
+              </div>
 
-              {editing && (
-                <div className="mt-4 flex items-center gap-2">
+              {/* Biometric Toggle */}
+              {biometricAvailable && (
+                <div className="pt-4 border-t border-border flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-bold text-foreground flex items-center gap-2">
+                      <Fingerprint className="w-4 h-4 text-primary" />
+                      Biometric Login
+                    </p>
+                    <p className="text-[10px] font-medium text-muted-foreground mt-0.5 uppercase tracking-wider">
+                      Fingerprint / Face ID
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground transition-colors hover:bg-muted"
+                    onClick={handleBiometricToggle}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none ${biometricEnabled ? 'bg-primary' : 'bg-muted'}`}
                   >
-                    <Camera className="h-3.5 w-3.5" /> {imagePreview ? 'Change photo' : 'Upload photo'}
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${biometricEnabled ? 'translate-x-6' : 'translate-x-1'}`}
+                    />
                   </button>
-                  {imagePreview && (
-                    <button
-                      type="button"
-                      title="Remove photo"
-                      aria-label="Remove profile photo"
-                      onClick={() => { setImageFile(null); setImagePreview(null); setDeleteImage(true); }}
-                      className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-red-200 bg-red-50 text-red-600 transition-colors hover:bg-red-100"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  )}
                 </div>
               )}
             </div>
-
-            {/* Compact status card */}
-            <div className="rounded-2xl border border-border bg-surface p-4 shadow-subtle">
-              <div className="flex items-center justify-between gap-3">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Account status</p>
-                <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-bold text-foreground ${statusCfg.bg} ${statusCfg.border}`}>
-                  <span className={`h-1.5 w-1.5 rounded-full ${statusCfg.dot}`} />
-                  {statusCfg.label}
-                </span>
-              </div>
-              <p className="mt-2 text-sm font-semibold text-foreground">{statusCfg.labelTe}</p>
-              <div className="mt-3 flex items-center gap-1.5 border-t border-border pt-3 text-xs font-semibold">
-                {user.profile_completed ? (
-                  <><CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" /><span className="text-emerald-600">Profile complete</span></>
-                ) : (
-                  <><AlertCircle className="h-3.5 w-3.5 text-amber-500" /><span className="text-amber-600">Profile incomplete</span></>
-                )}
-              </div>
-            </div>
-
-            {/* Account metadata */}
-            <div className="rounded-2xl border border-border bg-surface p-5 shadow-subtle">
-              <h3 className="mb-4 text-sm font-bold text-foreground">Account Info</h3>
-              <dl className="space-y-3">
-                <div className="flex items-center justify-between gap-3">
-                  <dt className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Member since</dt>
-                  <dd className="text-right text-sm font-semibold text-foreground">{formatDate(user.created_at)}</dd>
-                </div>
-                <div className="flex items-center justify-between gap-3">
-                  <dt className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Role</dt>
-                  <dd className="text-right text-sm font-semibold capitalize text-foreground">{user.role}</dd>
-                </div>
-              </dl>
-            </div>
           </div>
+        </form>
 
-          {/* Right column — editable details and security */}
-          <div className="space-y-6 lg:col-span-2">
-            {/* Personal details */}
-            <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-subtle">
-              <div className="border-b border-border px-5 py-4">
-                <h2 className="text-sm font-bold text-foreground">Personal Details</h2>
-                <p className="mt-0.5 text-xs font-medium text-muted-foreground">వ్యక్తిగత వివరాలు</p>
+        {/* Account Info (read-only) */}
+        <div className="bg-muted/30 border border-border rounded-2xl p-5">
+          <h3 className="text-foreground font-bold text-sm mb-4">Account Info</h3>
+          <div className="grid grid-cols-2 gap-4">
+            {user.client_id && (
+              <div className="col-span-2 mb-2">
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Client ID</p>
+                <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-primary/10 border border-primary/20 rounded-lg">
+                  <span className="text-primary font-bold text-sm font-sora tracking-wide">{user.client_id}</span>
+                </div>
               </div>
-              <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
-                {personalFields.map(({ key, label, labelTe, type, required, readonly }) => {
-                  const isPhone = key === 'phone';
-                  const emailChanged = key === 'email' && Boolean(form.email?.trim()) && form.email.trim() !== user.email;
-                  const hasAction = isPhone || (emailChanged && editing);
-                  return (
-                    <div key={key}>
-                      <label className="mb-1.5 flex flex-wrap items-baseline gap-x-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                        <span>{label}{required && <span className="ml-0.5 text-destructive">*</span>}</span>
-                        <span className="font-semibold normal-case tracking-normal text-muted-foreground/80">/ {labelTe}</span>
-                      </label>
-                      <div className="relative">
-                        <input
-                          type={type}
-                          value={form[key] || ''}
-                          onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-                          disabled={!editing || readonly}
-                          className={`h-11 w-full rounded-xl border px-3.5 text-sm font-medium transition-all focus:outline-none ${!editing || readonly
-                              ? 'cursor-not-allowed border-border bg-muted text-muted-foreground'
-                              : 'border-border bg-background text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15'
-                            } ${hasAction ? 'pr-24' : ''}`}
-                        />
-                        {isPhone && (
-                          <button
-                            type="button"
-                            onClick={() => setShowPhoneModal(true)}
-                            className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-primary/10 px-2.5 py-1.5 text-[11px] font-bold text-primary transition-colors hover:bg-primary/20"
-                          >
-                            Update
-                          </button>
-                        )}
-                        {emailChanged && editing && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (!form.name?.trim()) return showToast('error', 'Full name is required.');
-                              setShowEmailModal(true);
-                            }}
-                            className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-primary/10 px-2.5 py-1.5 text-[11px] font-bold text-primary transition-colors hover:bg-primary/20"
-                          >
-                            Verify
-                          </button>
-                        )}
-                      </div>
-                      {isPhone && (
-                        <p className="mt-1 text-[11px] font-medium text-muted-foreground">Login number · update with OTP verification</p>
-                      )}
-                      {key === 'email' && editing && (
-                        <p className="mt-1 text-[11px] font-medium text-muted-foreground">Changing your email requires verification.</p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+            )}
+            <div>
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Member Since</p>
+              <p className="text-foreground font-semibold text-sm">{formatDate(user.created_at)}</p>
             </div>
-
-            {/* Security */}
-            <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-subtle">
-              <div className="border-b border-border px-5 py-4">
-                <h2 className="text-sm font-bold text-foreground">Security &amp; Login</h2>
-                <p className="mt-0.5 text-xs font-medium text-muted-foreground">భద్రత మరియు లాగిన్</p>
-              </div>
-              <div className="divide-y divide-border">
-                <div className="flex items-center justify-between gap-4 px-5 py-3.5">
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                      <ShieldCheck className="h-4 w-4 text-primary" /> Login PIN
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">Update your 4-digit login PIN</p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowPINModal(true)}
-                    className="shrink-0 rounded-lg border border-primary/20 bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary transition-colors hover:bg-primary/20"
-                  >
-                    Change
-                  </button>
-                </div>
-
-                <div className="flex items-center justify-between gap-4 px-5 py-3.5">
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-foreground">AppLock PIN</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">Require PIN after 5 minutes of inactivity</p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={appLockEnabled}
-                    onClick={() => {
-                      const newVal = !appLockEnabled;
-                      setAppLockEnabled(newVal);
-                      localStorage.setItem('applock_enabled', newVal ? 'true' : 'false');
-                      showToast('success', newVal ? 'AppLock PIN enabled.' : 'AppLock PIN disabled.');
-                    }}
-                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none ${appLockEnabled ? 'bg-primary' : 'bg-muted'}`}
-                  >
-                    <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${appLockEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
-                  </button>
-                </div>
-
-                {biometricAvailable && (
-                  <div className="flex items-center justify-between gap-4 px-5 py-3.5">
-                    <div className="min-w-0">
-                      <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                        <Fingerprint className="h-4 w-4 text-primary" /> Biometric Login
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">Fingerprint / Face ID</p>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={biometricEnabled}
-                      onClick={handleBiometricToggle}
-                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none ${biometricEnabled ? 'bg-primary' : 'bg-muted'}`}
-                    >
-                      <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${biometricEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
-                    </button>
-                  </div>
-                )}
-              </div>
+            <div>
+              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Role</p>
+              <p className="text-foreground font-semibold text-sm capitalize">{user.role}</p>
             </div>
-
-            {/* Applicant details */}
-            {(Object.keys(appDetails).length > 0 || dynamicFields.length > 0) && (
-              <div className="overflow-hidden rounded-2xl border border-border bg-surface shadow-subtle">
-                <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-4">
-                  <div>
-                    <h2 className="text-sm font-bold text-foreground">Applicant Details</h2>
-                    <p className="mt-0.5 text-xs font-medium text-muted-foreground">అప్లికెంట్ వివరాలు</p>
-                  </div>
-                  {!editing && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditing(true);
-                        setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 100);
-                      }}
-                      className="shrink-0 text-xs font-bold text-primary hover:underline"
-                    >
-                      Edit Details
-                    </button>
-                  )}
-                </div>
-                <div className="grid grid-cols-1 gap-4 p-5 sm:grid-cols-2">
-                  {editing ? (
-                    (dynamicFields.length > 0 ? dynamicFields : Object.keys(appDetails).map(k => ({ id: k, label: k.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) }))).map(field => {
-                      const val = appDetails[field.id] || '';
-                      const onChange = (e) => setAppDetails(p => ({ ...p, [field.id]: e.target.value }));
-                      const lowerId = field.id.toLowerCase();
-                      const lowerLabel = field.label?.toLowerCase() || '';
-                      const isDisabled = lowerId.includes('name') || lowerLabel.includes('name') ||
-                                         lowerId.includes('relationship') || lowerLabel.includes('relationship') ||
-                                         lowerId.includes('dob') || lowerLabel.includes('dob') ||
-                                         lowerId.includes('date of birth') || lowerLabel.includes('date of birth') ||
-                                         lowerId.includes('c/o') || lowerLabel.includes('c/o') ||
-                                         lowerId.includes('care of') || lowerLabel.includes('care of') ||
-                                         lowerId.includes('gender') || lowerLabel.includes('gender');
-                      const isFullWidth = field.type === 'textarea';
-
-                      return (
-                        <div key={field.id} className={isFullWidth ? 'sm:col-span-2' : ''}>
-                          <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                            {field.label}
-                          </label>
-                          {field.type === 'select' || field.id === 'gender' || field.id === 'relationship' || field.label?.toLowerCase().includes('relationship') ? (
-                            <select
-                              value={val}
-                              onChange={onChange}
-                              disabled={isDisabled}
-                              className={`h-11 w-full rounded-xl border px-3.5 text-sm font-medium transition-all focus:outline-none ${isDisabled ? 'cursor-not-allowed border-border bg-muted text-muted-foreground' : 'border-border bg-background text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15'}`}
-                            >
-                              <option value="">Select...</option>
-                              {(field.options?.length > 0 ? field.options : (
-                                field.id === 'gender' ? ['Male', 'Female', 'Others'] :
-                                ['Son of', 'Care of', 'Daughter of', 'Wife of', 'Husband of']
-                              )).map(opt => (
-                                <option key={opt} value={opt}>{opt}</option>
-                              ))}
-                            </select>
-                          ) : field.type === 'textarea' ? (
-                            <textarea
-                              value={val}
-                              onChange={onChange}
-                              disabled={isDisabled}
-                              rows={2}
-                              className={`w-full resize-none rounded-xl border px-3.5 py-2.5 text-sm font-medium transition-all focus:outline-none ${isDisabled ? 'cursor-not-allowed border-border bg-muted text-muted-foreground' : 'border-border bg-background text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15'}`}
-                            />
-                          ) : (
-                            <input
-                              type={field.type || 'text'}
-                              value={val}
-                              onChange={onChange}
-                              disabled={isDisabled}
-                              className={`h-11 w-full rounded-xl border px-3.5 text-sm font-medium transition-all focus:outline-none ${isDisabled ? 'cursor-not-allowed border-border bg-muted text-muted-foreground' : 'border-border bg-background text-foreground focus:border-primary focus:ring-2 focus:ring-primary/15'}`}
-                            />
-                          )}
-                        </div>
-                      );
-                    })
-                  ) : (
-                    Object.entries(user.applicationDetails || {}).map(([key, value]) => {
-                      if (!value) return null;
-                      const label = key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
-                      return (
-                        <div key={key} className="rounded-xl border border-border bg-background px-3.5 py-2.5">
-                          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{label}</p>
-                          <p className="mt-1 text-sm font-semibold text-foreground">{value}</p>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
+            {user.email && (
+              <div className="col-span-2 pt-4 border-t border-border mt-2">
+                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Email</p>
+                <p className="text-foreground font-semibold text-sm truncate">{user.email}</p>
               </div>
             )}
           </div>
         </div>
 
+        {/* Application Details */}
+        {(Object.keys(appDetails).length > 0 || dynamicFields.length > 0) && (
+          <div className="bg-muted/30 border border-border rounded-2xl p-5">
+            <h3 className="text-foreground font-bold text-sm mb-4 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <span className="w-6 h-6 bg-amber-500/10 border border-amber-500/20 rounded-lg flex items-center justify-center text-xs">📋</span>
+                Applicant Details
+              </div>
+              {!editing && (
+                <button type="button" onClick={() => {
+                  setEditing(true);
+                  setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 100);
+                }} className="text-primary text-xs font-bold hover:underline">
+                  Edit Details
+                </button>
+              )}
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {editing ? (
+                (dynamicFields.length > 0 ? dynamicFields : Object.keys(appDetails).map(k => ({ id: k, label: k.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) }))).map(field => {
+                  const val = appDetails[field.id] || '';
+                  const onChange = (e) => setAppDetails(p => ({ ...p, [field.id]: e.target.value }));
+                  const lowerId = field.id.toLowerCase();
+                  const lowerLabel = field.label?.toLowerCase() || '';
+                  const isDisabled = lowerId.includes('name') || lowerLabel.includes('name') || 
+                                     lowerId.includes('relationship') || lowerLabel.includes('relationship') ||
+                                     lowerId.includes('dob') || lowerLabel.includes('dob') || 
+                                     lowerId.includes('date of birth') || lowerLabel.includes('date of birth') ||
+                                     lowerId.includes('c/o') || lowerLabel.includes('c/o') ||
+                                     lowerId.includes('care of') || lowerLabel.includes('care of') ||
+                                     lowerId.includes('gender') || lowerLabel.includes('gender');
+                  const isFullWidth = field.type === 'textarea';
+                  
+                  return (
+                    <div key={field.id} className={isFullWidth ? 'sm:col-span-2' : ''}>
+                      <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">
+                        {field.label}
+                      </label>
+                      {field.type === 'select' || field.id === 'gender' || field.id === 'relationship' || field.label?.toLowerCase().includes('relationship') ? (
+                        <select 
+                          value={val} 
+                          onChange={onChange}
+                          disabled={isDisabled}
+                          className={`w-full border rounded-xl px-4 py-2.5 text-sm font-medium transition-all focus:outline-none ${isDisabled ? 'bg-muted border-border text-muted-foreground cursor-not-allowed' : 'bg-background border-border text-foreground focus:ring-2 focus:ring-primary/20 focus:border-primary'}`}
+                        >
+                          <option value="">Select...</option>
+                          {(field.options?.length > 0 ? field.options : (
+                            field.id === 'gender' ? ['Male', 'Female', 'Others'] :
+                            ['Son of', 'Care of', 'Daughter of', 'Wife of', 'Husband of']
+                          )).map(opt => (
+                            <option key={opt} value={opt}>{opt}</option>
+                          ))}
+                        </select>
+                      ) : field.type === 'textarea' ? (
+                        <textarea
+                          value={val}
+                          onChange={onChange}
+                          disabled={isDisabled}
+                          rows={2}
+                          className={`w-full border rounded-xl px-4 py-2.5 text-sm font-medium transition-all focus:outline-none resize-none ${isDisabled ? 'bg-muted border-border text-muted-foreground cursor-not-allowed' : 'bg-background border-border text-foreground focus:ring-2 focus:ring-primary/20 focus:border-primary'}`}
+                        />
+                      ) : (
+                        <input
+                          type={field.type || 'text'}
+                          value={val}
+                          onChange={onChange}
+                          disabled={isDisabled}
+                          className={`w-full border rounded-xl px-4 py-2.5 text-sm font-medium transition-all focus:outline-none ${isDisabled ? 'bg-muted border-border text-muted-foreground cursor-not-allowed' : 'bg-background border-border text-foreground focus:ring-2 focus:ring-primary/20 focus:border-primary'}`}
+                        />
+                      )}
+                    </div>
+                  );
+                })
+              ) : (
+                Object.entries(user.applicationDetails || {}).map(([key, value]) => {
+                  if (!value) return null;
+                  const label = key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                  return (
+                    <div key={key}>
+                      <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">{label}</p>
+                      <p className="text-foreground font-semibold text-sm">{value}</p>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+
+
+
         {editing && (
-          <div className="flex flex-col-reverse gap-3 rounded-2xl border border-border bg-surface p-3 shadow-subtle sm:flex-row sm:justify-end">
-            <button
-              type="button"
-              onClick={() => setEditing(false)}
-              className="inline-flex h-11 items-center justify-center rounded-xl border border-border bg-background px-5 text-sm font-bold text-foreground transition-colors hover:bg-muted sm:w-32"
-            >
+          <div className="flex gap-3">
+            <button type="button" onClick={() => setEditing(false)}
+              className="flex-1 py-3.5 bg-surface border border-border text-foreground rounded-xl text-sm font-bold hover:bg-muted transition-all">
               Cancel
             </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-6 text-sm font-bold text-primary-foreground shadow-subtle transition-colors hover:bg-primary/90 disabled:opacity-50 sm:w-44"
-            >
-              {loading ? (
-                <><svg className="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>Saving...</>
-              ) : (
-                <><CheckCircle2 className="h-4 w-4" /> Save Profile</>
-              )}
+            <button type="button" disabled={loading} onClick={handleSave}
+              className="flex-1 py-3.5 bg-primary hover:bg-primary/90 text-primary-foreground font-bold rounded-xl text-sm disabled:opacity-50 flex items-center justify-center gap-2 transition-all shadow-subtle">
+              {loading ? <><svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" /></svg>Saving...</> : 'Save Profile ✓'}
             </button>
           </div>
         )}
-      </form>
+      </div>
 
       {/* PIN Change Modal */}
       {showPINModal && (

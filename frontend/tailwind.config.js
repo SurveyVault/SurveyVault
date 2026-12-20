@@ -61,23 +61,12 @@ export default {
         'marquee': {
           '0%': { transform: 'translateX(100%)' },
           '100%': { transform: 'translateX(-100%)' },
-        },
-        'bell-ring': {
-          '0%, 55%, 100%': { transform: 'rotate(0deg)' },
-          '5%, 15%, 25%': { transform: 'rotate(-10deg)' },
-          '10%, 20%, 30%': { transform: 'rotate(10deg)' },
-        },
-        'attention-pulse': {
-          '0%': { transform: 'scale(0.75)', opacity: '0.55' },
-          '70%, 100%': { transform: 'scale(1.85)', opacity: '0' },
         }
       },
       animation: {
         'fade-in': 'fade-in 0.25s ease-out forwards',
         'fade-in-up': 'fade-in-up 0.3s ease-out forwards',
         'marquee': 'marquee 25s linear infinite',
-        'bell-ring': 'bell-ring 2.6s ease-in-out infinite',
-        'attention-pulse': 'attention-pulse 2.4s ease-out infinite',
       }
     },
   },

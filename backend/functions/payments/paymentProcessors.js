@@ -58,11 +58,9 @@ async function enqueuePaymentNotifications(db, config, deps = {}) {
 async function updateServiceRequests(db, invoice, { fileAccess, complete, tokenPaid }) {
   const docIds = new Set(Array.isArray(invoice.request_ids) ? invoice.request_ids.filter(Boolean) : []);
   const updates = [];
-
   for (const docId of docIds) {
     updates.push(db.collection('service_requests').doc(docId));
   }
-
   if (invoice.request_id && !docIds.has(invoice.request_id) && !invoice.request_ids?.length) {
     const snap = await db.collection('service_requests')
       .where('request_id', '==', invoice.request_id)
@@ -70,22 +68,26 @@ async function updateServiceRequests(db, invoice, { fileAccess, complete, tokenP
       .get();
     snap.forEach((docSnap) => updates.push(docSnap.ref));
   }
-
   for (const ref of updates) {
-    const data = {};
-    if (fileAccess) data.file_access_granted = true;
-    if (complete) data.status = 'completed';
-    if (tokenPaid) data.token_paid = true;
-    if (Object.keys(data).length === 0) continue;
-
     try {
-      if (tokenPaid && !complete) {
-        const snap = await ref.get();
-        const currentStatus = snap.exists ? snap.data().status : '';
-        if (currentStatus === 'pending_payment') {
-          data.status = 'pending';
-        }
+      const snap = await ref.get();
+      if (!snap.exists) continue;
+      const current = snap.data() || {};
+      const data = {};
+      if (fileAccess) data.file_access_granted = true;
+      if (complete) data.status = 'completed';
+      if (tokenPaid) data.token_paid = true;
+      if (tokenPaid && !complete && current.status === 'pending_payment') {
+        data.status = 'pending';
       }
+      const rawDate = current.expected_completion_date || invoice.expected_completion_date || '';
+      const dateText = typeof rawDate === 'string' ? rawDate.trim() : '';
+      if (dateText) {
+        data.expected_completion_date = dateText;
+        data.schedule_confirmed = true;
+        data.schedule_confirmed_at = FieldValue.serverTimestamp();
+      }
+      if (Object.keys(data).length === 0) continue;
       await ref.update(data);
     } catch (error) {
       console.error('[paymentProcessors] service request update failed:', ref.path, error.message);
@@ -299,6 +301,8 @@ async function processInvoicePayment({ db, order, cashfreeOrder, actorUid = null
         await updateServiceRequests(db, result.invoice, { fileAccess: true, complete: true });
         await activateSubscription(db, result.invoice);
       }
+    } else {
+      await updateServiceRequests(db, result.invoice, {});
     }
 
     const title = result.invoiceFullyPaid

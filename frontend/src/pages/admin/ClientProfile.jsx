@@ -20,6 +20,8 @@ import { DOCUMENT_CATEGORIES } from '../../components/shared/DocumentManager';
 import { processVaultTransaction, getClientVaultHistory } from '../../services/vaultService';
 import { createNotification } from '../../services/notificationService';
 import { fileMetadata } from '../../services/storageMetadata';
+import useAuth from '../../hooks/useAuth';
+import { isMasterAdmin } from '../../utils/masterAccess';
 
 const extractAddress = (user) => {
   if (!user) return "";
@@ -84,6 +86,8 @@ export default function ClientProfile({ isSubAdmin = false }) {
   const navigate = useNavigate();
   const location = useLocation();
   const adminUser = getAuth().currentUser;
+  const { user: authUser } = useAuth();
+  const isMaster = isMasterAdmin(authUser || adminUser);
 
   const [activeTab, setActiveTab] = useState(location.state?.openInvoice ? 'payments' : (isSubAdmin ? 'requests' : 'overview'));
 
@@ -362,10 +366,11 @@ export default function ClientProfile({ isSubAdmin = false }) {
 
   const handleAddFunds = async (e) => {
     e.preventDefault();
+    if (isSubAdmin) return alert('Sub-admins cannot modify vault balances.');
     if (!vaultAmount || isNaN(vaultAmount) || Number(vaultAmount) <= 0) return alert('Enter valid amount');
     setVaultLoading(true);
     try {
-      await processVaultTransaction(id, adminUser.uid, Number(vaultAmount), 'credit', vaultDesc || 'Added via Admin', vaultRef);
+      await processVaultTransaction(id, adminUser?.uid || authUser?.uid || '', Number(vaultAmount), 'credit', vaultDesc || 'Added via Admin', vaultRef);
       setVaultAmount('');
       setVaultRef('');
       setVaultDesc('');
@@ -701,12 +706,14 @@ export default function ClientProfile({ isSubAdmin = false }) {
                         <h4 className="text-sm font-bold text-foreground">Call Experts Access</h4>
                         <p className="text-xs text-muted-foreground mt-0.5">Allow this client to view on-field specialists' contacts.</p>
                       </div>
-                      <label className="relative inline-flex items-center cursor-pointer">
+                      <label className={`relative inline-flex items-center ${isSubAdmin ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}>
                         <input 
                           type="checkbox" 
                           className="sr-only peer" 
+                          disabled={isSubAdmin}
                           checked={client.expert_access_granted || false}
                           onChange={async (e) => {
+                            if (isSubAdmin) return;
                             const val = e.target.checked;
                             setClient(prev => ({ ...prev, expert_access_granted: val }));
                             await updateDoc(doc(db, 'users', id), { expert_access_granted: val });
@@ -759,12 +766,14 @@ export default function ClientProfile({ isSubAdmin = false }) {
                       <h4 className="text-sm font-bold text-foreground">Manual File Access</h4>
                       <p className="text-xs text-muted-foreground mt-0.5">Force unlock all files for this client, bypassing payment checks.</p>
                     </div>
-                    <label className="relative inline-flex items-center cursor-pointer">
+                    <label className={`relative inline-flex items-center ${isSubAdmin ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}>
                       <input 
                         type="checkbox" 
                         className="sr-only peer" 
+                        disabled={isSubAdmin}
                         checked={client.file_access_granted || false}
                         onChange={async (e) => {
+                          if (isSubAdmin) return;
                           const val = e.target.checked;
                           setClient(prev => ({ ...prev, file_access_granted: val }));
                           await updateDoc(doc(db, 'users', id), { file_access_granted: val });
@@ -774,8 +783,8 @@ export default function ClientProfile({ isSubAdmin = false }) {
                     </label>
                   </div>
 
-                  <div className="p-5 border-t border-border flex flex-col sm:flex-row gap-4 items-center">
-                    {!isSubAdmin && client.role !== 'admin' && (
+                  {!isSubAdmin && isMaster && client.role !== 'admin' && (
+                    <div className="p-5 border-t border-border flex flex-col sm:flex-row gap-4 items-center">
                       <Button onClick={async () => {
                         if(window.confirm('Are you sure you want to make this user an Admin?')) {
                           setSaving(true);
@@ -789,8 +798,8 @@ export default function ClientProfile({ isSubAdmin = false }) {
                       }} disabled={saving} className="w-full sm:w-auto h-11 shrink-0 rounded-xl bg-purple-100 text-purple-700 hover:bg-purple-200">
                         <ShieldAlert size={16} className="mr-2" /> Make Admin
                       </Button>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -824,7 +833,7 @@ export default function ClientProfile({ isSubAdmin = false }) {
                 </div>
               )}
 
-              {!isSubAdmin && (
+              {!isSubAdmin && isMaster && (
                 <div className="bg-red-50/50 rounded-2xl shadow-sm border border-red-100 overflow-hidden mb-6">
                   <div className="p-5 border-b border-red-100 bg-red-50 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                     <div>
@@ -1090,7 +1099,7 @@ export default function ClientProfile({ isSubAdmin = false }) {
         </div>
       </div>
 
-      {showModal && (
+      {showModal && !isSubAdmin && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex justify-center items-end sm:items-center">
           <div className="bg-background w-full sm:max-w-2xl sm:rounded-2xl h-[95vh] sm:h-[85vh] flex flex-col shadow-2xl animate-slide-up">
             <div className="flex-1 overflow-y-auto custom-scrollbar">
@@ -1450,7 +1459,7 @@ function AdminDocumentsTab({ files, clientId, adminUser, isSubAdmin }) {
                         const vNum = file.version_number || (catFiles.length - idx);
 
                         return (
-                          <div key={file.id} className="flex flex-wrap items-center justify-between gap-3 p-3 bg-surface border border-border rounded-xl shadow-sm hover:border-primary/30 transition-colors">
+                          <div key={file.id || `${cat.id}_${idx}`} className="flex flex-wrap items-center justify-between gap-3 p-3 bg-surface border border-border rounded-xl shadow-sm hover:border-primary/30 transition-colors">
                             <div className="flex items-center gap-3 min-w-0 flex-1">
                               <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded bg-muted text-muted-foreground border border-border">
                                 V{vNum}
@@ -1561,12 +1570,14 @@ function AdminRequestsTab({ requests, client, setShowModal, isSubAdmin, availabl
           <h3 className="font-bold text-foreground">Service Requests</h3>
           <p className="text-xs text-muted-foreground mt-0.5">Manage surveys and applications</p>
         </div>
-        <button 
-          onClick={() => setShowModal(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground font-bold rounded-xl text-sm hover:bg-primary/90 transition-all shadow-sm"
-        >
-          <Plus size={16} /> New Request
-        </button>
+        {!isSubAdmin && (
+          <button
+            onClick={() => setShowModal(true)}
+            className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground font-bold rounded-xl text-sm hover:bg-primary/90 transition-all shadow-sm"
+          >
+            <Plus size={16} /> New Request
+          </button>
+        )}
       </div>
 
       {requests.length === 0 ? (
