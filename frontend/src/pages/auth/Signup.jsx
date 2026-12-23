@@ -814,9 +814,6 @@ export default function Signup() {
             <Link to="/terms" className="hover:text-amber-500 transition-colors">Terms & Conditions</Link>
             <Link to="/delete-account" className="hover:text-amber-500 transition-colors">Delete Account</Link>
           </div>
-          <div className="text-[10px] sm:text-xs text-slate-400">
-            Designed & developed by <a href="https://virtechnologies.in" target="_blank" rel="noopener noreferrer" className="font-semibold text-slate-500 hover:text-amber-500 transition-colors">VIR Technologies</a>
-          </div>
         </div>
       </div>
 
