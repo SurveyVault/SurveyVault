@@ -619,7 +619,6 @@
 
 
 
-
 /**
  * ForgotPassword.jsx
  *
@@ -672,6 +671,7 @@ export default function ForgotPassword() {
 
   const otpRefs = useRef([]);
   const timerRef = useRef(null);
+  const verifyingRef = useRef(false);
 
   useEffect(() => () => clearInterval(timerRef.current), []);
 
@@ -704,6 +704,18 @@ export default function ForgotPassword() {
         return t - 1;
       });
     }, 1000);
+  };
+
+  const handleOtpInput = (e) => {
+    const val = e.target.value.replace(/\D/g, '').slice(0, 6);
+    const arr = val.split('');
+    while (arr.length < 6) arr.push('');
+    setOtp(arr);
+    setError('');
+    if (val.length === 6) {
+      clearTimeout(window.otpVerifyTimeout);
+      window.otpVerifyTimeout = setTimeout(() => handleVerifyOTP(val), 100);
+    }
   };
 
   // ── Step 1: Verify identifier + send OTP ───────────────────────────────────
@@ -756,8 +768,10 @@ export default function ForgotPassword() {
 
   // ── Step 2: Verify OTP ─────────────────────────────────────────────────
   const handleVerifyOTP = async (otpStr) => {
+    if (verifyingRef.current) return;
     const code = otpStr || otp.join('');
     if (code.length !== 6) return setError('Please enter all 6 digits.');
+    verifyingRef.current = true;
     setError('');
     setLoading(true);
     try {
@@ -783,6 +797,7 @@ export default function ForgotPassword() {
       setOtp(['', '', '', '', '', '']);
       otpRefs.current[0]?.focus();
     } finally {
+      verifyingRef.current = false;
       setLoading(false);
     }
   };
@@ -1046,16 +1061,8 @@ export default function ForgotPassword() {
                       autoComplete="one-time-code"
                       maxLength={6}
                       value={otp.join('')}
-                      onChange={(e) => {
-                        const val = e.target.value.replace(/\D/g, '').slice(0, 6);
-                        const arr = val.split('');
-                        while (arr.length < 6) arr.push('');
-                        setOtp(arr);
-                        if (val.length === 6) {
-                          clearTimeout(window.otpVerifyTimeout);
-                          window.otpVerifyTimeout = setTimeout(() => handleVerifyOTP(val), 100);
-                        }
-                      }}
+                      onChange={handleOtpInput}
+                      onInput={handleOtpInput}
                       disabled={loading}
                       className="absolute inset-0 w-full h-full text-transparent caret-transparent bg-transparent z-10"
                       autoFocus
