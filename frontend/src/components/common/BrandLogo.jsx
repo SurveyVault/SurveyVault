@@ -15,7 +15,7 @@ export default function BrandLogo({ className = '', hideSubtitle = false, collap
         </div>
         {!hideSubtitle && (
           <span className="text-[8px] font-bold text-slate-400 tracking-wider uppercase mt-1">
-            POWERED BY BHARAT LAND SURVEYORS
+            POWERED BY M&N
           </span>
         )}
       </div>
