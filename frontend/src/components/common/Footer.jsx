@@ -16,8 +16,8 @@ export default function Footer() {
                 <img src="/logo.png" alt="Logo" className="w-full h-full object-contain drop-shadow-md rounded-xl" />
               </div>
               <div className="flex flex-col">
-                <span className="text-[15px] font-bold text-white font-sora leading-tight tracking-wide">BHARAT LAND</span>
-                <span className="text-[10px] font-semibold text-slate-400 uppercase leading-none tracking-[0.25em] mt-0.5">SURVEYORS</span>
+                <span className="text-[15px] font-bold text-white font-sora leading-tight tracking-wide">SurveyVault</span>
+                <span className="text-[10px] font-semibold text-slate-400 uppercase leading-none tracking-[0.25em] mt-0.5"> POWERED BY M&N</span>
               </div>
             </div>
             <p className="text-slate-400 text-[14px] max-w-sm leading-relaxed mb-8 font-medium">
@@ -88,7 +88,7 @@ export default function Footer() {
 
         <div className="pt-8 border-t border-slate-800/60 flex flex-col md:flex-row items-center justify-between gap-4 text-[13px] font-medium text-slate-500">
           <div className="flex flex-col gap-2">
-            <p>© {new Date().getFullYear()} POWERED BY M&N. All rights reserved.</p>
+            <p>© {new Date().getFullYear()} SurveyVault. All rights reserved.</p>
             <p className="text-[11px] text-slate-600 max-w-xl">
               This site is protected by reCAPTCHA and the Google <a href="https://policies.google.com/privacy" target="_blank" rel="noreferrer" className="hover:text-slate-400 transition-colors">Privacy Policy</a> and <a href="https://policies.google.com/terms" target="_blank" rel="noreferrer" className="hover:text-slate-400 transition-colors">Terms of Service</a> apply.
             </p>
