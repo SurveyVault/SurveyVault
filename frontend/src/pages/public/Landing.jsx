@@ -358,9 +358,8 @@
 
 
 
-
 import { Link } from 'react-router-dom';
-import { ArrowRight, FileText, Map as MapIcon, Shield, CheckCircle2, Navigation, BarChart3, Lock, Eye, MonitorPlay, Award, Users } from 'lucide-react';
+import { ArrowRight, FileText, Map as MapIcon, Shield, CheckCircle2, Navigation, MapPin, BarChart3, Lock, Eye, MonitorPlay, Award, Users } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
