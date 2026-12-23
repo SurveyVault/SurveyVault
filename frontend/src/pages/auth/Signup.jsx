@@ -874,7 +874,6 @@
 
 
 
-
 /**
  * Signup.jsx
  *
@@ -1004,6 +1003,7 @@ export default function Signup() {
 
   const otpRefs = useRef([]);
   const timerRef = useRef(null);
+  const verifyingRef = useRef(false);
 
   useEffect(() => {
     BiometricService.isAvailable().then(setBioAvailable);
@@ -1057,6 +1057,18 @@ export default function Signup() {
     }, 1000);
   };
 
+  const handleOtpInput = (e) => {
+    const val = e.target.value.replace(/\D/g, '').slice(0, 6);
+    const arr = val.split('');
+    while (arr.length < 6) arr.push('');
+    setOtp(arr);
+    setError('');
+    if (val.length === 6) {
+      clearTimeout(window.otpVerifyTimeout);
+      window.otpVerifyTimeout = setTimeout(() => handleVerifyOTP(val), 100);
+    }
+  };
+
   const handleSendOTP = async (e) => {
     e.preventDefault();
     setError('');
@@ -1099,8 +1111,10 @@ export default function Signup() {
   };
 
   const handleVerifyOTP = async (otpStr) => {
+    if (verifyingRef.current) return;
     const code = otpStr || otp.join('');
     if (code.length !== 6) return setError('Please enter all 6 digits.');
+    verifyingRef.current = true;
     setError('');
     setLoading(true);
     try {
@@ -1118,6 +1132,7 @@ export default function Signup() {
       setOtp(['', '', '', '', '', '']);
       otpRefs.current[0]?.focus();
     } finally {
+      verifyingRef.current = false;
       setLoading(false);
     }
   };
@@ -1532,16 +1547,8 @@ export default function Signup() {
                     autoComplete="one-time-code"
                     maxLength={6}
                     value={otp.join('')}
-                    onChange={(e) => {
-                      const val = e.target.value.replace(/\D/g, '').slice(0, 6);
-                      const arr = val.split('');
-                      while (arr.length < 6) arr.push('');
-                      setOtp(arr);
-                      if (val.length === 6) {
-                        clearTimeout(window.otpVerifyTimeout);
-                        window.otpVerifyTimeout = setTimeout(() => handleVerifyOTP(val), 100);
-                      }
-                    }}
+                    onChange={handleOtpInput}
+                    onInput={handleOtpInput}
                     disabled={loading}
                     className="absolute inset-0 w-full h-full text-transparent caret-transparent bg-transparent z-10"
                     autoFocus
