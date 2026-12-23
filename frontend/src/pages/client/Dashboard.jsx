@@ -271,7 +271,7 @@ export default function Dashboard() {
               <MapIcon strokeWidth={2} className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="font-bold text-foreground mb-1 font-sora">Survey</h3>
+              <h3 className="font-bold text-foreground mb-1 font-sora">Our Services</h3>
               <p className="text-[10px] text-muted-foreground font-medium">Book new services</p>
             </div>
           </Link>
