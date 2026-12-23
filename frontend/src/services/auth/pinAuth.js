@@ -274,6 +274,7 @@
 
 
 
+
 /**
  * pinAuth.js — PIN-based Firebase Authentication
  *
@@ -345,7 +346,7 @@ export async function pinAccountExists(phone) {
  */
 export async function signInWithPIN(identifier, pin) {
   let phone = null;
-  
+
   if (/^[6-9]\d{9}$/.test(identifier)) {
     phone = identifier;
   }
@@ -356,15 +357,12 @@ export async function signInWithPIN(identifier, pin) {
       const q = query(collection(db, 'auth_users'), where('email', '==', identifier));
       const querySnapshot = await getDocs(q);
       if (!querySnapshot.empty) {
-        // Use the document that has a PIN set if there are multiple, to match validatePhoneExists logic
         const docWithPin = querySnapshot.docs.find(d => d.data().has_pin || d.data().pin_hash);
         const bestDoc = docWithPin || querySnapshot.docs[0];
         const authData = bestDoc.data();
-        
-        // We cannot read the users collection before login due to Firestore security rules.
-        // Instead, extract the phone from the auth_users document data or its ID.
+
         phone = authData.phone || bestDoc.id;
-        
+
         if (!phone || phone.includes('@')) {
           throw new Error('Account setup incomplete. No phone number attached to this email.');
         }
@@ -372,7 +370,6 @@ export async function signInWithPIN(identifier, pin) {
         throw new Error('No account found with this email.');
       }
     } catch (e) {
-      // Re-throw specific errors instead of masking them
       if (e.message.includes('Account setup incomplete') || e.message.includes('No account found')) {
         throw e;
       }
@@ -381,7 +378,6 @@ export async function signInWithPIN(identifier, pin) {
     }
   }
 
-  // Always use the synthetic email for Firebase Auth!
   const syntheticEmail = phoneToEmail(phone);
   const pinHash = await hashPIN(phone, pin);
   authLog('signInWithPIN →', syntheticEmail);
@@ -416,15 +412,18 @@ export async function createPINAccount(phone, pin, realEmail = null) {
       authLog('PIN linked to the OTP account, uid:', linked.user.uid);
       return { uid: linked.user.uid, pinHash };
     } catch (err) {
-      if (err.code !== 'auth/email-already-in-use' && err.code !== 'auth/provider-already-linked') {
-        authError('createPINAccount link error:', err.code);
-        throw translatePINError(err);
+      if (err.code === 'auth/provider-already-linked' || (err.code === 'auth/email-already-in-use' && current.email === email)) {
+        return { uid: current.uid, pinHash };
       }
+      if (err.code === 'auth/email-already-in-use') {
+        throw new Error('This phone number is already registered. Please use Login. If you forgot the PIN, use Forgot PIN.');
+      }
+      authError('createPINAccount link error:', err.code);
+      throw translatePINError(err);
     }
   }
   try {
     const cred = await createUserWithEmailAndPassword(auth, email, pinHash);
-    authLog('PIN account created, uid:', cred.user.uid);
     return { uid: cred.user.uid, pinHash };
   } catch (err) {
     if (err.code === 'auth/email-already-in-use') {
@@ -438,17 +437,6 @@ export async function createPINAccount(phone, pin, realEmail = null) {
 
 /**
  * Resets PIN after OTP verification (Forgot PIN flow).
- *
- * Strategy:
- *   1. Use the stored `oldPinHash` from Firestore to sign into the email account.
- *   2. Update its password to `newPinHash`.
- *   3. If oldPinHash is null or wrong → fall back to updating the current
- *      OTP-auth user's password (adds email/password to the phone-auth user).
- *
- * @param {string} phone       - 10-digit phone
- * @param {string} newPin      - New 4-digit PIN
- * @param {string} oldPinHash  - Previous pin_hash from Firestore (can be null)
- * @returns {Promise<string>}  New pin_hash
  */
 export async function resetPINAfterOTP(phone, newPin, oldPinHash = null) {
   const email      = phoneToEmail(phone);
@@ -458,19 +446,18 @@ export async function resetPINAfterOTP(phone, newPin, oldPinHash = null) {
   try {
     const functions = getFunctions(auth.app, 'asia-south1');
     const resetUserPIN = httpsCallable(functions, 'resetUserPIN');
-    
+
     await resetUserPIN({ phone, newPinHash });
-    
+
     authLog('PIN reset via Cloud Function — success');
 
-    // Verify email-account sign-in works after reset
     try {
       await signInWithEmailAndPassword(auth, email, newPinHash);
       authLog('Email account sign-in verified after reset');
     } catch {
       authLog('Note: Could not immediately sign in with new PIN');
     }
-    
+
     return newPinHash;
   } catch (err) {
     authError('PIN reset Cloud Function failed:', err.code, err.message);
@@ -483,12 +470,6 @@ export async function resetPINAfterOTP(phone, newPin, oldPinHash = null) {
 
 /**
  * Changes PIN from within the app (Profile page).
- * Re-authenticates via the email account using the old PIN.
- *
- * @param {string} phone  - 10-digit phone
- * @param {string} oldPin - Current 4-digit PIN
- * @param {string} newPin - New 4-digit PIN
- * @returns {Promise<string>} new pin_hash
  */
 export async function updatePIN(phone, oldPin, newPin) {
   const email      = phoneToEmail(phone);
@@ -497,7 +478,6 @@ export async function updatePIN(phone, oldPin, newPin) {
   authLog('updatePIN for phone:', phone);
 
   try {
-    // Sign into the email/password account with the old PIN
     const cred = await signInWithEmailAndPassword(auth, email, oldPinHash);
     await updatePassword(cred.user, newPinHash);
     authLog('PIN changed successfully');
@@ -514,6 +494,22 @@ export async function updatePIN(phone, oldPin, newPin) {
   }
 }
 
+/**
+ * Strict primary lookup by UID. Never copies, migrates, deletes, or signs out.
+ */
+export async function getUserDataByAuthUser(authUser) {
+  if (!authUser?.uid) return null;
+  try {
+    const snap = await getDoc(doc(db, 'users', authUser.uid));
+    if (snap.exists()) {
+      return { id: snap.id, ...snap.data() };
+    }
+  } catch (err) {
+    authError('getUserDataByAuthUser error:', err.code || err.message);
+  }
+  return null;
+}
+
 // ── Error translator ─────────────────────────────────────────────────────────
 function translatePINError(err) {
   const map = {
@@ -528,4 +524,3 @@ function translatePINError(err) {
   };
   return new Error(map[err.code] || err.message || 'Authentication failed. Please try again.');
 }
-
