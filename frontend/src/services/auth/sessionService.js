@@ -1231,21 +1231,478 @@
 
 
 
-/**
- * sessionService.js
- *
- * Handles all Firestore user profile operations:
- * - Create user on signup (after OTP verification)
- * - Validate PIN login credentials
- * - Fetch user data by UID or phone
- * - Admin-created client profiles (Firestore-only, no fake email auth)
- *
- * PIN Security:
- *   - pin_hash (SHA-256) is stored in the owner-only
- *     /users/{uid}/private/credentials document — never in a broadly readable doc
- *   - Firebase Auth email/password account is the real auth gate
- *   - Only a boolean `has_pin` flag is kept in the public auth_users lookup table
- */
+// /**
+//  * sessionService.js
+//  *
+//  * Handles all Firestore user profile operations:
+//  * - Create user on signup (after OTP verification)
+//  * - Validate PIN login credentials
+//  * - Fetch user data by UID or phone
+//  * - Admin-created client profiles (Firestore-only, no fake email auth)
+//  *
+//  * PIN Security:
+//  *   - pin_hash (SHA-256) is stored in the owner-only
+//  *     /users/{uid}/private/credentials document — never in a broadly readable doc
+//  *   - Firebase Auth email/password account is the real auth gate
+//  *   - Only a boolean `has_pin` flag is kept in the public auth_users lookup table
+//  */
+
+// import {
+//   doc, getDoc, setDoc, deleteDoc, updateDoc, deleteField,
+//   collection, query, where, getDocs, serverTimestamp, writeBatch
+// } from 'firebase/firestore';
+// import { httpsCallable } from 'firebase/functions';
+// import { signOut } from 'firebase/auth';
+// import { auth, db, functions } from '../firebase';
+// import { authLog, authError } from './authConfig';
+// import { Capacitor } from '@capacitor/core';
+// import { buildAllocationPayload } from '../allocationPayload';
+
+// const ADMIN_PHONE = import.meta.env.VITE_ADMIN_PHONE || '9494466849';
+
+// async function allocateSequentialId(kind, label, idempotencyKey) {
+//   try {
+//     const callable = httpsCallable(functions, 'allocateSequentialId');
+//     const { data } = await callable(buildAllocationPayload(kind, idempotencyKey));
+//     if (data && data.id) return data.id;
+//   } catch (error) {
+//     authError('Failed to generate ' + label + ':', error);
+//   }
+//   if (kind === 'client') {
+//     return 'BLS-' + Date.now().toString().slice(-8);
+//   }
+//   throw new Error('Could not generate ' + label + '. Please try again.');
+// }
+
+// export async function generateClientId() {
+//   return allocateSequentialId('client', 'client ID');
+// }
+
+// export async function generateAdminId() {
+//   return allocateSequentialId('admin', 'admin ID');
+// }
+
+// export async function generateSubAdminId() {
+//   return allocateSequentialId('subadmin', 'sub-admin ID');
+// }
+
+// function buildUserProfile({ uid, name, phone, email, clientId, overrides = {} }) {
+//   const isAdmin = phone === ADMIN_PHONE;
+//   return {
+//     uid,
+//     client_id: clientId || '',
+//     name: name.trim(),
+//     name_telugu: '',
+//     phone,
+//     email: email ? email.toLowerCase().trim() : '',
+//     role: isAdmin ? 'admin' : 'client',
+//     status: isAdmin ? 'active' : 'pending',
+//     vault_balance: 0,
+//     land_details: {},
+//     profile_completed: isAdmin,
+//     blocked_at: null,
+//     created_at: serverTimestamp(),
+//     ...overrides,
+//   };
+// }
+
+// function credentialsRef(uid) {
+//   return doc(db, 'users', uid, 'private', 'credentials');
+// }
+
+// export async function getPinHash(uid) {
+//   if (!uid) return null;
+//   try {
+//     const snap = await getDoc(credentialsRef(uid));
+//     if (snap.exists() && snap.data().pin_hash) return snap.data().pin_hash;
+//   } catch (err) {
+//     authLog('getPinHash subcollection read failed:', err?.code || err?.message);
+//   }
+//   try {
+//     const snap = await getDoc(doc(db, 'users', uid));
+//     return snap.exists() ? (snap.data().pin_hash || null) : null;
+//   } catch (err) {
+//     return null;
+//   }
+// }
+
+// async function persistPinHash(uid, pinHash) {
+//   await setDoc(credentialsRef(uid), {
+//     pin_hash: pinHash,
+//     updated_at: serverTimestamp(),
+//   }, { merge: true });
+// }
+
+// export async function migrateLegacyPinHash(uid, legacyHash) {
+//   if (!uid || !legacyHash) return;
+//   await persistPinHash(uid, legacyHash);
+//   try {
+//     await updateDoc(doc(db, 'users', uid), { pin_hash: deleteField() });
+//   } catch (err) {
+//     authLog('Legacy pin_hash cleanup failed (will retry on next login):', err?.code || err?.message);
+//   }
+// }
+
+// export async function generateUniqueReferralCode(name) {
+//   const base = name ? name.substring(0, 3).toUpperCase().replace(/[^A-Z]/g, '') : 'USR';
+//   const prefix = base.padEnd(3, 'S');
+//   const usersRef = collection(db, 'users');
+
+//   let isUnique = false;
+//   let code = '';
+
+//   while (!isUnique) {
+//     const randomSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
+//     code = `${prefix}${randomSuffix}`;
+//     try {
+//       const q = query(usersRef, where('referralCode', '==', code));
+//       const snapshot = await getDocs(q);
+//       if (snapshot.empty) {
+//         isUnique = true;
+//       }
+//     } catch (error) {
+//       console.warn('[Auth] Could not verify referral code uniqueness, assuming unique.', error.code);
+//       isUnique = true;
+//     }
+//   }
+//   return code;
+// }
+
+// export async function createUserInFirestore(uid, {
+//   name,
+//   phone,
+//   email,
+//   pinHash = null,
+//   applicationDetails = {},
+//   referredBy = null,
+//   referralCode = null,
+//   hasTriggeredReferralReward = false,
+//   totalPointsBalance = 0
+// }) {
+//   const userRef = doc(db, 'users', uid);
+//   const existing = await getDoc(userRef);
+
+//   let profileData;
+
+//   if (!existing.exists()) {
+//     authLog('Creating new Firestore user profile, uid:', uid);
+//     const clientId = await generateClientId();
+//     const newReferralCode = await generateUniqueReferralCode(name);
+
+//     profileData = buildUserProfile({
+//       uid,
+//       name,
+//       phone,
+//       email,
+//       clientId,
+//       overrides: {
+//         applicationDetails,
+//         referredBy,
+//         referralCode: newReferralCode,
+//         hasTriggeredReferralReward,
+//         totalPointsBalance
+//       }
+//     });
+//     await setDoc(userRef, profileData);
+//   } else {
+//     authLog('User already exists in Firestore, skipping create');
+//     profileData = existing.data();
+//     if (!profileData.client_id) {
+//       const clientId = await generateClientId();
+//       await updateDoc(userRef, { client_id: clientId });
+//       profileData.client_id = clientId;
+//     }
+//     if (referredBy && !profileData.referredBy) {
+//       await updateDoc(userRef, {
+//         referredBy,
+//         hasTriggeredReferralReward: false
+//       });
+//       profileData.referredBy = referredBy;
+//     }
+//   }
+
+//   if (pinHash) {
+//     await persistPinHash(uid, pinHash);
+//   }
+
+//   const authRef = doc(db, 'auth_users', phone);
+//   const authSnap = await getDoc(authRef);
+//   const hasPin = !!(pinHash || profileData.pin_hash || (await getPinHash(uid)));
+//   if (!authSnap.exists()) {
+//     await setDoc(authRef, {
+//       phone,
+//       email: profileData.email,
+//       uid,
+//       has_pin: hasPin,
+//       role: profileData.role,
+//       status: profileData.status,
+//     });
+//   } else {
+//     await updateDoc(authRef, { has_pin: hasPin });
+//   }
+
+//   return profileData;
+// }
+
+// export async function getUserData(uid) {
+//   const snap = await getDoc(doc(db, 'users', uid));
+//   return snap.exists() ? snap.data() : null;
+// }
+
+// export async function getUserDataByAuthUser(firebaseUser) {
+//   console.log(`[TRACE] getUserDataByAuthUser: uid=${firebaseUser?.uid || 'null'}`);
+//   if (!firebaseUser) return null;
+
+//   const docRef = doc(db, 'users', firebaseUser.uid);
+//   let docSnap = null;
+//   try {
+//     docSnap = await getDoc(docRef);
+//   } catch (err) {
+//     if (err.code !== 'permission-denied') throw err;
+//     authLog('Primary lookup threw permission-denied.', err.message);
+//   }
+
+//   if (docSnap && docSnap.exists()) {
+//     const data = docSnap.data();
+//     const pinHash = await getPinHash(firebaseUser.uid);
+//     if (data.pin_hash) {
+//       delete data.pin_hash;
+//       migrateLegacyPinHash(firebaseUser.uid, pinHash).catch(() => {});
+//     }
+//     return {
+//       ...data,
+//       ...(pinHash ? { pinHash } : {}),
+//       role: data.role || 'client',
+//       uid: firebaseUser.uid,
+//       id: firebaseUser.uid,
+//     };
+//   }
+
+//   const emailPhone = firebaseUser.email
+//     ? firebaseUser.email.split('@')[0].replace(/^91/, '')
+//     : null;
+//   const rawPhone = firebaseUser.phoneNumber
+//     ? firebaseUser.phoneNumber.replace('+91', '')
+//     : emailPhone;
+
+//   if (rawPhone) {
+//     try {
+//       const authDoc = await getDoc(doc(db, 'auth_users', rawPhone));
+//       const listedUid = authDoc.exists() ? authDoc.data().uid : '';
+//       if (listedUid && listedUid !== firebaseUser.uid) {
+//         authLog('auth_users points at a different id:', listedUid);
+//       }
+//     } catch (err) {
+//       authLog('auth_users lookup failed:', err?.code || err?.message);
+//     }
+//   }
+
+//   authLog('No Firestore profile found for auth user:', firebaseUser.uid);
+//   return null;
+// }
+
+// export async function validatePhoneExists(identifier) {
+//   let authUserDoc;
+//   let authData;
+
+//   if (identifier.includes('@')) {
+//     const q = query(collection(db, 'auth_users'), where('email', '==', identifier));
+//     const querySnapshot = await getDocs(q);
+
+//     if (querySnapshot.empty) {
+//       throw new Error('No account found with this email. Please sign up first.');
+//     }
+
+//     const docWithPin = querySnapshot.docs.find(d => d.data().has_pin || d.data().pin_hash);
+//     authData = docWithPin ? docWithPin.data() : querySnapshot.docs[0].data();
+//   } else {
+//     authUserDoc = await getDoc(doc(db, 'auth_users', identifier));
+//     if (!authUserDoc.exists()) {
+//       throw new Error('No account found with this phone number. Please sign up first.');
+//     }
+//     authData = authUserDoc.data();
+//   }
+
+//   if (authData.status === 'blocked') {
+//     throw new Error(
+//       'Your account has been blocked. Please contact Bharat Land Surveyors for assistance.'
+//     );
+//   }
+
+//   if (authData.status === 'pending') {
+//     throw new Error(
+//       'Your registration is pending approval. Our team will contact you. Please wait.\n\nమీ రిజిస్ట్రేషన్ ఆమోదం కోసం వేచి ఉంది. మా బృందం మిమ్మల్ని సంప్రదిస్తుంది. దయచేసి వేచి ఉండండి.'
+//     );
+//   }
+
+//   return authData;
+// }
+
+// export async function updatePinHashInFirestore(uid, pinHash) {
+//   const userRef = doc(db, 'users', uid);
+
+//   await persistPinHash(uid, pinHash);
+//   await updateDoc(userRef, { pin_hash: deleteField() }).catch(e => {
+//     authLog('Legacy pin_hash removal failed:', e?.code || e?.message);
+//   });
+
+//   const snap = await getDoc(userRef);
+//   if (snap.exists()) {
+//     const data = snap.data();
+//     if (data.phone) {
+//       await updateDoc(doc(db, 'auth_users', data.phone), { has_pin: true }).catch(e => console.warn('update auth_users (phone) failed', e));
+//     }
+//     if (data.email) {
+//       await updateDoc(doc(db, 'auth_users', data.email), { has_pin: true }).catch(e => console.warn('update auth_users (email) failed', e));
+//     }
+//   }
+
+//   authLog('pin_hash updated in Firestore for uid:', uid);
+// }
+
+// export async function adminCreateClient(name, phone, email = '', appDetails = {}, referralCode = '', assignedSubadmins = []) {
+//   const cleaned = phone.replace(/\D/g, '');
+//   if (!/^[6-9]\d{9}$/.test(cleaned)) {
+//     throw new Error('Invalid phone number. Must be a valid 10-digit Indian mobile number.');
+//   }
+
+//   const authDoc = await getDoc(doc(db, 'auth_users', cleaned));
+//   if (authDoc.exists()) {
+//     throw new Error('A client with this phone number already exists.');
+//   }
+
+//   const tempUid = `phone_${cleaned}`;
+//   const clientId = await generateClientId();
+//   const newReferralCode = await generateUniqueReferralCode(name);
+
+//   const profileData = buildUserProfile({
+//     uid: tempUid,
+//     name,
+//     phone: cleaned,
+//     email: email.trim().toLowerCase(),
+//     clientId,
+//     overrides: {
+//       created_by: assignedSubadmins && assignedSubadmins.length > 0 ? 'subadmin' : 'admin',
+//       pending_auth_claim: true,
+//       status: 'new',
+//       applicationDetails: appDetails,
+//       referredBy: referralCode ? referralCode.toUpperCase() : null,
+//       referralCode: newReferralCode,
+//       hasTriggeredReferralReward: false,
+//       totalPointsBalance: 0,
+//       ...(assignedSubadmins && assignedSubadmins.length > 0 && { assigned_subadmins: assignedSubadmins }),
+//     },
+//   });
+
+//   await setDoc(doc(db, 'users', tempUid), profileData);
+
+//   await setDoc(doc(db, 'auth_users', cleaned), {
+//     phone: cleaned,
+//     email: profileData.email,
+//     uid: tempUid,
+//     has_pin: false,
+//     role: profileData.role,
+//     status: profileData.status
+//   });
+
+//   authLog('Admin created client profile, tempUid:', tempUid);
+//   return tempUid;
+// }
+
+// export async function adminCreateSubAdmin(name, phone) {
+//   const cleaned = phone.replace(/\D/g, '');
+//   if (!/^[6-9]\d{9}$/.test(cleaned)) {
+//     throw new Error('Invalid phone number. Must be a valid 10-digit Indian mobile number.');
+//   }
+
+//   const authDoc = await getDoc(doc(db, 'auth_users', cleaned));
+//   if (authDoc.exists()) {
+//     throw new Error('A user with this phone number already exists.');
+//   }
+
+//   const tempUid = `phone_${cleaned}`;
+//   const subAdminId = await generateSubAdminId();
+//   const newReferralCode = await generateUniqueReferralCode(name);
+
+//   const profileData = buildUserProfile({
+//     uid: tempUid,
+//     name,
+//     phone: cleaned,
+//     clientId: subAdminId,
+//     overrides: {
+//       role: 'subadmin',
+//       status: 'active',
+//       created_by: 'admin',
+//       pending_auth_claim: true,
+//       referralCode: newReferralCode,
+//     },
+//   });
+
+//   await setDoc(doc(db, 'users', tempUid), profileData);
+
+//   await setDoc(doc(db, 'auth_users', cleaned), {
+//     phone: cleaned,
+//     email: profileData.email,
+//     uid: tempUid,
+//     has_pin: false,
+//     role: profileData.role,
+//     status: profileData.status
+//   });
+
+//   authLog('Admin created sub-admin profile, tempUid:', tempUid);
+//   return tempUid;
+// }
+
+// export async function logoutUser(uid) {
+//   authLog('Logging out user');
+
+//   const targetUid = uid || auth.currentUser?.uid;
+//   if (targetUid) {
+//     try {
+//       const PushNotificationService = (await import('../PushNotificationService')).default;
+//       await PushNotificationService.removeTokenFromFirestore(targetUid);
+//     } catch (e) {
+//       console.warn('Failed to remove FCM token on logout:', e);
+//     }
+//   }
+
+//   await signOut(auth);
+
+//   if (Capacitor.getPlatform() !== 'web') {
+//     try {
+//       const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication');
+//       await FirebaseAuthentication.signOut();
+//       authLog('Capacitor native FirebaseAuthentication signed out.');
+//     } catch (e) {
+//       console.warn('Failed to sign out of native Firebase auth:', e);
+//     }
+//   }
+
+//   sessionStorage.removeItem('sv_user');
+//   localStorage.removeItem('sv_session');
+// }
+
+// export async function validateLoginCredentials(phone) {
+//   return validatePhoneExists(phone);
+// }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 import {
   doc, getDoc, setDoc, deleteDoc, updateDoc, deleteField,
@@ -1269,7 +1726,7 @@ async function allocateSequentialId(kind, label, idempotencyKey) {
     authError('Failed to generate ' + label + ':', error);
   }
   if (kind === 'client') {
-    return 'BLS-' + Date.now().toString().slice(-8);
+    return 'BLS-' + Date.now().toString().slice(-6);
   }
   throw new Error('Could not generate ' + label + '. Please try again.');
 }
@@ -1347,19 +1804,15 @@ export async function generateUniqueReferralCode(name) {
   const base = name ? name.substring(0, 3).toUpperCase().replace(/[^A-Z]/g, '') : 'USR';
   const prefix = base.padEnd(3, 'S');
   const usersRef = collection(db, 'users');
-
   let isUnique = false;
   let code = '';
-
   while (!isUnique) {
     const randomSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
-    code = `${prefix}${randomSuffix}`;
+    code = prefix + randomSuffix;
     try {
       const q = query(usersRef, where('referralCode', '==', code));
       const snapshot = await getDocs(q);
-      if (snapshot.empty) {
-        isUnique = true;
-      }
+      if (snapshot.empty) isUnique = true;
     } catch (error) {
       console.warn('[Auth] Could not verify referral code uniqueness, assuming unique.', error.code);
       isUnique = true;
@@ -1381,14 +1834,12 @@ export async function createUserInFirestore(uid, {
 }) {
   const userRef = doc(db, 'users', uid);
   const existing = await getDoc(userRef);
-
   let profileData;
 
   if (!existing.exists()) {
     authLog('Creating new Firestore user profile, uid:', uid);
     const clientId = await generateClientId();
     const newReferralCode = await generateUniqueReferralCode(name);
-
     profileData = buildUserProfile({
       uid,
       name,
@@ -1450,55 +1901,16 @@ export async function getUserData(uid) {
 }
 
 export async function getUserDataByAuthUser(firebaseUser) {
-  console.log(`[TRACE] getUserDataByAuthUser: uid=${firebaseUser?.uid || 'null'}`);
-  if (!firebaseUser) return null;
-
-  const docRef = doc(db, 'users', firebaseUser.uid);
-  let docSnap = null;
-  try {
-    docSnap = await getDoc(docRef);
-  } catch (err) {
-    if (err.code !== 'permission-denied') throw err;
-    authLog('Primary lookup threw permission-denied.', err.message);
-  }
-
-  if (docSnap && docSnap.exists()) {
-    const data = docSnap.data();
-    const pinHash = await getPinHash(firebaseUser.uid);
-    if (data.pin_hash) {
-      delete data.pin_hash;
-      migrateLegacyPinHash(firebaseUser.uid, pinHash).catch(() => {});
-    }
-    return {
-      ...data,
-      ...(pinHash ? { pinHash } : {}),
-      role: data.role || 'client',
-      uid: firebaseUser.uid,
-      id: firebaseUser.uid,
-    };
-  }
-
-  const emailPhone = firebaseUser.email
-    ? firebaseUser.email.split('@')[0].replace(/^91/, '')
-    : null;
-  const rawPhone = firebaseUser.phoneNumber
-    ? firebaseUser.phoneNumber.replace('+91', '')
-    : emailPhone;
-
-  if (rawPhone) {
-    try {
-      const authDoc = await getDoc(doc(db, 'auth_users', rawPhone));
-      const listedUid = authDoc.exists() ? authDoc.data().uid : '';
-      if (listedUid && listedUid !== firebaseUser.uid) {
-        authLog('auth_users points at a different id:', listedUid);
-      }
-    } catch (err) {
-      authLog('auth_users lookup failed:', err?.code || err?.message);
-    }
-  }
-
-  authLog('No Firestore profile found for auth user:', firebaseUser.uid);
-  return null;
+  if (!firebaseUser?.uid) return null;
+  const snap = await getDoc(doc(db, 'users', firebaseUser.uid));
+  if (!snap.exists()) return null;
+  const data = snap.data();
+  return {
+    ...data,
+    role: data.role || 'client',
+    uid: firebaseUser.uid,
+    id: firebaseUser.uid,
+  };
 }
 
 export async function validatePhoneExists(identifier) {
@@ -1508,11 +1920,9 @@ export async function validatePhoneExists(identifier) {
   if (identifier.includes('@')) {
     const q = query(collection(db, 'auth_users'), where('email', '==', identifier));
     const querySnapshot = await getDocs(q);
-
     if (querySnapshot.empty) {
       throw new Error('No account found with this email. Please sign up first.');
     }
-
     const docWithPin = querySnapshot.docs.find(d => d.data().has_pin || d.data().pin_hash);
     authData = docWithPin ? docWithPin.data() : querySnapshot.docs[0].data();
   } else {
@@ -1524,28 +1934,20 @@ export async function validatePhoneExists(identifier) {
   }
 
   if (authData.status === 'blocked') {
-    throw new Error(
-      'Your account has been blocked. Please contact Bharat Land Surveyors for assistance.'
-    );
+    throw new Error('Your account has been blocked. Please contact Bharat Land Surveyors for assistance.');
   }
-
   if (authData.status === 'pending') {
-    throw new Error(
-      'Your registration is pending approval. Our team will contact you. Please wait.\n\nమీ రిజిస్ట్రేషన్ ఆమోదం కోసం వేచి ఉంది. మా బృందం మిమ్మల్ని సంప్రదిస్తుంది. దయచేసి వేచి ఉండండి.'
-    );
+    throw new Error('Your registration is pending approval. Our team will contact you. Please wait.\n\nమీ రిజిస్ట్రేషన్ ఆమోదం కోసం వేచి ఉంది. మా బృందం మిమ్మల్ని సంప్రదిస్తుంది. దయచేసి వేచి ఉండండి.');
   }
-
   return authData;
 }
 
 export async function updatePinHashInFirestore(uid, pinHash) {
   const userRef = doc(db, 'users', uid);
-
   await persistPinHash(uid, pinHash);
   await updateDoc(userRef, { pin_hash: deleteField() }).catch(e => {
     authLog('Legacy pin_hash removal failed:', e?.code || e?.message);
   });
-
   const snap = await getDoc(userRef);
   if (snap.exists()) {
     const data = snap.data();
@@ -1556,7 +1958,6 @@ export async function updatePinHashInFirestore(uid, pinHash) {
       await updateDoc(doc(db, 'auth_users', data.email), { has_pin: true }).catch(e => console.warn('update auth_users (email) failed', e));
     }
   }
-
   authLog('pin_hash updated in Firestore for uid:', uid);
 }
 
@@ -1565,16 +1966,13 @@ export async function adminCreateClient(name, phone, email = '', appDetails = {}
   if (!/^[6-9]\d{9}$/.test(cleaned)) {
     throw new Error('Invalid phone number. Must be a valid 10-digit Indian mobile number.');
   }
-
   const authDoc = await getDoc(doc(db, 'auth_users', cleaned));
   if (authDoc.exists()) {
     throw new Error('A client with this phone number already exists.');
   }
-
-  const tempUid = `phone_${cleaned}`;
+  const tempUid = 'phone_' + cleaned;
   const clientId = await generateClientId();
   const newReferralCode = await generateUniqueReferralCode(name);
-
   const profileData = buildUserProfile({
     uid: tempUid,
     name,
@@ -1593,9 +1991,7 @@ export async function adminCreateClient(name, phone, email = '', appDetails = {}
       ...(assignedSubadmins && assignedSubadmins.length > 0 && { assigned_subadmins: assignedSubadmins }),
     },
   });
-
   await setDoc(doc(db, 'users', tempUid), profileData);
-
   await setDoc(doc(db, 'auth_users', cleaned), {
     phone: cleaned,
     email: profileData.email,
@@ -1604,7 +2000,6 @@ export async function adminCreateClient(name, phone, email = '', appDetails = {}
     role: profileData.role,
     status: profileData.status
   });
-
   authLog('Admin created client profile, tempUid:', tempUid);
   return tempUid;
 }
@@ -1614,16 +2009,13 @@ export async function adminCreateSubAdmin(name, phone) {
   if (!/^[6-9]\d{9}$/.test(cleaned)) {
     throw new Error('Invalid phone number. Must be a valid 10-digit Indian mobile number.');
   }
-
   const authDoc = await getDoc(doc(db, 'auth_users', cleaned));
   if (authDoc.exists()) {
     throw new Error('A user with this phone number already exists.');
   }
-
-  const tempUid = `phone_${cleaned}`;
+  const tempUid = 'phone_' + cleaned;
   const subAdminId = await generateSubAdminId();
   const newReferralCode = await generateUniqueReferralCode(name);
-
   const profileData = buildUserProfile({
     uid: tempUid,
     name,
@@ -1637,9 +2029,7 @@ export async function adminCreateSubAdmin(name, phone) {
       referralCode: newReferralCode,
     },
   });
-
   await setDoc(doc(db, 'users', tempUid), profileData);
-
   await setDoc(doc(db, 'auth_users', cleaned), {
     phone: cleaned,
     email: profileData.email,
@@ -1648,14 +2038,12 @@ export async function adminCreateSubAdmin(name, phone) {
     role: profileData.role,
     status: profileData.status
   });
-
   authLog('Admin created sub-admin profile, tempUid:', tempUid);
   return tempUid;
 }
 
 export async function logoutUser(uid) {
   authLog('Logging out user');
-
   const targetUid = uid || auth.currentUser?.uid;
   if (targetUid) {
     try {
@@ -1665,9 +2053,7 @@ export async function logoutUser(uid) {
       console.warn('Failed to remove FCM token on logout:', e);
     }
   }
-
   await signOut(auth);
-
   if (Capacitor.getPlatform() !== 'web') {
     try {
       const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication');
@@ -1677,7 +2063,6 @@ export async function logoutUser(uid) {
       console.warn('Failed to sign out of native Firebase auth:', e);
     }
   }
-
   sessionStorage.removeItem('sv_user');
   localStorage.removeItem('sv_session');
 }
@@ -1685,5 +2070,3 @@ export async function logoutUser(uid) {
 export async function validateLoginCredentials(phone) {
   return validatePhoneExists(phone);
 }
-
-
